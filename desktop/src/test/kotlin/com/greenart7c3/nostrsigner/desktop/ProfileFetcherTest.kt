@@ -1,19 +1,29 @@
 package com.greenart7c3.nostrsigner.desktop
 
+import com.greenart7c3.nostrsigner.common.relays.LocalRelayServer
 import com.greenart7c3.nostrsigner.desktop.core.AccountRecord
 import com.greenart7c3.nostrsigner.desktop.core.AccountsStore
+import com.greenart7c3.nostrsigner.desktop.core.LocalBunkerRelay
 import com.greenart7c3.nostrsigner.desktop.core.ProfileFetcher
+import com.greenart7c3.nostrsigner.desktop.core.SettingsStore
 import com.greenart7c3.nostrsigner.desktop.ui.ProfileImages
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip01Core.metadata.MetadataEvent
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.nip19Bech32.toNpub
+import com.vitorpamplona.quartz.utils.TimeUtils
 import java.io.File
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -68,6 +78,51 @@ class ProfileFetcherTest {
         assertEquals("current", afterSameTime.name)
         assertEquals("newer", afterNewer.name)
         assertEquals(3_000L, afterNewer.metadataCreatedAt)
+    }
+
+    @Test
+    fun refreshAllFetchesEveryAccountFromOneRelayWhateverTheThrottleSays() = runBlocking {
+        LocalBunkerRelay.stop()
+        assertEquals(LocalRelayServer.Status.RUNNING, LocalBunkerRelay.start(0))
+        val relayUrl = "ws://127.0.0.1:${LocalBunkerRelay.boundPort}/"
+        val previous = SettingsStore.settings.value
+        try {
+            SettingsStore.update { it.copy(defaultProfileRelays = listOf(relayUrl)) }
+            val signers = (1..3).map { NostrSignerInternal(KeyPair()) }
+            val http = OkHttpClient()
+            val published = LinkedBlockingQueue<String>()
+            val socket = http.newWebSocket(
+                Request.Builder().url(relayUrl).build(),
+                object : WebSocketListener() {
+                    override fun onMessage(webSocket: WebSocket, text: String) {
+                        published.add(text)
+                    }
+                },
+            )
+            signers.forEachIndexed { index, signer ->
+                val profile: MetadataEvent = signer.signerSync.sign(1_000, MetadataEvent.KIND, emptyArray(), """{"name":"user$index"}""")
+                socket.send("[\"EVENT\",${profile.toJson()}]")
+                assertTrue("relay did not accept the profile", published.poll(5, TimeUnit.SECONDS)?.contains("true") == true)
+            }
+            socket.close(1000, null)
+
+            val now = TimeUtils.now()
+            val npubs = signers.map { it.keyPair.pubKey.toNpub() }
+            npubs.forEach { AccountsStore.upsert(AccountRecord(npub = it, lastProfileCheck = now)) }
+            npubs.forEach { ProfileFetcher.refresh(it) }
+
+            ProfileFetcher.refreshAll()
+
+            val names = withTimeoutOrNull(20.seconds) {
+                while (npubs.any { AccountsStore.get(it)?.name.isNullOrBlank() } || ProfileFetcher.isRefreshing.value) delay(100.milliseconds)
+                npubs.map { AccountsStore.get(it)?.name }
+            }
+            npubs.forEach { AccountsStore.delete(it) }
+            assertEquals(listOf("user0", "user1", "user2"), names)
+        } finally {
+            SettingsStore.update { previous }
+            LocalBunkerRelay.stop()
+        }
     }
 
     /** Fetches a real, long-lived profile from the indexer relays. */

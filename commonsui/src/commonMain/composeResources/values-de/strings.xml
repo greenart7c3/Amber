@@ -701,6 +701,9 @@ Entdecke alle Nostr-Apps für Android unter</string>
     <string name="start_service_on_boot_description">Wenn aktiviert, startet Amber seinen Hintergrunddienst automatisch nach dem Gerätestart oder nach einem App-Update, damit Remote-Anmeldungen und NIP-46-Anfragen weiterhin funktionieren.</string>
     <string name="profile_fetch_interval">Profilabruf-Intervall</string>
     <string name="profile_fetch_interval_description">Wie oft Amber die Relays auf aktualisierte Profilmetadaten (Name und Bild) prüft</string>
+    <string name="refresh_all_profiles">Alle Profile aktualisieren</string>
+    <string name="refresh_all_profiles_description">Name und Bild aller Konten jetzt von den Relays abrufen</string>
+    <string name="refreshing_profiles">Profile werden aktualisiert…</string>
     <string name="profile_fetch_interval_always">Immer (jedes Mal)</string>
     <string name="profile_fetch_interval_15_minutes">Alle 15 Minuten</string>
     <string name="profile_fetch_interval_30_minutes">Alle 30 Minuten</string>

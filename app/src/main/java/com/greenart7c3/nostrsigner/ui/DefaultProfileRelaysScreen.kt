@@ -3,6 +3,7 @@ package com.greenart7c3.nostrsigner.ui
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -37,6 +39,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import com.greenart7c3.nostrsigner.AccountStorage
 import com.greenart7c3.nostrsigner.BuildFlavorChecker
 import com.greenart7c3.nostrsigner.LocalPreferences
 import com.greenart7c3.nostrsigner.commonsui.Res
@@ -45,6 +48,8 @@ import com.greenart7c3.nostrsigner.commonsui.manage_the_relays_used_to_fetch_you
 import com.greenart7c3.nostrsigner.commonsui.paste_from_clipboard
 import com.greenart7c3.nostrsigner.commonsui.profile_fetch_interval
 import com.greenart7c3.nostrsigner.commonsui.profile_fetch_interval_description
+import com.greenart7c3.nostrsigner.commonsui.refresh_all_profiles
+import com.greenart7c3.nostrsigner.commonsui.refresh_all_profiles_description
 import com.greenart7c3.nostrsigner.commonsui.testing_relay
 import com.greenart7c3.nostrsigner.commonsui.wss
 import com.greenart7c3.nostrsigner.data.RelayClient
@@ -53,6 +58,7 @@ import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.models.ProfileFetchInterval
 import com.greenart7c3.nostrsigner.service.TrustScoreService
 import com.greenart7c3.nostrsigner.ui.actions.onAddRelay
+import com.greenart7c3.nostrsigner.ui.components.RefreshProfilesButton
 import com.greenart7c3.nostrsigner.ui.components.TitleExplainer
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import kotlinx.collections.immutable.toImmutableList
@@ -69,6 +75,7 @@ fun DefaultProfileRelaysScreen(
     val settingsStore = LocalSettingsStore.current
     val relayClient = LocalRelayClient.current
     val accountRepository = LocalAccountRepository.current
+    val profileSubscription = LocalProfileSubscription.current
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val clipboardManager = LocalClipboard.current
@@ -105,6 +112,9 @@ fun DefaultProfileRelaysScreen(
             DefaultProfileRelaysContent(
                 state = state,
                 actions = actions,
+                onRefreshProfiles = {
+                    scope.launch(Dispatchers.IO) { profileSubscription.refreshAll(AccountStorage.all(context)) }
+                },
                 onPaste = {
                     scope.launch {
                         val text = clipboardManager.getClipEntry()?.clipData?.getItemAt(0)?.text?.toString()
@@ -206,6 +216,7 @@ private class DefaultProfileRelaysActions(
 private fun DefaultProfileRelaysContent(
     state: DefaultProfileRelaysState,
     actions: DefaultProfileRelaysActions,
+    onRefreshProfiles: () -> Unit,
     onPaste: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -233,6 +244,10 @@ private fun DefaultProfileRelaysContent(
             },
         )
 
+        if (!BuildFlavorChecker.isOfflineFlavor()) {
+            RefreshProfilesRow(onRefresh = onRefreshProfiles)
+        }
+
         Spacer(modifier = Modifier.height(8.dp))
 
         RelayUrlField(
@@ -250,6 +265,28 @@ private fun DefaultProfileRelaysContent(
             modifier = Modifier
                 .weight(1f),
         )
+    }
+}
+
+@Composable
+private fun RefreshProfilesRow(
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(stringResource(Res.string.refresh_all_profiles))
+            Text(
+                stringResource(Res.string.refresh_all_profiles_description),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        RefreshProfilesButton(onRefresh = onRefresh)
     }
 }
 

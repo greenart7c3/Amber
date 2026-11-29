@@ -703,6 +703,9 @@
     <string name="start_service_on_boot_description">При включении Amber будет автоматически запускать фоновую службу после загрузки устройства или после обновления приложения, чтобы удалённый вход и запросы NIP-46 продолжали работать.</string>
     <string name="profile_fetch_interval">Интервал получения профиля</string>
     <string name="profile_fetch_interval_description">Как часто Amber проверяет реле на наличие обновлённых метаданных профиля (имя и изображение)</string>
+    <string name="refresh_all_profiles">Обновить все профили</string>
+    <string name="refresh_all_profiles_description">Сейчас загрузить с реле имя и изображение всех аккаунтов</string>
+    <string name="refreshing_profiles">Обновление профилей…</string>
     <string name="profile_fetch_interval_always">Всегда (каждый раз)</string>
     <string name="profile_fetch_interval_15_minutes">Каждые 15 минут</string>
     <string name="profile_fetch_interval_30_minutes">Каждые 30 минут</string>

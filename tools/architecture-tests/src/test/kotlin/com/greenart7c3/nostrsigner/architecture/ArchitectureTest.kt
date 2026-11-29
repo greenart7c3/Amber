@@ -17,10 +17,6 @@ import org.junit.Test
 class ArchitectureTest {
     private val scope = Konsist.scopeFromProject()
 
-    private val appMain = scope.files.filter { it.moduleName == "app" && it.isProduction() }
-
-    private fun KoFileDeclaration.isProduction(): Boolean = path.replace('\\', '/').contains("/src/main/")
-
     private fun KoFileDeclaration.relativePath(): String {
         val normalized = path.replace('\\', '/')
         return normalized.substringAfter("/com/greenart7c3/nostrsigner/", normalized)
@@ -79,7 +75,7 @@ class ArchitectureTest {
 
     @Test
     fun `the ui package does not talk to the database`() {
-        val actual = appMain
+        val actual = appSources
             .filter { it.relativePath().startsWith("ui/") }
             .filterNot { it.relativePath().endsWith("ViewModel.kt") }
             .filter { file -> file.imports.any { it.name.startsWith("com.greenart7c3.nostrsigner.database") } || databaseOrDaoCallEvenWithoutImport.containsMatchIn(file.text) }
@@ -93,7 +89,7 @@ class ArchitectureTest {
     fun `Context amber usage can only shrink`() {
         val unimportedAmberExtensionNotInAHyphenatedName = Regex("""(?<![\w-])amber(?![\w-])""")
         val containerCastWithoutTheExtension = Regex("""\bas\??\s+(com\.greenart7c3\.nostrsigner\.)?Amber\b""")
-        val actual = appMain
+        val actual = appSources
             .filter { it.relativePath() != "Amber.kt" }
             .filter { file ->
                 file.imports.any { it.name == "com.greenart7c3.nostrsigner.amber" } ||
@@ -116,7 +112,7 @@ class ArchitectureTest {
 
     @Test
     fun `service and database do not render UI`() {
-        val actual = appMain
+        val actual = appSources
             .filter { file -> file.relativePath().startsWith("service/") || file.relativePath().startsWith("database/") }
             .filter { file -> file.imports.any { it.name.isComposeUiAndNotText() } }
             .map { it.relativePath() }
@@ -236,7 +232,11 @@ class ArchitectureTest {
     private val appSources by lazy {
         scope.files.filter { file ->
             val path = file.path.replace('\\', '/')
-            file.moduleName == "app" && "/src/test/" !in path && "/src/androidTest/" !in path
+            val sourceSet = path.substringAfter("/src/", "").substringBefore('/')
+            file.moduleName == "app" &&
+                sourceSet.isNotEmpty() &&
+                !sourceSet.startsWith("test") &&
+                !sourceSet.startsWith("androidTest")
         }
     }
 
@@ -309,7 +309,7 @@ class ArchitectureTest {
         else -> true
     }
 
-    private fun String.isComposeRuntimeCompileOnlyForImmutable(): Boolean = startsWith("androidx.compose.runtime.")
+    private fun String.isComposeRuntimeCompileOnlyForImmutable(): Boolean = this == "androidx.compose.runtime.Immutable"
 
     private fun String.isComposeMultiplatformRuntimeOnBothTargets(): Boolean = startsWith("androidx.compose.runtime.")
 

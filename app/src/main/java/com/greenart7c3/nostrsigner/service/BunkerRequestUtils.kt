@@ -393,7 +393,7 @@ class BunkerResponder(
         return relays.any { !savedRelays.contains(it) }
     }
 
-    @Suppress("LongParameterList", "NoComments")
+    @Suppress("LongParameterList")
     private suspend fun publishApproval(
         account: Account,
         application: ApplicationWithPermissions,
@@ -404,23 +404,7 @@ class BunkerResponder(
         onLoading: (Boolean) -> Unit,
         onDone: (Boolean) -> Unit,
     ) {
-        // A new `nostrconnect://` approval always mints a fresh `localKey`
-        // for the connection (see `generateBunkerPrivKey()` above). The
-        // corresponding listening REQ (kind 24133, #p=localPubKey) must be
-        // registered on the relay *before* we publish the connect response
-        // — otherwise the client's follow-up `get_public_key` RPC can
-        // arrive at the relay while we have no subscriber for it (the
-        // event is ephemeral, so the relay drops it), and the client
-        // times out waiting for a response.
-        //
-        // Previously this only ran when `didChangeRelays`, so CONNECTs
-        // against an already-configured relay left the listening sub to
-        // be picked up by the 30-second `ConnectivityService` timer — a
-        // window in which the pool could idle-disconnect the relay and
-        // lose any RPC published by the client in the meantime.
-        if (nip46SignerType(bunkerRequest.request.method) == SignerType.CONNECT) {
-            relayClient.checkForNewRelaysAndUpdateAllFilters(didChangeRelays)
-        }
+        subscribeToConnectionBeforeReply(bunkerRequest, didChangeRelays)
         relayClient.client.connect()
 
         val signerPrivKey = application.application.localKey
@@ -430,6 +414,12 @@ class BunkerResponder(
             bunkerRequest
         }
         sendBunkerResponse(account, bunkerRequestWithKey, response, application.application.relays.ifEmpty { relays }, onLoading, onDone)
+    }
+
+    private suspend fun subscribeToConnectionBeforeReply(bunkerRequest: AmberBunkerRequest, didChangeRelays: Boolean) {
+        if (nip46SignerType(bunkerRequest.request.method) == SignerType.CONNECT) {
+            relayClient.checkForNewRelaysAndUpdateAllFilters(didChangeRelays)
+        }
     }
 
     private suspend fun attachBunkerConnection(account: Account, key: String, bunkerRequest: AmberBunkerRequest) {
@@ -515,7 +505,12 @@ class BunkerResponder(
         }
     }
 
-    @Suppress("NoComments")
+    private fun ciphertextOrEventHistoryContent(type: SignerType, request: AmberBunkerRequest, response: String?): String = when {
+        type in encryptSignerTypes -> response.orEmpty()
+        type == SignerType.SIGN_EVENT && response != null -> response
+        else -> BunkerRequestUtils.getDataFromBunker(request.request)
+    }
+
     private suspend fun recordApproval(
         account: Account,
         key: String,
@@ -525,18 +520,7 @@ class BunkerResponder(
         bunkerRequest: AmberBunkerRequest,
     ) {
         val isV3 = type in nip44v3SignerTypes
-        // Persist the encrypted form (ciphertext), never the plaintext: encrypt
-        // requests store their ciphertext output (`response`), decrypt requests
-        // store the ciphertext input that arrived in the request. The plaintext
-        // is recovered on demand in the activity/history UI.
-        val historyContent = when (type) {
-            SignerType.NIP04_ENCRYPT,
-            SignerType.NIP44_ENCRYPT,
-            SignerType.NIP44_V3_ENCRYPT,
-            SignerType.SIGN_EVENT,
-            -> response
-            else -> BunkerRequestUtils.getDataFromBunker(bunkerRequest.request)
-        }
+        val historyContent = ciphertextOrEventHistoryContent(type, bunkerRequest, response)
         accountRepository.getHistoryDatabase(account.npub).dao().addHistory(
             listOf(
                 HistoryEntity(
@@ -640,7 +624,7 @@ class BunkerResponder(
         }
     }
 
-    @Suppress("LongParameterList", "NoComments")
+    @Suppress("LongParameterList")
     private suspend fun recordRejection(
         account: Account,
         application: ApplicationWithPermissions,
@@ -670,11 +654,7 @@ class BunkerResponder(
 
         accountRepository.daos(account.npub).permissionWriteDao.insertApplicationWithPermissions(application)
         val isV3 = signerType in nip44v3SignerTypes
-        // A rejected encrypt request was never performed, so no ciphertext
-        // exists — store nothing rather than leaking the plaintext input.
-        // Decrypt requests carry their ciphertext in the request, so it is
-        // safe to persist and decrypt on demand.
-        val historyContent = if (signerType in encryptSignerTypes) "" else BunkerRequestUtils.getDataFromBunker(bunkerRequest.request)
+        val historyContent = ciphertextOrEventHistoryContent(signerType, bunkerRequest, response = null)
         accountRepository.getHistoryDatabase(account.npub).dao().addHistory(
             listOf(
                 HistoryEntity(

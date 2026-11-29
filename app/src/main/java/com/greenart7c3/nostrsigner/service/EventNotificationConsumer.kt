@@ -110,6 +110,7 @@ class EventNotificationConsumer(
         relay: NormalizedRelayUrl,
     ) {
         val (acc, connectionPrivKey) = recipient(event, relay) ?: return
+        if (!allowUnknownSenderBeforeLogging(event, acc, relay)) return
         if (!isNewRequest(event, acc, relay)) return
 
         NotificationUtils.getOrCreateBunkerChannel(applicationContext)
@@ -156,25 +157,19 @@ class EventNotificationConsumer(
             ?: null.also { saveLog("Tagged account ${taggedKey.toNPub()} not logged in", relay.url) }
     }
 
-    @Suppress("NoComments")
-    private suspend fun isNewRequest(event: Event, acc: Account, relay: NormalizedRelayUrl): Boolean {
-        // Senders that are not a stored connection are rate-limited before any
-        // per-event write, decrypt or signed reply, so a flood costs them
-        // silence instead of the user's battery. Stored connections bypass the
-        // limiter: an approved app legitimately bursts (bulk decrypts, rapid
-        // signing) and must never be dropped. Checked after verify() and keyed
-        // on the proven signer pubkey, so forged events cannot drain a
-        // legitimate sender's budget.
+    private suspend fun allowUnknownSenderBeforeLogging(event: Event, acc: Account, relay: NormalizedRelayUrl): Boolean {
         if (accountRepository.daos(acc.npub).applicationDao.getByKeyRaw(event.pubKey) == null &&
             !senderRateLimiter.allow("${relay.url}|${event.pubKey}", System.currentTimeMillis())
         ) {
             AmberLog.d(Amber.TAG, "${relay.url}: rate-limited event ${event.id} from unknown sender ${event.pubKey}")
             return false
         }
+        return true
+    }
+
+    private suspend fun isNewRequest(event: Event, acc: Account, relay: NormalizedRelayUrl): Boolean {
         saveLog("New event ${event.id} from ${event.pubKey}", relay.url, acc.npub)
 
-        // Freshness is checked after the limiter: these rejections log the
-        // event id, so a flood of signed stale events must be budgeted too.
         val staleReason = nip46StaleReason(event.id, event.createdAt, event.expiration(), TimeUtils.now())
         if (staleReason != null) {
             saveLog(staleReason, relay.url, acc.npub)

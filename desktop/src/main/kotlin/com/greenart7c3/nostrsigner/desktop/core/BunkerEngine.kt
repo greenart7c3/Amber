@@ -297,7 +297,6 @@ class BunkerEngine(
         updateFilterLocked()
     }
 
-    @Suppress("NoComments")
     private suspend fun updateFilterLocked() = filterMutex.withLock {
         // One REQ per relay for every endpoint: https://github.com/greenart7c3/Amber/issues/644
         val keysByRelay = linkedMapOf<NormalizedRelayUrl, MutableSet<String>>()
@@ -319,10 +318,7 @@ class BunkerEngine(
             }
         }
 
-        // Routable before subscribing: a relay can deliver a new connection's first
-        // request at once, and one whose key is still unknown is dropped. One
-        // reference swap, so consume() never sees a half-filled index.
-        connectionByPubKey = indexEntries.toMap()
+        publishCompleteRoutingIndexBeforeSubscribing(indexEntries)
         if (keysByRelay.isNotEmpty()) {
             client.subscribe(subIds.getOrPut(BUNKER_SUB_KEY) { UUID.randomUUID().toString() }, bunkerFilters(keysByRelay, since))
         }
@@ -333,6 +329,10 @@ class BunkerEngine(
                 client.unsubscribe(subId)
             }
         }
+    }
+
+    private fun publishCompleteRoutingIndexBeforeSubscribing(indexEntries: Map<String, Pair<String, String>>) {
+        connectionByPubKey = indexEntries.toMap()
     }
 
     @Suppress("NoComments")

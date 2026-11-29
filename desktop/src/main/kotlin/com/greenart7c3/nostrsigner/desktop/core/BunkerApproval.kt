@@ -119,7 +119,6 @@ private suspend fun approvingAccount(req: PendingBunkerRequest, accountNpub: Str
     ?.let { AmberDesktop.account(it) }
     ?: req.account
 
-@Suppress("NoComments")
 private fun savedConnection(req: PendingBunkerRequest, acc: DesktopAccount, store: AccountStore): AppWithPermissions? {
     val key = req.localKey
     val secret = (req.request as? BunkerRequestConnect)?.secret?.takeIf { it.isNotBlank() }
@@ -131,11 +130,9 @@ private fun savedConnection(req: PendingBunkerRequest, acc: DesktopAccount, stor
         }
     }
 
-    // Expired counts as gone: approving a card queued before it expired must not sign for it.
-    var savedApplication = store.lookup.getByKey(key)?.takeUnless { it.app.isExpired() }
+    var savedApplication = store.unexpiredConnection(key)
     if (connectionToReplace(req, acc.npub) != null) {
-        // Replaced, not merged: the old connection's grants and relays must not carry over.
-        store.delete(key)
+        store.discardReplacedConnectionWithGrantsAndRelays(key)
         savedApplication = null
     }
     if (savedApplication == null && secret != null) {
@@ -287,3 +284,7 @@ private fun acceptOrRejectPermission(
     application.permissions.removeIf { remembered.replaces(it.type, it.kind, it.relay) }
     application.permissions.add(remembered.grant.toRecord())
 }
+
+private fun AccountStore.unexpiredConnection(key: String): AppWithPermissions? = lookup.getByKey(key)?.takeUnless { it.app.isExpired() }
+
+private fun AccountStore.discardReplacedConnectionWithGrantsAndRelays(key: String) = delete(key)

@@ -19,6 +19,8 @@ import com.greenart7c3.nostrsigner.commonsui.export_failed
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.invalid_request
 import com.greenart7c3.nostrsigner.commonsui.localizedBlocking
+import com.greenart7c3.nostrsigner.commonsui.nip44_v3_binary_payload
+import com.greenart7c3.nostrsigner.commonsui.nip44v3PayloadText
 import com.greenart7c3.nostrsigner.commonsui.read_your_public_key
 import com.greenart7c3.nostrsigner.commonsui.switch_relays
 import com.greenart7c3.nostrsigner.commonsui.tor_connecting
@@ -196,6 +198,17 @@ class StringsTest {
     fun theCrashReportPromptSaysTheReportComesFromTheAccount() {
         assertTrue(string("en", Res.string.crash_report_send_prompt).contains("your public key"))
         assertTranslatedEverywhere(Res.string.crash_report_send_prompt)
+    }
+
+    @Test
+    fun aBinaryNip44v3PayloadShowsItsSizeAndHexInsteadOfGarbledText() {
+        val binary = ByteArray(50) { it.toByte() }
+        binary[0] = 0xFF.toByte()
+        val shown = inLanguage("en") { nip44v3PayloadText(binary) }
+        val expectedHex = binary.take(48).joinToString(" ") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+        assertEquals("Binary data (50 bytes)\n$expectedHex …", shown)
+        assertEquals("plain text ✓", inLanguage("en") { nip44v3PayloadText("plain text ✓".encodeToByteArray()) })
+        assertTranslatedEverywhere(Res.string.nip44_v3_binary_payload)
     }
 
     @Test

@@ -12,6 +12,28 @@ pluginManagement {
     }
 }
 
+// Quartz (2.19+) and the libraries it depends on are released on Nostr + Blossom
+// instead of Maven Central. Magpie serves them as a Maven repository, trusting
+// only the release key releases@vitorpamplona.com names, pinned in gradle/magpie.lock.
+// CI (CI=true on GitHub runners) only uses what the committed lock pins; locally the
+// lock grows when a version is bumped. -Pmagpie.frozenLock=true|false overrides both.
+plugins {
+    id("com.vitorpamplona.magpie") version "0.2.3"
+}
+
+magpie {
+    frozenLock.set(
+        providers.gradleProperty("magpie.frozenLock")
+            .orElse(providers.environmentVariable("CI"))
+            .map { it.toBoolean() }
+            .orElse(false),
+    )
+    group("com.vitorpamplona.crypto")
+    group("com.vitorpamplona.schnorr256k1")
+    group("com.vitorpamplona.negentropy")
+    group("com.vitorpamplona.quartz")
+}
+
 // Repository mode and central repositories are still @Incubating in Gradle.
 @Suppress("UnstableApiUsage")
 dependencyResolutionManagement {

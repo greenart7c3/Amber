@@ -1,8 +1,10 @@
 package com.greenart7c3.nostrsigner.service
 
 import android.content.Intent
+import com.greenart7c3.nostrsigner.common.AmberJson
 import com.greenart7c3.nostrsigner.common.SignerType
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
+import com.greenart7c3.nostrsigner.common.asJsonObjectOrNull
+import com.greenart7c3.nostrsigner.common.textOf
 import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
 
@@ -128,7 +130,7 @@ object IntentRateLimitInspector {
         val json = decoded.substringBefore('?')
         if (json.isBlank() || !json.trimStart().startsWith('{')) return null
         return try {
-            JacksonMapper.mapper.readTree(json).get("kind")?.asInt()
+            AmberJson.parse(json).asJsonObjectOrNull()?.get("kind").textOf()?.toIntOrNull()
         } catch (_: Throwable) {
             null
         }

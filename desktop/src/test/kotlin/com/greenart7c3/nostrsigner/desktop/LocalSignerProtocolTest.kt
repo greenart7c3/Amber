@@ -1,5 +1,6 @@
 package com.greenart7c3.nostrsigner.desktop
 
+import com.greenart7c3.nostrsigner.common.AmberJson
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.zapRequestParam
 import com.greenart7c3.nostrsigner.desktop.core.LocalSignerProtocol
@@ -7,9 +8,10 @@ import com.greenart7c3.nostrsigner.desktop.core.LocalSignerProtocol.RpcException
 import com.vitorpamplona.quartz.nip01Core.core.hexToByteArray
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
 import com.vitorpamplona.quartz.nip19Bech32.toNpub
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequestSign
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -25,7 +27,7 @@ class LocalSignerProtocolTest {
 
     @Test
     fun handshakeAdvertisesTheNip55MethodSet() {
-        val node = JacksonMapper.mapper.readTree(LocalSignerProtocol.handshake())
+        val node = AmberJson.parse(LocalSignerProtocol.handshake())
         val methods = node.get("supported_methods").map { it.asText() }
         listOf(
             "get_public_key",
@@ -97,17 +99,25 @@ class LocalSignerProtocolTest {
         )
         val request = LocalSignerProtocol.bunkerRequest("internal-1", call)
         assertEquals(2, request.params.size)
-        assertEquals(9734, JacksonMapper.mapper.readTree(request.zapRequestParam()).get("kind").asInt())
+        assertEquals(9734, AmberJson.parse(request.zapRequestParam()!!).get("kind").asInt())
     }
 
     @Test
     fun responsesFollowTheSpecShape() {
-        val ok = JacksonMapper.mapper.readTree(LocalSignerProtocol.success("a", LocalSignerProtocol.resultNode(SignerType.GET_PUBLIC_KEY, "ff")))
+        val okLine = LocalSignerProtocol.success("a", LocalSignerProtocol.resultNode(SignerType.GET_PUBLIC_KEY, "ff"))
+        assertEquals("""{"id":"a","result":"ff","error":null}""", okLine)
+        val ok = AmberJson.parse(okLine)
         assertEquals("ff", ok.get("result").asText())
-        assertTrue(ok.get("error").isNull)
-        val err = JacksonMapper.mapper.readTree(LocalSignerProtocol.failure("a", 5, "user rejected"))
-        assertTrue(err.get("result").isNull)
+        assertTrue(ok.get("error") is JsonNull)
+        val errLine = LocalSignerProtocol.failure("a", 5, "user rejected")
+        assertEquals("""{"id":"a","result":null,"error":{"code":5,"message":"user rejected"}}""", errLine)
+        val err = AmberJson.parse(errLine)
+        assertTrue(err.get("result") is JsonNull)
         assertEquals(5, err.get("error").get("code").asInt())
+        assertEquals(
+            """{"id":"b","result":"pk","secret":"s","error":null}""",
+            LocalSignerProtocol.success("b", JsonPrimitive("pk"), secret = "s"),
+        )
         assertEquals(LocalSignerProtocol.USER_DECLINED, LocalSignerProtocol.codeFor(LocalSignerProtocol.USER_REJECTED))
         assertEquals(LocalSignerProtocol.INTERNAL_ERROR, LocalSignerProtocol.codeFor("signer locked"))
     }

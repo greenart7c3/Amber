@@ -24,6 +24,7 @@ import android.content.Context
 import com.greenart7c3.nostrsigner.AccountPreferences
 import com.greenart7c3.nostrsigner.BuildFlavorChecker
 import com.greenart7c3.nostrsigner.LocalPreferences
+import com.greenart7c3.nostrsigner.common.writeRelaysReachableFromThisDevice
 import com.greenart7c3.nostrsigner.data.RelayClient
 import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.models.Account
@@ -222,7 +223,7 @@ class ProfileSubscription(
 
     private fun saveNewestUserWriteRelays(event: AdvertisedRelayListEvent) {
         val account = accounts[event.pubKey] ?: return
-        val relays = event.writeRelaysNorm() ?: event.relaysNorm()
+        val relays = event.writeRelaysReachableFromThisDevice() ?: event.relaysNorm()
         if (relays.isEmpty()) return
         if (event.createdAt <= AccountPreferences.getUserRelaysCreatedAt(appContext, account.npub)) return
         AccountPreferences.setUserRelays(appContext, account.npub, relays, event.createdAt)

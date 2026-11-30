@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.intl.Locale
 import androidx.core.os.LocaleListCompat
 import com.greenart7c3.nostrsigner.AppLanguage
 import com.greenart7c3.nostrsigner.LauncherShortcuts
@@ -19,6 +18,7 @@ import com.greenart7c3.nostrsigner.commonsui.language
 import com.greenart7c3.nostrsigner.commonsui.language_description
 import com.greenart7c3.nostrsigner.ui.components.TitleExplainer
 import java.io.IOException
+import java.util.Locale
 import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
@@ -109,10 +109,10 @@ fun getLanguageIndex(
         if (selectedLanguage != null) {
             languageEntries.values.toTypedArray().indexOf(selectedLanguage)
         } else {
-            languageEntries.values.toTypedArray().indexOf(Locale.current.toLanguageTag())
+            languageEntries.values.toTypedArray().indexOf(Locale.getDefault().toLanguageTag())
         }
     if (languageIndex == -1) {
-        languageIndex = languageEntries.values.toTypedArray().indexOf(Locale.current.language)
+        languageIndex = languageEntries.values.toTypedArray().indexOf(Locale.getDefault().language)
     }
     if (languageIndex == -1) languageIndex = languageEntries.values.toTypedArray().indexOf("en")
     return languageIndex

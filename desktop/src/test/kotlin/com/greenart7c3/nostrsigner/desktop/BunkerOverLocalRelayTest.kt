@@ -13,9 +13,9 @@ import com.greenart7c3.nostrsigner.desktop.core.SettingsStore
 import com.greenart7c3.nostrsigner.desktop.core.approve
 import com.greenart7c3.nostrsigner.desktop.core.createBunkerConnection
 import com.vitorpamplona.quartz.nip01Core.core.Event
+import com.vitorpamplona.quartz.nip01Core.core.OptimizedJsonMapper
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
 import com.vitorpamplona.quartz.nip01Core.relay.client.NostrClient
 import com.vitorpamplona.quartz.nip01Core.relay.client.accessories.publishAndConfirm
 import com.vitorpamplona.quartz.nip01Core.relay.client.listeners.RelayConnectionListener
@@ -102,7 +102,7 @@ class BunkerOverLocalRelayTest {
                             scope.launch {
                                 runCatching {
                                     val decrypted = signer.decrypt(msg.event.content, msg.event.pubKey)
-                                    responses.value += JacksonMapper.mapper.readValue(decrypted, BunkerResponse::class.java)
+                                    responses.value += OptimizedJsonMapper.fromJsonTo<BunkerResponse>(decrypted)
                                 }
                             }
                         }

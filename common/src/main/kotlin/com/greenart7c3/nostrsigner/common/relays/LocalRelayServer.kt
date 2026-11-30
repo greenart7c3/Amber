@@ -1,9 +1,12 @@
 package com.greenart7c3.nostrsigner.common.relays
 
-import com.fasterxml.jackson.databind.JsonNode
+import com.greenart7c3.nostrsigner.common.AmberJson
+import com.greenart7c3.nostrsigner.common.asJsonArrayOrNull
+import com.greenart7c3.nostrsigner.common.asJsonObjectOrNull
+import com.greenart7c3.nostrsigner.common.stringValueOrNull
+import com.greenart7c3.nostrsigner.common.textOf
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip01Core.crypto.verify
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.RelayUrlNormalizer
 import java.io.BufferedOutputStream
@@ -19,6 +22,11 @@ import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Local bunker relay: a private NIP-01 relay on the loopback interface, so
@@ -181,7 +189,6 @@ private class RelayCore(
     }
 
     private val tag = LocalRelayServer.TAG
-    private val mapper = JacksonMapper.mapper
     private val connections = ConcurrentHashMap<Long, Connection>()
     private val connectionSeq = AtomicLong()
     private val store = BoundedInMemoryEventStore()
@@ -456,17 +463,18 @@ private class RelayCore(
         }
 
         private fun handleCommand(text: String) {
-            val node = try {
-                mapper.readTree(text)
+            val parsed = try {
+                AmberJson.parse(text)
             } catch (_: Exception) {
                 answerMalformedOrDropWhenOverBudget("invalid JSON")
                 return
             }
-            if (!node.isArray || node.isEmpty) {
+            val node = parsed.asJsonArrayOrNull()
+            if (node.isNullOrEmpty()) {
                 answerMalformedOrDropWhenOverBudget("a command must be a non-empty array")
                 return
             }
-            when (node.get(0).asText("")) {
+            when (node[0].textOf() ?: "") {
                 "EVENT" -> handleEvent(node)
                 "REQ" -> handleReq(node)
                 "CLOSE" -> handleClose(node)
@@ -475,21 +483,14 @@ private class RelayCore(
         }
 
         @Suppress("NoComments")
-        private fun handleEvent(command: JsonNode) {
-            val eventNode = command.get(1)
-            val eventId = eventNode?.takeIf { it.isObject }?.get("id")?.takeIf { it.isTextual }?.asText() ?: ""
-            if (eventNode == null || !eventNode.isObject) {
+        private fun handleEvent(command: JsonArray) {
+            val eventNode = command.getOrNull(1).asJsonObjectOrNull()
+            val eventId = eventNode?.get("id").stringValueOrNull() ?: ""
+            if (eventNode == null) {
                 send(ok(eventId, false, "invalid: event must be an object"))
                 return
             }
-            val raw = try {
-                mapper.writeValueAsString(eventNode)
-            } catch (_: Exception) {
-                send(ok(eventId, false, "invalid: event could not be serialized"))
-                return
-            }
-            // Quartz's parser (not Jackson): events are kotlinx-serialized, and
-            // this must round-trip exactly what relays accept.
+            val raw = eventNode.toString()
             val event = Event.fromJsonOrNull(raw) ?: run {
                 send(ok(eventId, false, "invalid: event could not be parsed"))
                 return
@@ -527,22 +528,17 @@ private class RelayCore(
             }
         }
 
-        private fun handleReq(command: JsonNode) {
+        private fun handleReq(command: JsonArray) {
             if (!perConnectionCommandLimiter.allow("req|$id", System.currentTimeMillis())) {
                 send(notice("rate limited"))
                 return
             }
-            val subId = command.get(1)?.takeIf { it.isTextual }?.asText()
+            val subId = command.getOrNull(1).stringValueOrNull()
             if (subId.isNullOrEmpty()) {
                 send(notice("REQ needs a subscription id"))
                 return
             }
-            val filters = buildList {
-                for (i in 2 until command.size()) {
-                    val node = command.get(i)
-                    if (node?.isObject == true) add(RelayFilter.of(node))
-                }
-            }
+            val filters = command.drop(2).mapNotNull { it.asJsonObjectOrNull()?.let(RelayFilter::of) }
             if (filters.isEmpty()) {
                 send(notice("REQ needs at least one filter"))
                 return
@@ -557,25 +553,25 @@ private class RelayCore(
             send(eose(subId))
         }
 
-        private fun handleClose(command: JsonNode) {
-            val subId = command.get(1)?.asText() ?: return
+        private fun handleClose(command: JsonArray) {
+            val subId = command.getOrNull(1).textOf() ?: return
             subscriptions.remove(subId)
         }
 
-        private fun notice(message: String): String = mapper.writeValueAsString(arrayListOf("NOTICE", message))
+        private fun notice(message: String): String = JsonArray(listOf(JsonPrimitive("NOTICE"), JsonPrimitive(message))).toString()
 
         private fun ok(
             eventId: String,
             accepted: Boolean,
             message: String,
-        ): String = mapper.writeValueAsString(arrayListOf("OK", eventId, accepted, message))
+        ): String = JsonArray(listOf(JsonPrimitive("OK"), JsonPrimitive(eventId), JsonPrimitive(accepted), JsonPrimitive(message))).toString()
 
-        private fun eose(subId: String): String = mapper.writeValueAsString(arrayListOf("EOSE", subId))
+        private fun eose(subId: String): String = JsonArray(listOf(JsonPrimitive("EOSE"), JsonPrimitive(subId))).toString()
 
         private fun eventMessage(
             subId: String,
             rawEvent: String,
-        ): String = "[\"EVENT\",${mapper.writeValueAsString(subId)},$rawEvent]"
+        ): String = "[\"EVENT\",${JsonPrimitive(subId)},$rawEvent]"
 
         private fun sendRaw(text: String) = synchronized(writeLock) {
             output?.write(text.toByteArray(Charsets.UTF_8))
@@ -711,7 +707,7 @@ private class RelayFilter(
     }
 
     companion object {
-        fun of(node: JsonNode): RelayFilter = RelayFilter(
+        fun of(node: JsonObject): RelayFilter = RelayFilter(
             ids = node.stringList("ids"),
             authors = node.stringList("authors"),
             kinds = node.intSet("kinds"),
@@ -719,28 +715,24 @@ private class RelayFilter(
             until = node.longField("until"),
             limit = node.longField("limit")?.toInt(),
             tagValues = buildMap {
-                node.fieldNames().forEach { key ->
+                node.forEach { (key, value) ->
                     if (key.length > 1 && key.startsWith("#")) {
-                        val values = node.get(key)?.stringSet() ?: emptySet()
+                        val values = value.stringSet()
                         if (values.isNotEmpty()) put(key.substring(1).lowercase(), values)
                     }
                 }
             },
         )
 
-        private fun JsonNode.stringList(name: String): List<String>? = get(name)?.takeIf { it.isArray }?.stringSet()?.toList()?.takeIf { it.isNotEmpty() }
+        private fun JsonObject.stringList(name: String): List<String>? = get(name).stringSet().toList().takeIf { it.isNotEmpty() }
 
-        private fun JsonNode.stringSet(): Set<String> = buildSet {
-            if (isArray) for (i in 0 until size()) get(i)?.takeIf { it.isTextual }?.let { add(it.asText()) }
-        }
+        private fun JsonElement?.stringSet(): Set<String> = asJsonArrayOrNull()?.mapNotNullTo(LinkedHashSet()) { it.stringValueOrNull() } ?: emptySet()
 
-        private fun JsonNode.intSet(name: String): Set<Int>? = get(name)?.takeIf { it.isArray }?.let { array ->
-            buildSet {
-                for (i in 0 until array.size()) array.get(i)?.takeIf { it.canConvertToInt() }?.let { add(it.asInt()) }
-            }.takeIf { it.isNotEmpty() }
-        }
+        private fun JsonObject.intSet(name: String): Set<Int>? = get(name).asJsonArrayOrNull()?.mapNotNullTo(LinkedHashSet()) { it.numberOrNull()?.toIntOrNull() }?.takeIf { it.isNotEmpty() }
 
-        private fun JsonNode.longField(name: String): Long? = get(name)?.takeIf { it.canConvertToLong() }?.asLong()
+        private fun JsonObject.longField(name: String): Long? = get(name).numberOrNull()?.toLongOrNull()
+
+        private fun JsonElement?.numberOrNull(): String? = (this as? JsonPrimitive)?.takeIf { !it.isString && it !is JsonNull }?.content
     }
 }
 

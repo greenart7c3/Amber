@@ -2,17 +2,14 @@ package com.greenart7c3.nostrsigner.commonsui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import com.fasterxml.jackson.core.JsonGenerator
-import com.fasterxml.jackson.core.JsonParser
-import com.fasterxml.jackson.core.json.JsonReadFeature
-import com.fasterxml.jackson.databind.DeserializationContext
-import com.fasterxml.jackson.databind.DeserializationFeature
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.SerializerProvider
-import com.fasterxml.jackson.databind.deser.std.StdDeserializer
-import com.fasterxml.jackson.databind.module.SimpleModule
-import com.fasterxml.jackson.databind.ser.std.StdSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -60,43 +57,33 @@ data class Permission(
     val kind: Int?,
     var checked: Boolean = true,
 ) {
-    private class PermissionSerializer : StdSerializer<Permission>(Permission::class.java) {
-        override fun serialize(
-            permission: Permission,
-            gen: JsonGenerator,
-            provider: SerializerProvider,
-        ) {
-            gen.writeStartObject()
-            gen.writeStringField("type", permission.type)
-            permission.kind?.let {
-                gen.writeNumberField("kind", it)
-            }
-            gen.writeEndObject()
-        }
-    }
+    /** The JSON form apps send and receive: `{"type": …}` plus `"kind"` when there is one; [checked] is not part of it. */
+    fun toJsonObject(): JsonObject = JsonObject(
+        buildMap {
+            put("type", JsonPrimitive(type))
+            kind?.let { put("kind", JsonPrimitive(it)) }
+        },
+    )
 
-    private class PermissionDeserializer : StdDeserializer<Permission>(Permission::class.java) {
-        override fun deserialize(
-            jp: JsonParser,
-            ctxt: DeserializationContext,
-        ): Permission = fromJson(jp.codec.readTree(jp))
-    }
+    fun toJson(): String = toJsonObject().toString()
 
     companion object {
-        private fun fromJson(jsonObject: JsonNode): Permission = Permission(
-            type = jsonObject.get("type").asText().intern(),
-            kind = jsonObject.get("kind")?.asText()?.toIntOrNull(),
+        private val json = Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+        }
+
+        /** Reads one permission; a `kind` that is not a number (or a string of digits) reads as none. */
+        fun fromJsonObject(jsonObject: JsonObject): Permission = Permission(
+            type = jsonObject.getValue("type").jsonPrimitive.content.intern(),
+            kind = (jsonObject["kind"] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content?.toIntOrNull(),
         )
 
-        val mapper: ObjectMapper =
-            ObjectMapper()
-                .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
-                .enable(JsonReadFeature.ALLOW_UNESCAPED_CONTROL_CHARS.mappedFeature())
-                .registerModule(
-                    SimpleModule()
-                        .addSerializer(Permission::class.java, PermissionSerializer())
-                        .addDeserializer(Permission::class.java, PermissionDeserializer()),
-                )
+        fun fromJson(text: String): Permission = fromJsonObject(json.parseToJsonElement(text).jsonObject)
+
+        fun listToJson(permissions: List<Permission>): String = JsonArray(permissions.map { it.toJsonObject() }).toString()
+
+        fun listFromJson(text: String): List<Permission> = json.parseToJsonElement(text).jsonArray.map { fromJsonObject(it.jsonObject) }
     }
 
     /**

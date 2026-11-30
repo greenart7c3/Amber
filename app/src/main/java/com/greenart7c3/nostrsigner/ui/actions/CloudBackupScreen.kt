@@ -17,14 +17,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -37,18 +32,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.semantics.contentType
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.greenart7c3.nostrsigner.WebDavSettings
@@ -89,10 +79,8 @@ import com.greenart7c3.nostrsigner.commonsui.encryption_password
 import com.greenart7c3.nostrsigner.commonsui.enter_strong_password
 import com.greenart7c3.nostrsigner.commonsui.exporting_accounts_progress
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
-import com.greenart7c3.nostrsigner.commonsui.hide_password
 import com.greenart7c3.nostrsigner.commonsui.password_too_short
 import com.greenart7c3.nostrsigner.commonsui.preparing_export
-import com.greenart7c3.nostrsigner.commonsui.show_password
 import com.greenart7c3.nostrsigner.service.AccountExportService
 import com.greenart7c3.nostrsigner.service.Biometrics.authenticate
 import com.greenart7c3.nostrsigner.service.SharedFiles
@@ -103,6 +91,7 @@ import com.greenart7c3.nostrsigner.ui.LocalAppScope
 import com.greenart7c3.nostrsigner.ui.LocalRelayClient
 import com.greenart7c3.nostrsigner.ui.LocalSettingsStore
 import com.greenart7c3.nostrsigner.ui.components.AmberButton
+import com.greenart7c3.nostrsigner.ui.components.PasswordTextField
 import com.greenart7c3.nostrsigner.ui.components.rememberFullyExpandedSheetState
 import com.greenart7c3.nostrsigner.ui.theme.amoledBorder
 import com.greenart7c3.nostrsigner.ui.theme.outlineIfAny
@@ -509,12 +498,14 @@ private fun PasswordField(
     onDone: () -> Unit,
 ) {
     var showPassword by remember { mutableStateOf(false) }
-    OutlinedTextField(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { contentType = ContentType.Password },
+    PasswordTextField(
         value = value,
         onValueChange = onValueChange,
+        visible = showPassword,
+        onToggleVisibility = { showPassword = !showPassword },
+        modifier = Modifier.fillMaxWidth(),
+        imeAction = ImeAction.Done,
+        onSubmit = onDone,
         label = { Text(text = stringResource(label)) },
         placeholder = placeholder?.let { { Text(text = stringResource(it)) } },
         isError = error.isNotBlank(),
@@ -523,22 +514,6 @@ private fun PasswordField(
         } else {
             null
         },
-        trailingIcon = {
-            IconButton(onClick = { showPassword = !showPassword }) {
-                Icon(
-                    imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                    contentDescription = if (showPassword) {
-                        stringResource(Res.string.hide_password)
-                    } else {
-                        stringResource(Res.string.show_password)
-                    },
-                )
-            }
-        },
-        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { onDone() }),
-        singleLine = true,
     )
 }
 

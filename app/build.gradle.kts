@@ -8,11 +8,14 @@ plugins {
     alias(libs.plugins.kover)
     alias(libs.plugins.kotlin.ksp)
     alias(libs.plugins.jetbrainsComposeCompiler)
+    alias(libs.plugins.kotlinSerialization)
 }
 
 android {
     namespace = "com.greenart7c3.nostrsigner"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     // AGP strips native libraries with this NDK while packaging, so it is an
     // APK input: pinned (and installed by the reproducibility Dockerfile) so
     // release and verification builds strip identically across AGP bumps.
@@ -300,8 +303,7 @@ dependencies {
     implementation(libs.quartz) {
         exclude(group = "net.java.dev.jna")
     }
-    // Quartz ships jackson-databind but no longer the Kotlin module.
-    implementation(libs.jackson.module.kotlin)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.jna) {
         artifact {
             type = "aar"
@@ -327,6 +329,8 @@ dependencies {
     implementation(libs.paging.runtime)
 
     testImplementation(libs.junit)
+    // Tests reach private suspend helpers through kotlin.reflect.full.
+    testImplementation(libs.kotlin.reflect)
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
     // JVM-side native secp256k1 so unit tests can exercise ECDH (NIP-44 v3).

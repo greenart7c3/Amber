@@ -874,6 +874,7 @@ Android 向け Nostr アプリをすべて見つけるには</string>
     <string name="for_all_kinds">すべてのカインド</string>
     <string name="nip44_v3_wants_to_encrypt">NIP-44 v3 で暗号化しようとしています</string>
     <string name="nip44_v3_wants_to_decrypt">NIP-44 v3 で暗号化コンテンツを読み取ろうとしています</string>
+    <string name="nip44_v3_binary_payload">バイナリデータ（%1$d バイト）</string>
     <string name="event_kind_10086">インデクサー relay</string>
     <string name="event_kind_10087">プロキシ relay</string>
     <string name="event_kind_10088">ブロードキャスト relay</string>

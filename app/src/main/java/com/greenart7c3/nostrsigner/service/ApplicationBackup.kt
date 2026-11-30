@@ -1,12 +1,9 @@
 package com.greenart7c3.nostrsigner.service
 
-import com.fasterxml.jackson.annotation.JsonProperty
-import com.fasterxml.jackson.databind.DeserializationFeature
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import com.fasterxml.jackson.module.kotlin.readValue
 import com.greenart7c3.nostrsigner.Amber
 import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.BuildFlavorChecker
+import com.greenart7c3.nostrsigner.common.AmberJson
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.data.RelayClient
 import com.greenart7c3.nostrsigner.data.SettingsStore
@@ -36,6 +33,8 @@ import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 private const val BACKUP_KIND = 30078
 private const val BACKUP_D_TAG = "amber-app-backup"
@@ -60,39 +59,42 @@ private val BACKUP_KEY_SALT = "amber-app-backup-salt-v1".encodeToByteArray()
 private val BACKUP_KEY_INFO = "amber-app-backup-key".encodeToByteArray()
 private val backupHkdf = Hkdf()
 
+@Serializable
 data class BackupPermission(
-    @param:JsonProperty("type") val type: String,
-    @param:JsonProperty("kind") val kind: Int?,
-    @param:JsonProperty("acceptable") val acceptable: Boolean,
-    @param:JsonProperty("rememberType") val rememberType: Int,
-    @param:JsonProperty("acceptUntil") val acceptUntil: Long,
-    @param:JsonProperty("rejectUntil") val rejectUntil: Long,
-    @param:JsonProperty("relay") val relay: String = "",
+    val type: String,
+    val kind: Int?,
+    val acceptable: Boolean,
+    val rememberType: Int,
+    val acceptUntil: Long,
+    val rejectUntil: Long,
+    val relay: String = "",
 )
 
+@Serializable
 data class BackupApplication(
-    @param:JsonProperty("key") val key: String,
-    @param:JsonProperty("name") val name: String,
-    @param:JsonProperty("relays") val relays: List<String>,
-    @param:JsonProperty("url") val url: String,
-    @param:JsonProperty("icon") val icon: String,
-    @param:JsonProperty("description") val description: String,
-    @param:JsonProperty("pubKey") val pubKey: String,
-    @param:JsonProperty("isConnected") val isConnected: Boolean,
-    @param:JsonProperty("secret") val secret: String,
-    @param:JsonProperty("useSecret") val useSecret: Boolean,
-    @param:JsonProperty("signPolicy") val signPolicy: Int,
-    @param:JsonProperty("closeApplication") val closeApplication: Boolean,
-    @param:JsonProperty("deleteAfter") val deleteAfter: Long,
-    @param:JsonProperty("lastUsed") val lastUsed: Long,
-    @param:JsonProperty("localKey") val localKey: String = "",
-    @param:JsonProperty("permissions") val permissions: List<BackupPermission>,
+    val key: String,
+    val name: String,
+    val relays: List<String>,
+    val url: String,
+    val icon: String,
+    val description: String,
+    val pubKey: String,
+    val isConnected: Boolean,
+    val secret: String,
+    val useSecret: Boolean,
+    val signPolicy: Int,
+    val closeApplication: Boolean,
+    val deleteAfter: Long,
+    val lastUsed: Long,
+    val localKey: String = "",
+    val permissions: List<BackupPermission>,
 )
 
+@Serializable
 data class BackupPayload(
-    @param:JsonProperty("v") val version: Int = PAYLOAD_VERSION,
-    @param:JsonProperty("ts") val timestamp: Long = TimeUtils.now(),
-    @param:JsonProperty("applications") val applications: List<BackupApplication>,
+    @SerialName("v") val version: Int = PAYLOAD_VERSION,
+    @SerialName("ts") val timestamp: Long = TimeUtils.now(),
+    val applications: List<BackupApplication>,
 )
 
 sealed interface BackupFetchResult {
@@ -139,9 +141,6 @@ private fun Message.ownEvent(subId: String, kind: Int, pubKey: String): Event? =
 
 /** Builds the backup payload of an account's applications, serializes it and decrypts a fetched backup. */
 object ApplicationBackupPayloads {
-    private val mapper = jacksonObjectMapper()
-        .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
-
     suspend fun buildPayload(account: Account, daos: ApplicationDaos): BackupPayload {
         val apps = daos.applicationDao.getAll(account.hexKey)
         val backupApps = apps.map { app ->
@@ -178,9 +177,9 @@ object ApplicationBackupPayloads {
         return BackupPayload(applications = backupApps)
     }
 
-    fun toJson(payload: BackupPayload): String = mapper.writeValueAsString(payload)
+    fun toJson(payload: BackupPayload): String = AmberJson.encode(payload)
 
-    fun fromJson(json: String): BackupPayload = mapper.readValue(json)
+    fun fromJson(json: String): BackupPayload = AmberJson.decode(json)
 
     /**
      * Decrypts backup content with the derived backup key. Legacy backups

@@ -117,7 +117,8 @@ class ArgsAndHelpTest {
     fun jsonModeWrapsErrors() {
         val (exit, out, err) = run("--json", "status")
         assertEquals(Exit.NOT_PAIRED, exit)
-        val node = com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper.mapper.readTree(out.trim())
+        assertTrue("keys keep their order: ok, error, code", Regex("""^\{"ok":false,"error":".+","code":${Exit.NOT_PAIRED}}$""").matches(out.trim()))
+        val node = com.greenart7c3.nostrsigner.common.AmberJson.parse(out.trim())
         assertEquals(false, node.get("ok").asBoolean())
         assertEquals(Exit.NOT_PAIRED, node.get("code").asInt())
         assertTrue(node.get("error").asText().isNotEmpty())

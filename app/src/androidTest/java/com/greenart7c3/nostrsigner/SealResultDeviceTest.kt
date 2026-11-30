@@ -8,9 +8,9 @@ import com.greenart7c3.nostrsigner.models.EncryptedDataKind
 import com.greenart7c3.nostrsigner.service.AmberUtils
 import com.greenart7c3.nostrsigner.service.IntentUtils
 import com.greenart7c3.nostrsigner.service.bunkerEncryptedDataKind
+import com.vitorpamplona.quartz.nip01Core.core.OptimizedJsonMapper
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequest
 import kotlin.coroutines.Continuation
@@ -20,6 +20,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,8 +64,8 @@ class SealResultDeviceTest {
     }
 
     private suspend fun bunkerKind(method: String, params: List<String>): EncryptedDataKind {
-        val wire = JacksonMapper.mapper.writeValueAsString(mapOf("id" to "req", "method" to method, "params" to params))
-        val request = JacksonMapper.mapper.readValue(wire, BunkerRequest::class.java)
+        val wire = JsonObject(mapOf("id" to JsonPrimitive("req"), "method" to JsonPrimitive(method), "params" to JsonArray(params.map(::JsonPrimitive)))).toString()
+        val request = OptimizedJsonMapper.fromJsonTo<BunkerRequest>(wire)
         return bunkerEncryptedDataKind(request, account) { }!!
     }
 

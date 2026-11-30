@@ -4,6 +4,7 @@ import com.greenart7c3.nostrsigner.common.nip44v3Kind
 import com.greenart7c3.nostrsigner.common.nip44v3Scope
 import com.greenart7c3.nostrsigner.common.peerPubKeyParam
 import com.greenart7c3.nostrsigner.common.zapRequestParam
+import com.greenart7c3.nostrsigner.commonsui.nip44v3PayloadText
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.models.ClearTextEncryptedDataKind
 import com.greenart7c3.nostrsigner.models.EncryptedDataKind
@@ -11,7 +12,7 @@ import com.greenart7c3.nostrsigner.models.EventEncryptedDataKind
 import com.greenart7c3.nostrsigner.models.PrivateZapEncryptedDataKind
 import com.greenart7c3.nostrsigner.models.TagArrayEncryptedDataKind
 import com.greenart7c3.nostrsigner.service.model.AmberEvent
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
+import com.vitorpamplona.quartz.nip01Core.core.OptimizedJsonMapper
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequest
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequestNip04Decrypt
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequestNip04Encrypt
@@ -53,10 +54,10 @@ private fun nip44v3EncryptedDataKind(
         if (bunkerRequest.method == "nip44v3_encrypt") {
             val plainBytes = Base64.decode(data)
             val ciphertext = acc.crypto.nip44v3Encrypt(plainBytes, pubKey, kind, scope)
-            ClearTextEncryptedDataKind(plainBytes.toString(Charsets.UTF_8), ciphertext)
+            ClearTextEncryptedDataKind(nip44v3PayloadText(plainBytes), ciphertext)
         } else {
             val plainBytes = acc.crypto.nip44v3Decrypt(data, pubKey, kind, scope)
-            ClearTextEncryptedDataKind(plainBytes.toString(Charsets.UTF_8), Base64.encode(plainBytes))
+            ClearTextEncryptedDataKind(nip44v3PayloadText(plainBytes), Base64.encode(plainBytes))
         }
     } catch (e: Exception) {
         if (e is CancellationException) throw e
@@ -92,7 +93,7 @@ internal suspend fun previewOf(
                 EventEncryptedDataKind(event, null, operationOutput)
             }
         }
-        plaintext.startsWith("[") -> TagArrayEncryptedDataKind(JacksonMapper.fromJsonToTagArray(plaintext), operationOutput)
+        plaintext.startsWith("[") -> TagArrayEncryptedDataKind(OptimizedJsonMapper.fromJsonToTagArray(plaintext), operationOutput)
         else -> ClearTextEncryptedDataKind(requestInput, operationOutput)
     }
 } catch (e: Exception) {
@@ -109,7 +110,7 @@ private suspend fun sealPreview(seal: AmberEvent, account: Account, onParseError
     return try {
         when {
             decrypted.startsWith("{") -> EventEncryptedDataKind(AmberEvent.fromJson(decrypted), null, decrypted)
-            decrypted.startsWith("[") -> TagArrayEncryptedDataKind(JacksonMapper.fromJsonToTagArray(decrypted), decrypted)
+            decrypted.startsWith("[") -> TagArrayEncryptedDataKind(OptimizedJsonMapper.fromJsonToTagArray(decrypted), decrypted)
             else -> ClearTextEncryptedDataKind(seal.content, decrypted)
         }
     } catch (e: Exception) {

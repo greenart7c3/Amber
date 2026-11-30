@@ -1,8 +1,10 @@
 package com.greenart7c3.nostrsigner.service
 
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.BuildFlavorChecker
+import com.greenart7c3.nostrsigner.common.AmberJson
+import com.greenart7c3.nostrsigner.common.asJsonObjectOrNull
+import com.greenart7c3.nostrsigner.common.textOf
 import com.greenart7c3.nostrsigner.models.AmberSettings
 import com.greenart7c3.nostrsigner.models.TorMode
 import com.greenart7c3.nostrsigner.okhttp.HttpClientManager
@@ -10,6 +12,9 @@ import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Request
 import okhttp3.Response
 
@@ -22,7 +27,8 @@ object TrustScoreService {
     private data class CachedScore(val score: Int?, val timestamp: Long, val isFailed: Boolean = false)
 
     private val cache = ConcurrentHashMap<String, CachedScore>()
-    private val mapper = jacksonObjectMapper()
+
+    private fun JsonElement?.textOrBoolean(): String? = (this as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content
 
     /**
      * Whether trust scores should be fetched and displayed.
@@ -109,12 +115,11 @@ object TrustScoreService {
 
     private fun parseResponse(body: String): Int? {
         return try {
-            val json = mapper.readTree(body)
-            val success = json.get("success")?.asBoolean() ?: false
-            if (!success) {
+            val json = AmberJson.parse(body).asJsonObjectOrNull() ?: return null
+            if (json["success"].textOrBoolean() != "true") {
                 return null
             }
-            json.get("data")?.get("score")?.asInt()
+            json["data"].asJsonObjectOrNull()?.get("score").textOf()?.toDoubleOrNull()?.toInt()
         } catch (e: Exception) {
             AmberLog.e(TAG, "Error parsing trust score response", e)
             null

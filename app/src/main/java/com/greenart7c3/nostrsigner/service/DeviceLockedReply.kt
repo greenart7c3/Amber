@@ -5,9 +5,9 @@ import com.greenart7c3.nostrsigner.common.EncryptionType
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.models.AmberBunkerRequest
 import com.vitorpamplona.quartz.nip01Core.core.Event
+import com.vitorpamplona.quartz.nip01Core.core.OptimizedJsonMapper
 import com.vitorpamplona.quartz.nip01Core.core.hexToByteArray
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.nip04Dm.crypto.EncryptedInfo
@@ -31,7 +31,7 @@ internal fun Nip46RequestServices.replyDeviceLockedWithConnectionKeyOnly(
         try {
             val connSigner = NostrSignerInternal(KeyPair(privKey = connectionPrivKey.hexToByteArray()))
             val requestStr = connSigner.decrypt(event.content, event.pubKey)
-            val bunkerRequest = JacksonMapper.mapper.readValue(requestStr, BunkerRequest::class.java)
+            val bunkerRequest = OptimizedJsonMapper.fromJsonTo<BunkerRequest>(requestStr)
             log("Device locked: rejected request ${bunkerRequest.id} method ${bunkerRequest.method}", relay.url, acc.npub)
             val request = AmberBunkerRequest(
                 request = bunkerRequest,

@@ -1,11 +1,17 @@
 package com.greenart7c3.nostrsigner.common.nip44v3
 
-import com.fasterxml.jackson.databind.JsonNode
+import com.greenart7c3.nostrsigner.common.AmberJson
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
 import com.vitorpamplona.quartz.utils.Secp256k1Instance
 import java.security.MessageDigest
 import kotlin.io.encoding.Base64
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,11 +21,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class Nip44v3Test {
-    private fun loadVectors(): JsonNode {
+    private fun loadVectors(): JsonObject {
         val stream = Nip44v3Test::class.java.classLoader!!.getResourceAsStream("nip44v3-vectors.json")
         assertNotNull("nip44v3-vectors.json not found on test classpath", stream)
-        return JacksonMapper.mapper.readTree(stream)
+        return AmberJson.parse(stream!!.readBytes().decodeToString()).jsonObject
     }
+
+    private fun JsonObject.section(name: String): JsonArray = getValue(name).jsonArray
+
+    private fun JsonElement.text(key: String): String = jsonObject.getValue(key).jsonPrimitive.content
+
+    private fun JsonElement.int(key: String): Int = jsonObject.getValue(key).jsonPrimitive.int
 
     private fun hex(s: String): ByteArray {
         val out = ByteArray(s.length / 2)
@@ -39,30 +51,30 @@ class Nip44v3Test {
 
     @Test
     fun `padded length vectors match the target size of the length-prefixed plaintext`() {
-        val arr = loadVectors().get("padded_length")
+        val arr = loadVectors().section("padded_length")
         for (entry in arr) {
-            val prefixedPlaintextLength = entry.get(0).intValue()
-            val expected = entry.get(1).intValue()
+            val prefixedPlaintextLength = entry.jsonArray[0].jsonPrimitive.int
+            val expected = entry.jsonArray[1].jsonPrimitive.int
             assertEquals("targetSize($prefixedPlaintextLength)", expected, Nip44v3.targetSize(prefixedPlaintextLength))
         }
     }
 
     @Test
     fun `encrypt and decrypt vectors round-trip in both directions`() {
-        val vectors = loadVectors().get("encrypt_decrypt")
+        val vectors = loadVectors().section("encrypt_decrypt")
         for ((idx, v) in vectors.withIndex()) {
-            val priv1 = hex(v.get("secret1").textValue())
-            val priv2 = hex(v.get("secret2").textValue())
-            val pub1 = pubKeyFor(v.get("secret1").textValue())
-            val pub2 = pubKeyFor(v.get("secret2").textValue())
-            val nonce = hex(v.get("nonce").textValue())
-            val kind = v.get("kind").intValue()
-            val scope = String(hex(v.get("scope_hex").textValue()), Charsets.UTF_8)
-            val plaintext = hex(v.get("plaintext_hex").textValue())
-            val expectedCt = v.get("ciphertext").textValue()
-            val expectedPrk = v.get("prk").textValue()
-            val expectedEnc = v.get("encryption_key").textValue()
-            val expectedMac = v.get("mac_key").textValue()
+            val priv1 = hex(v.text("secret1"))
+            val priv2 = hex(v.text("secret2"))
+            val pub1 = pubKeyFor(v.text("secret1"))
+            val pub2 = pubKeyFor(v.text("secret2"))
+            val nonce = hex(v.text("nonce"))
+            val kind = v.int("kind")
+            val scope = String(hex(v.text("scope_hex")), Charsets.UTF_8)
+            val plaintext = hex(v.text("plaintext_hex"))
+            val expectedCt = v.text("ciphertext")
+            val expectedPrk = v.text("prk")
+            val expectedEnc = v.text("encryption_key")
+            val expectedMac = v.text("mac_key")
 
             val prk1 = Nip44v3.extract(
                 Secp256k1Instance.pubKeyTweakMulCompact(pub2, priv1),
@@ -94,18 +106,18 @@ class Nip44v3Test {
         // SHOULD, not a MUST). We must still decrypt them, validating only that
         // the padding bytes are zero. These are decrypt-only because re-encrypting
         // would yield the canonical padding length and a different ciphertext.
-        val vectors = loadVectors().get("decrypt_only")
+        val vectors = loadVectors().section("decrypt_only")
         assertNotNull("decrypt_only section missing", vectors)
         for ((idx, v) in vectors.withIndex()) {
-            val priv1 = hex(v.get("secret1").textValue())
-            val priv2 = hex(v.get("secret2").textValue())
-            val pub1 = pubKeyFor(v.get("secret1").textValue())
-            val pub2 = pubKeyFor(v.get("secret2").textValue())
-            val kind = v.get("kind").intValue()
-            val scope = String(hex(v.get("scope_hex").textValue()), Charsets.UTF_8)
-            val plaintext = hex(v.get("plaintext_hex").textValue())
-            val ciphertext = v.get("ciphertext").textValue()
-            val note = v.get("note")?.textValue() ?: ""
+            val priv1 = hex(v.text("secret1"))
+            val priv2 = hex(v.text("secret2"))
+            val pub1 = pubKeyFor(v.text("secret1"))
+            val pub2 = pubKeyFor(v.text("secret2"))
+            val kind = v.int("kind")
+            val scope = String(hex(v.text("scope_hex")), Charsets.UTF_8)
+            val plaintext = hex(v.text("plaintext_hex"))
+            val ciphertext = v.text("ciphertext")
+            val note = v.jsonObject["note"]?.jsonPrimitive?.content ?: ""
 
             val dec1 = Nip44v3.decrypt(ciphertext, priv1, pub2, kind, scope)
             assertArrayEquals("vector $idx ($note): decrypt from secret1", plaintext, dec1)
@@ -116,19 +128,19 @@ class Nip44v3Test {
 
     @Test
     fun `long encrypt and decrypt vectors match sha256 of ciphertext`() {
-        val vectors = loadVectors().get("long_encrypt_decrypt")
+        val vectors = loadVectors().section("long_encrypt_decrypt")
         val sha = MessageDigest.getInstance("SHA-256")
         for ((idx, v) in vectors.withIndex()) {
-            val priv1 = hex(v.get("secret1").textValue())
-            val priv2 = hex(v.get("secret2").textValue())
-            val pub1 = pubKeyFor(v.get("secret1").textValue())
-            val pub2 = pubKeyFor(v.get("secret2").textValue())
-            val nonce = hex(v.get("nonce").textValue())
-            val kind = v.get("kind").intValue()
-            val scope = String(hex(v.get("scope_hex").textValue()), Charsets.UTF_8)
-            val pattern = hex(v.get("pattern_hex").textValue())
-            val repeat = v.get("repeat").intValue()
-            val expectedHash = v.get("ciphertext_sha256").textValue()
+            val priv1 = hex(v.text("secret1"))
+            val priv2 = hex(v.text("secret2"))
+            val pub1 = pubKeyFor(v.text("secret1"))
+            val pub2 = pubKeyFor(v.text("secret2"))
+            val nonce = hex(v.text("nonce"))
+            val kind = v.int("kind")
+            val scope = String(hex(v.text("scope_hex")), Charsets.UTF_8)
+            val pattern = hex(v.text("pattern_hex"))
+            val repeat = v.int("repeat")
+            val expectedHash = v.text("ciphertext_sha256")
 
             val plaintext = ByteArray(pattern.size * repeat)
             for (i in 0 until repeat) pattern.copyInto(plaintext, i * pattern.size)
@@ -145,14 +157,14 @@ class Nip44v3Test {
 
     @Test
     fun `invalid decryption vectors fail`() {
-        val vectors = loadVectors().get("invalid_decryption")
+        val vectors = loadVectors().section("invalid_decryption")
         for ((idx, v) in vectors.withIndex()) {
-            val priv = hex(v.get("secret").textValue())
-            val pub = hex(v.get("public").textValue())
-            val kind = v.get("kind").intValue()
-            val scope = String(hex(v.get("scope_hex").textValue()), Charsets.UTF_8)
-            val ct = v.get("ciphertext").textValue()
-            val why = v.get("why").textValue()
+            val priv = hex(v.text("secret"))
+            val pub = hex(v.text("public"))
+            val kind = v.int("kind")
+            val scope = String(hex(v.text("scope_hex")), Charsets.UTF_8)
+            val ct = v.text("ciphertext")
+            val why = v.text("why")
 
             assertThrows("vector $idx ($why) should fail", Nip44v3.Nip44v3Exception::class.java) {
                 Nip44v3.decrypt(ct, priv, pub, kind, scope)

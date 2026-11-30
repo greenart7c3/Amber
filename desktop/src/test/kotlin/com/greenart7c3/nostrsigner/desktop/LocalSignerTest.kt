@@ -1,6 +1,6 @@
 package com.greenart7c3.nostrsigner.desktop
 
-import com.fasterxml.jackson.databind.JsonNode
+import com.greenart7c3.nostrsigner.common.AmberJson
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.desktop.core.AccountManager
 import com.greenart7c3.nostrsigner.desktop.core.AmberDesktop
@@ -18,7 +18,6 @@ import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip01Core.crypto.verify
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
 import java.net.StandardProtocolFamily
 import java.net.UnixDomainSocketAddress
 import java.nio.ByteBuffer
@@ -35,6 +34,10 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -71,7 +74,7 @@ class LocalSignerTest {
             connect(UnixDomainSocketAddress.of(LocalSigner.socketPath()))
         }
         private val lines = LinkedBlockingQueue<String>()
-        val handshake: JsonNode
+        val handshake: JsonElement
 
         init {
             Thread {
@@ -79,11 +82,13 @@ class LocalSignerTest {
                     Channels.newInputStream(channel).bufferedReader().forEachLine { lines.add(it) }
                 }
             }.apply { isDaemon = true }.start()
-            handshake = JacksonMapper.mapper.readTree(next())
+            handshake = AmberJson.parse(next())
             if (name != null) {
-                val hello = JacksonMapper.mapper.createObjectNode().put("client", name)
-                if (secret != null) hello.put("secret", secret)
-                write(JacksonMapper.mapper.writeValueAsString(hello))
+                val hello = buildMap {
+                    put("client", JsonPrimitive(name))
+                    if (secret != null) put("secret", JsonPrimitive(secret))
+                }
+                write(JsonObject(hello).toString())
             }
         }
 
@@ -95,13 +100,11 @@ class LocalSignerTest {
         fun next(timeoutSeconds: Long = 10): String = lines.poll(timeoutSeconds, TimeUnit.SECONDS) ?: error("no reply from the signer")
 
         fun call(id: String, method: String, vararg params: Any) {
-            val node = JacksonMapper.mapper.createObjectNode().put("id", id).put("method", method)
-            val array = node.putArray("params")
-            params.forEach { if (it is JsonNode) array.add(it) else array.add(it.toString()) }
-            write(JacksonMapper.mapper.writeValueAsString(node))
+            val array = JsonArray(params.map { if (it is JsonElement) it else JsonPrimitive(it.toString()) })
+            write(JsonObject(linkedMapOf("id" to JsonPrimitive(id), "method" to JsonPrimitive(method), "params" to array)).toString())
         }
 
-        fun reply(timeoutSeconds: Long = 10): JsonNode = JacksonMapper.mapper.readTree(next(timeoutSeconds))
+        fun reply(timeoutSeconds: Long = 10): JsonElement = AmberJson.parse(next(timeoutSeconds))
 
         override fun close() {
             runCatching { channel.close() }
@@ -164,7 +167,7 @@ class LocalSignerTest {
         assertEquals("saved as a local socket app", TRANSPORT_SOCKET, app.transport)
         assertTrue("a socket app has no relays", app.relays.isEmpty() && app.localKey.isEmpty())
 
-        val template = JacksonMapper.mapper.readTree("""{"kind":1,"content":"hello","tags":[],"created_at":1700000000}""")
+        val template = AmberJson.parse("""{"kind":1,"content":"hello","tags":[],"created_at":1700000000}""")
         c.call("s1", "sign_event", template, account.hexKey)
         AmberDesktop.engine.approve(awaitPending(SignerType.SIGN_EVENT, name), RememberType.ALWAYS).join()
         val first = c.reply().get("result")
@@ -193,7 +196,7 @@ class LocalSignerTest {
         val account = newAccount()
         val name = uniqueName()
         val c = client(name)
-        c.call("s", "sign_event", JacksonMapper.mapper.readTree("""{"kind":1,"content":"x","tags":[],"created_at":1700000000}"""), account.hexKey)
+        c.call("s", "sign_event", AmberJson.parse("""{"kind":1,"content":"x","tags":[],"created_at":1700000000}"""), account.hexKey)
         val reply = c.reply()
         assertEquals(LocalSignerProtocol.USER_DECLINED, reply.get("error").get("code").asInt())
         assertTrue(reply.get("error").get("message").asText().contains("get_public_key"))
@@ -225,14 +228,14 @@ class LocalSignerTest {
         assertEquals("a new connection with the secret is matched under any name, without a prompt", account.hexKey, again.reply().get("result").asText())
 
         val impostor = client(name)
-        impostor.call("s", "sign_event", JacksonMapper.mapper.readTree("""{"kind":1,"content":"x","tags":[],"created_at":1700000000}"""), account.hexKey)
+        impostor.call("s", "sign_event", AmberJson.parse("""{"kind":1,"content":"x","tags":[],"created_at":1700000000}"""), account.hexKey)
         assertEquals("the same name without the secret is a stranger", LocalSignerProtocol.USER_DECLINED, impostor.reply().get("error").get("code").asInt())
         impostor.call("pk", "get_public_key", account.hexKey)
         AmberDesktop.engine.reject(awaitPending(SignerType.CONNECT, name), RememberType.NEVER).join()
         assertEquals("only a new approval admits the stranger", LocalSignerProtocol.USER_DECLINED, impostor.reply().get("error").get("code").asInt())
 
         val guesser = client(name, "0".repeat(64))
-        guesser.call("s", "sign_event", JacksonMapper.mapper.readTree("""{"kind":1,"content":"x","tags":[],"created_at":1700000000}"""), account.hexKey)
+        guesser.call("s", "sign_event", AmberJson.parse("""{"kind":1,"content":"x","tags":[],"created_at":1700000000}"""), account.hexKey)
         assertEquals("a made-up secret is refused", LocalSignerProtocol.USER_DECLINED, guesser.reply().get("error").get("code").asInt())
     }
 
@@ -244,7 +247,7 @@ class LocalSignerTest {
         val plain = "hello v3"
         val plainB64 = java.util.Base64.getEncoder().encodeToString(plain.toByteArray())
 
-        c.call("e", "nip44v3_encrypt", account.hexKey, com.fasterxml.jackson.databind.node.IntNode(1059), "dm", plainB64, account.hexKey)
+        c.call("e", "nip44v3_encrypt", account.hexKey, JsonPrimitive(1059), "dm", plainB64, account.hexKey)
         val encrypt = awaitPending(SignerType.NIP44_V3_ENCRYPT, name)
         assertEquals("the kind may be a JSON number", 1059, encrypt.kind)
         assertEquals("the scope travels as text", "dm", encrypt.nip44v3Scope)
@@ -283,7 +286,7 @@ class LocalSignerTest {
         val account = newAccount()
         val name = uniqueName()
         val c = connected(name, account)
-        c.call("s", "sign_event", JacksonMapper.mapper.readTree("""{"kind":1,"content":"x","tags":[],"created_at":1700000000}"""), account.hexKey)
+        c.call("s", "sign_event", AmberJson.parse("""{"kind":1,"content":"x","tags":[],"created_at":1700000000}"""), account.hexKey)
         awaitPending(SignerType.SIGN_EVENT, name)
         dropPendingLikeThePassphraseLock(name)
         assertEquals(LocalSignerProtocol.INTERNAL_ERROR, c.reply().get("error").get("code").asInt())
@@ -298,7 +301,7 @@ class LocalSignerTest {
         val account = newAccount()
         val name = uniqueName()
         val c = connected(name, account)
-        c.call("slow", "sign_event", JacksonMapper.mapper.readTree("""{"kind":1,"content":"x","tags":[],"created_at":1700000000}"""), account.hexKey)
+        c.call("slow", "sign_event", AmberJson.parse("""{"kind":1,"content":"x","tags":[],"created_at":1700000000}"""), account.hexKey)
         awaitPending(SignerType.SIGN_EVENT, name)
         c.call("fast", "get_public_key", account.hexKey)
         assertEquals("a request behind one waiting for approval does not wait", "fast", c.reply().get("id").asText())
@@ -326,8 +329,8 @@ class LocalSignerTest {
         val c = connected(name, account)
         val otherName = uniqueName()
         val other = connected(otherName, account)
-        c.call("s", "sign_event", JacksonMapper.mapper.readTree("""{"kind":1,"content":"x","tags":[],"created_at":1700000000}"""), account.hexKey)
-        other.call("o", "sign_event", JacksonMapper.mapper.readTree("""{"kind":1,"content":"y","tags":[],"created_at":1700000000}"""), account.hexKey)
+        c.call("s", "sign_event", AmberJson.parse("""{"kind":1,"content":"x","tags":[],"created_at":1700000000}"""), account.hexKey)
+        other.call("o", "sign_event", AmberJson.parse("""{"kind":1,"content":"y","tags":[],"created_at":1700000000}"""), account.hexKey)
         awaitPending(SignerType.SIGN_EVENT, name)
         val kept = awaitPending(SignerType.SIGN_EVENT, otherName)
         c.close()
@@ -346,7 +349,7 @@ class LocalSignerTest {
         val senders = tools.mapIndexed { i, c ->
             Thread {
                 start.await()
-                c.call("s$i", "sign_event", JacksonMapper.mapper.readTree("""{"kind":1,"content":"$i","tags":[],"created_at":1700000000}"""), account.hexKey)
+                c.call("s$i", "sign_event", AmberJson.parse("""{"kind":1,"content":"$i","tags":[],"created_at":1700000000}"""), account.hexKey)
             }.apply { start() }
         }
         start.countDown()
@@ -364,7 +367,7 @@ class LocalSignerTest {
         val account = newAccount()
         val name = uniqueName()
         val c = connected(name, account)
-        c.call("s", "sign_event", JacksonMapper.mapper.readTree("""{"kind":1,"content":"x","tags":[],"created_at":1700000000}"""), account.hexKey)
+        c.call("s", "sign_event", AmberJson.parse("""{"kind":1,"content":"x","tags":[],"created_at":1700000000}"""), account.hexKey)
         awaitPending(SignerType.SIGN_EVENT, name)
         c.channel.shutdownOutput()
         val reply = c.reply()

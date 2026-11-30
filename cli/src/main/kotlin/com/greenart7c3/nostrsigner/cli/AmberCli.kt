@@ -1,14 +1,13 @@
 package com.greenart7c3.nostrsigner.cli
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.node.TextNode
+import com.greenart7c3.nostrsigner.common.AmberJson
 import com.greenart7c3.nostrsigner.common.relays.LocalRelayServer
+import com.greenart7c3.nostrsigner.common.stringValueOrNull
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip01Core.core.hexToByteArray
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip01Core.crypto.verify
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.RelayUrlNormalizer
 import com.vitorpamplona.quartz.nip01Core.signers.EventTemplate
@@ -18,6 +17,11 @@ import java.io.PrintStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.file.Path
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Where the CLI reads its input and writes its output. Tests swap the streams,
@@ -71,7 +75,6 @@ internal class Session(
 ) {
     private val out = environment.out
     private val err = environment.err
-    private val mapper = JacksonMapper.mapper
     private val store = ConnectionStore(environment.stateDir, environment.secretStore)
 
     fun run(args: Args): Int {
@@ -149,7 +152,7 @@ internal class Session(
         )
         store.put(profile, connection)
         reportPaired(profile, connection)
-        emit(args, TextNode(connection.userPubKey), connection.userPubKey)
+        emit(args, JsonPrimitive(connection.userPubKey), connection.userPubKey)
         return Exit.OK
     }
 
@@ -190,12 +193,13 @@ internal class Session(
         if (args.has("json")) {
             emit(
                 args,
-                mapper.createObjectNode()
-                    .put("uri", pairing.uri)
-                    .put("state", "paired")
-                    .put("profile", profile)
-                    .put("signer", paired.signerPubKey)
-                    .put("user", paired.userPubKey),
+                jsonObjectOf(
+                    "uri" to pairing.uri,
+                    "state" to "paired",
+                    "profile" to profile,
+                    "signer" to paired.signerPubKey,
+                    "user" to paired.userPubKey,
+                ),
                 pairing.uri,
             )
         }
@@ -245,7 +249,7 @@ internal class Session(
             val signerPubKey = client.awaitNostrConnectApproval(secret, onListening = {
                 emit(
                     args,
-                    mapper.createObjectNode().put("uri", uri).put("state", "waiting-for-approval"),
+                    jsonObjectOf("uri" to uri, "state" to "waiting-for-approval"),
                     uri,
                 )
                 if (args.has("qr")) printQrCode(err, uri)
@@ -287,7 +291,7 @@ internal class Session(
             )
         }
         val json = event.toJson()
-        emit(args, runCatching { mapper.readTree(json) }.getOrNull() ?: TextNode(json), json)
+        emit(args, runCatching { AmberJson.parse(json) }.getOrNull() ?: JsonPrimitive(json), json)
         return Exit.OK
     }
 
@@ -297,7 +301,7 @@ internal class Session(
         if (pubKey != connection.userPubKey) {
             throw CliError("Amber now signs as $pubKey, not as the paired ${connection.userPubKey}", Exit.ERROR)
         }
-        emit(args, TextNode(pubKey), pubKey)
+        emit(args, JsonPrimitive(pubKey), pubKey)
         return Exit.OK
     }
 
@@ -324,14 +328,14 @@ internal class Session(
                 else -> client.requests.nip04Decrypt(pubKey, text)
             }
         }
-        emit(args, TextNode(result), result)
+        emit(args, JsonPrimitive(result), result)
         return Exit.OK
     }
 
     private fun ping(args: Args): Int {
         val connection = requireConnection(profile(args))
         session(connection, timeout(args)).use { it.requests.ping() }
-        emit(args, TextNode("pong"), "pong")
+        emit(args, JsonPrimitive("pong"), "pong")
         return Exit.OK
     }
 
@@ -350,10 +354,11 @@ internal class Session(
             err.println(waiting.message)
             emit(
                 args,
-                mapper.createObjectNode()
-                    .put("profile", profile)
-                    .put("name", connection.name)
-                    .put("state", "waiting-for-approval"),
+                jsonObjectOf(
+                    "profile" to profile,
+                    "name" to connection.name,
+                    "state" to "waiting-for-approval",
+                ),
                 "state: waiting-for-approval",
                 waiting,
             )
@@ -366,15 +371,15 @@ internal class Session(
             e
         }
         val online = offlineReason == null
-        val node = mapper.createObjectNode()
-            .put("profile", profile)
-            .put("name", connection.name)
-            .put("signer", connection.signerPubKey)
-            .put("user", connection.userPubKey)
-            .put("online", online)
-            .put("state", if (online) "online" else "offline")
-        val relays = node.putArray("relays")
-        connection.relays.forEach { relays.add(it) }
+        val node = jsonObjectOf(
+            "profile" to profile,
+            "name" to connection.name,
+            "signer" to connection.signerPubKey,
+            "user" to connection.userPubKey,
+            "online" to online,
+            "state" to if (online) "online" else "offline",
+            "relays" to connection.relays,
+        )
         emit(
             args,
             node,
@@ -405,7 +410,7 @@ internal class Session(
             }
         }
         store.remove(profile)
-        emit(args, TextNode("logged out"), "logged out profile \"$profile\"")
+        emit(args, JsonPrimitive("logged out"), "logged out profile \"$profile\"")
         return Exit.OK
     }
 
@@ -437,7 +442,7 @@ internal class Session(
             )
         }
         val seconds = timeout(args)
-        val results = mapper.createArrayNode()
+        val results = mutableListOf<JsonElement>()
         val lines = mutableListOf<String>()
         var firstFailure: CliError? = null
         for ((name, connection) in paired) {
@@ -455,7 +460,7 @@ internal class Session(
                 lines += "$name ($label): ${relays.joinToString(", ")}"
             }
         }
-        emit(args, results, lines.joinToString("\n"), firstFailure)
+        emit(args, JsonArray(results), lines.joinToString("\n"), firstFailure)
         return firstFailure?.code ?: Exit.OK
     }
 
@@ -478,15 +483,10 @@ internal class Session(
         changed: Boolean,
         relays: List<String>,
         error: CliError? = null,
-    ): JsonNode = mapper.createObjectNode().apply {
-        put("profile", profile)
-        put("changed", changed)
-        val array = putArray("relays")
-        relays.forEach { array.add(it) }
-        if (error != null) {
-            put("error", error.message)
-            put("code", error.code)
-        }
+    ): JsonElement = if (error == null) {
+        jsonObjectOf("profile" to profile, "changed" to changed, "relays" to relays)
+    } else {
+        jsonObjectOf("profile" to profile, "changed" to changed, "relays" to relays, "error" to error.message, "code" to error.code)
     }
 
     private fun profile(args: Args): String = args.value("profile")?.takeIf { it.isNotBlank() }
@@ -556,31 +556,33 @@ internal class Session(
     }.getOrDefault(false)
 
     private fun eventTemplate(text: String): EventTemplate<Event> {
-        val node = runCatching { mapper.readTree(text) }.getOrNull()
-        if (node == null || !node.isObject) throw CliError("the event must be a JSON object", Exit.USAGE)
-        val kind = node.get("kind")
-        if (kind == null || !kind.canConvertToInt()) throw CliError("the event needs a numeric \"kind\"", Exit.USAGE)
-        val contentNode = node.get("content")
-        val content = when {
-            contentNode == null || contentNode.isNull -> ""
-            contentNode.isTextual -> contentNode.asText()
-            else -> throw CliError("the event's \"content\" must be a string", Exit.USAGE)
+        val node = runCatching { AmberJson.parse(text) }.getOrNull() as? JsonObject
+            ?: throw CliError("the event must be a JSON object", Exit.USAGE)
+        val kind = node["kind"].wholeNumberOrNull()?.takeIf { it >= Int.MIN_VALUE && it <= Int.MAX_VALUE }
+            ?: throw CliError("the event needs a numeric \"kind\"", Exit.USAGE)
+        val content = when (val contentNode = node["content"]) {
+            null, is JsonNull -> ""
+            else -> contentNode.stringValueOrNull() ?: throw CliError("the event's \"content\" must be a string", Exit.USAGE)
         }
-        val createdAt = node.get("created_at")?.takeIf { it.canConvertToLong() }?.asLong()?.takeIf { it > 0 } ?: TimeUtils.now()
-        return EventTemplate(createdAt, kind.asInt(), readTags(node.get("tags")), content)
+        val createdAt = node["created_at"].wholeNumberOrNull()?.takeIf { it > 0 } ?: TimeUtils.now()
+        return EventTemplate(createdAt, kind.toInt(), readTags(node["tags"]), content)
     }
 
-    private fun readTags(node: JsonNode?): Array<Array<String>> {
-        if (node == null || node.isNull) return emptyArray()
-        if (!node.isArray) throw CliError("the event's \"tags\" must be an array of string arrays", Exit.USAGE)
+    private fun JsonElement?.wholeNumberOrNull(): Long? {
+        val number = (this as? JsonPrimitive)?.takeUnless { it.isString || it is JsonNull }?.content ?: return null
+        return number.toLongOrNull() ?: number.toDoubleOrNull()?.takeIf { it >= Long.MIN_VALUE && it <= Long.MAX_VALUE }?.toLong()
+    }
+
+    private fun readTags(node: JsonElement?): Array<Array<String>> {
+        if (node == null || node is JsonNull) return emptyArray()
+        if (node !is JsonArray) throw CliError("the event's \"tags\" must be an array of string arrays", Exit.USAGE)
         return node.map(::readTag).toTypedArray()
     }
 
-    private fun readTag(tag: JsonNode): Array<String> {
-        if (!tag.isArray) throw CliError("every tag must be an array of strings", Exit.USAGE)
+    private fun readTag(tag: JsonElement): Array<String> {
+        if (tag !is JsonArray) throw CliError("every tag must be an array of strings", Exit.USAGE)
         return tag.map { value ->
-            if (!value.isTextual) throw CliError("every tag element must be a string", Exit.USAGE)
-            value.asText()
+            value.stringValueOrNull() ?: throw CliError("every tag element must be a string", Exit.USAGE)
         }.toTypedArray()
     }
 
@@ -591,7 +593,7 @@ internal class Session(
 
     private fun emit(
         args: Args,
-        result: JsonNode,
+        result: JsonElement,
         text: String,
         error: CliError? = null,
     ) {
@@ -599,14 +601,12 @@ internal class Session(
             out.println(text)
             return
         }
-        val node = mapper.createObjectNode()
-        node.put("ok", error == null)
-        node.set<JsonNode>("result", result)
-        if (error != null) {
-            node.put("error", error.message)
-            node.put("code", error.code)
+        val node = if (error == null) {
+            jsonObjectOf("ok" to true, "result" to result)
+        } else {
+            jsonObjectOf("ok" to false, "result" to result, "error" to error.message, "code" to error.code)
         }
-        out.println(mapper.writeValueAsString(node))
+        out.println(node.toString())
     }
 
     private fun shortKey(hex: String): String = if (hex.length <= 14) hex else hex.take(8) + "\u2026" + hex.takeLast(4)
@@ -619,11 +619,7 @@ private fun fail(
 ): Int {
     environment.err.println("amber: ${error.message}")
     if (json) {
-        val node = JacksonMapper.mapper.createObjectNode()
-        node.put("ok", false)
-        node.put("error", error.message)
-        node.put("code", error.code)
-        environment.out.println(JacksonMapper.mapper.writeValueAsString(node))
+        environment.out.println(jsonObjectOf("ok" to false, "error" to error.message, "code" to error.code).toString())
     }
     return error.code
 }

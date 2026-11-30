@@ -1,9 +1,9 @@
 package com.greenart7c3.nostrsigner.cli
 
+import com.greenart7c3.nostrsigner.common.AmberJson
 import com.greenart7c3.nostrsigner.common.relays.LocalRelayServer
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip01Core.crypto.verify
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
@@ -134,7 +134,7 @@ class Nip46EndToEndTest {
     private fun statusSignerUserAndRelays(): List<String> {
         val status = amber("status", "--json", "--timeout", TIMEOUT)
         assertEquals(status.err + status.out, Exit.OK, status.exit)
-        val node = JacksonMapper.mapper.readTree(status.out.trim()).get("result")
+        val node = AmberJson.parse(status.out.trim()).get("result")
         return listOf(node.get("signer").asText(), node.get("user").asText(), node.get("relays").toString())
     }
 
@@ -299,12 +299,12 @@ class Nip46EndToEndTest {
     fun jsonOutputCarriesTheResultAndTheErrorCode() {
         assertEquals(Exit.OK, amber("login", bunkerUri(), "--timeout", TIMEOUT).exit)
         val ok = amber("get-public-key", "--json", "--timeout", TIMEOUT)
-        val okNode = JacksonMapper.mapper.readTree(ok.out.trim())
+        val okNode = AmberJson.parse(ok.out.trim())
         assertEquals(true, okNode.get("ok").asBoolean())
         assertEquals(signer.accountPubKey, okNode.get("result").asText())
 
         val bad = amber("--json", "status", "--profile", "missing")
-        val badNode = JacksonMapper.mapper.readTree(bad.out.trim())
+        val badNode = AmberJson.parse(bad.out.trim())
         assertEquals(false, badNode.get("ok").asBoolean())
         assertEquals(Exit.NOT_PAIRED, badNode.get("code").asInt())
     }
@@ -323,16 +323,16 @@ class Nip46EndToEndTest {
         assertEquals(Exit.OK, amber("login", bunkerUri(), "--timeout", TIMEOUT).exit)
         val status = amber("status", "--json", "--timeout", TIMEOUT)
         assertEquals(status.err + status.out, Exit.OK, status.exit)
-        val node = JacksonMapper.mapper.readTree(status.out.trim()).get("result")
+        val node = AmberJson.parse(status.out.trim()).get("result")
         assertEquals(signer.connectionPubKey, node.get("signer").asText())
         assertEquals(signer.accountPubKey, node.get("user").asText())
         assertEquals(true, node.get("online").asBoolean())
-        assertEquals(true, JacksonMapper.mapper.readTree(status.out.trim()).get("ok").asBoolean())
+        assertEquals(true, AmberJson.parse(status.out.trim()).get("ok").asBoolean())
 
         signer.mode = FakeSigner.Mode.SILENT
         val silentSignerStatus = amber("status", "--json", "--timeout", "1")
         assertEquals(silentSignerStatus.err, Exit.TIMEOUT, silentSignerStatus.exit)
-        val silentSignerNode = JacksonMapper.mapper.readTree(silentSignerStatus.out.trim())
+        val silentSignerNode = AmberJson.parse(silentSignerStatus.out.trim())
         assertEquals(false, silentSignerNode.get("ok").asBoolean())
         assertEquals(Exit.TIMEOUT, silentSignerNode.get("code").asInt())
         assertEquals(false, silentSignerNode.get("result").get("online").asBoolean())
@@ -340,7 +340,7 @@ class Nip46EndToEndTest {
         relay.stop()
         val relayDownStatus = amber("status", "--json", "--timeout", "1")
         assertEquals(relayDownStatus.err, Exit.UNREACHABLE, relayDownStatus.exit)
-        val relayDownNode = JacksonMapper.mapper.readTree(relayDownStatus.out.trim())
+        val relayDownNode = AmberJson.parse(relayDownStatus.out.trim())
         assertEquals(false, relayDownNode.get("ok").asBoolean())
         assertEquals(Exit.UNREACHABLE, relayDownNode.get("code").asInt())
     }
@@ -350,7 +350,7 @@ class Nip46EndToEndTest {
         assertEquals(Exit.TIMEOUT, amber("connect", "--relay", relayUrl, "--timeout", "1").exit)
         val status = amber("status", "--json")
         assertEquals(status.err, Exit.NOT_PAIRED, status.exit)
-        val node = JacksonMapper.mapper.readTree(status.out.trim())
+        val node = AmberJson.parse(status.out.trim())
         assertEquals(false, node.get("ok").asBoolean())
         assertEquals(Exit.NOT_PAIRED, node.get("code").asInt())
         assertEquals("waiting-for-approval", node.get("result").get("state").asText())
@@ -386,7 +386,7 @@ class Nip46EndToEndTest {
 
             val switched = amber("switch-relays", "--json", "--timeout", TIMEOUT)
             assertEquals(switched.err + switched.out, Exit.OK, switched.exit)
-            val result = JacksonMapper.mapper.readTree(switched.out.trim()).get("result")
+            val result = AmberJson.parse(switched.out.trim()).get("result")
             assertEquals(true, result.get("changed").asBoolean())
             assertEquals(listOf(nextRelayUrl), result.get("relays").map { it.asText() })
 
@@ -407,7 +407,7 @@ class Nip46EndToEndTest {
 
         val unchanged = amber("switch-relays", "--json", "--timeout", TIMEOUT)
         assertEquals(unchanged.err + unchanged.out, Exit.OK, unchanged.exit)
-        val result = JacksonMapper.mapper.readTree(unchanged.out.trim()).get("result")
+        val result = AmberJson.parse(unchanged.out.trim()).get("result")
         assertEquals(false, result.get("changed").asBoolean())
         assertEquals(listOf(relayUrl), result.get("relays").map { it.asText() })
     }
@@ -437,7 +437,7 @@ class Nip46EndToEndTest {
 
             val switched = amber("switch-relays", "--all", "--json", "--timeout", TIMEOUT)
             assertEquals(switched.err + switched.out, Exit.OK, switched.exit)
-            val items = JacksonMapper.mapper.readTree(switched.out.trim()).get("result")
+            val items = AmberJson.parse(switched.out.trim()).get("result")
             assertEquals(2, items.size())
             assertEquals("alpha", items[0].get("profile").asText())
             assertEquals(true, items[0].get("changed").asBoolean())

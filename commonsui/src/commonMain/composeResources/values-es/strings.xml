@@ -852,6 +852,7 @@ Descubre todas las aplicaciones Nostr para Android en</string>
     <string name="for_all_kinds">Todos los tipos</string>
     <string name="nip44_v3_wants_to_encrypt">quiere cifrar con NIP-44 v3</string>
     <string name="nip44_v3_wants_to_decrypt">quiere leer contenido cifrado con NIP-44 v3</string>
+    <string name="nip44_v3_binary_payload">Datos binarios (%1$d bytes)</string>
     <string name="event_kind_10086">Relays de indexación</string>
     <string name="event_kind_10087">Relays de proxy</string>
     <string name="event_kind_10088">Relays de difusión</string>

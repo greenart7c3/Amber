@@ -867,6 +867,7 @@
     <string name="for_all_kinds">所有 Kind</string>
     <string name="nip44_v3_wants_to_encrypt">请求使用 NIP-44 v3 加密</string>
     <string name="nip44_v3_wants_to_decrypt">请求使用 NIP-44 v3 读取加密内容</string>
+    <string name="nip44_v3_binary_payload">二进制数据（%1$d 字节）</string>
     <string name="event_kind_10086">索引器中继</string>
     <string name="event_kind_10087">代理中继</string>
     <string name="event_kind_10088">广播中继</string>

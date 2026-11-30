@@ -9,6 +9,7 @@ plugins {
     alias(libs.plugins.androidApplication) apply false
     alias(libs.plugins.androidKotlinMultiplatformLibrary) apply false
     alias(libs.plugins.kotlin.ksp) apply false
+    alias(libs.plugins.kotlinSerialization) apply false
     alias(libs.plugins.gradle.ktlint) apply false
     alias(libs.plugins.detekt) apply false
     alias(libs.plugins.kotlinJvm) apply false
@@ -58,7 +59,7 @@ tasks.register<Copy>("installGitHook") {
 // Non-private declarations nothing references and unused catch parameters,
 // across every module's sources (tools/unused-code): detekt sees one file at a
 // time, so it can only report private code.
-val unusedCodeTool by configurations.creating
+val unusedCodeTool: Configuration = configurations.create("unusedCodeTool")
 
 dependencies {
     unusedCodeTool(project(":unused-code"))

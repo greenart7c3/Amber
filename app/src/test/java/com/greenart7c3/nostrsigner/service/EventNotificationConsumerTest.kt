@@ -265,7 +265,7 @@ class EventNotificationConsumerTest {
     fun `an unknown sender's sign_event is refused without signing`() = runBlocking {
         val unsigned = """{"id":"","pubkey":"","created_at":1,"kind":1,"tags":[],"content":"hi","sig":""}"""
         val responses = consumeFromUnknownSender(
-            """{"id":"s1","method":"sign_event","params":[${com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper.mapper.writeValueAsString(unsigned)}]}""",
+            """{"id":"s1","method":"sign_event","params":[${kotlinx.serialization.json.JsonPrimitive(unsigned)}]}""",
         ) { acc ->
             coVerify(exactly = 0) { acc.sign<Event>(any()) }
         }
@@ -276,7 +276,7 @@ class EventNotificationConsumerTest {
     fun `an unknown sender's multi-relay auth event is refused as unknown, once`() = runBlocking {
         val unsigned = """{"id":"","pubkey":"","created_at":1,"kind":22242,"tags":[["relay","wss://a.com"],["relay","wss://b.com"]],"content":"","sig":""}"""
         val responses = consumeFromUnknownSender(
-            """{"id":"a1","method":"sign_event","params":[${com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper.mapper.writeValueAsString(unsigned)}]}""",
+            """{"id":"a1","method":"sign_event","params":[${kotlinx.serialization.json.JsonPrimitive(unsigned)}]}""",
         ) { acc ->
             coVerify(exactly = 0) { acc.sign<Event>(any()) }
         }
@@ -405,7 +405,7 @@ class EventNotificationConsumerTest {
     @Test
     fun `a connected app's multi-relay auth event is refused, with retries, without signing`() = runBlocking {
         val unsigned = """{"id":"","pubkey":"","created_at":1,"kind":22242,"tags":[["relay","wss://a.com"],["relay","wss://b.com"]],"content":"","sig":""}"""
-        val requestJson = """{"id":"a2","method":"sign_event","params":[${com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper.mapper.writeValueAsString(unsigned)}]}"""
+        val requestJson = """{"id":"a2","method":"sign_event","params":[${kotlinx.serialization.json.JsonPrimitive(unsigned)}]}"""
         val sent = consumeFromConnectedApp(requestJson) { acc ->
             coVerify(exactly = 0) { acc.sign<Event>(any()) }
         }
@@ -418,7 +418,7 @@ class EventNotificationConsumerTest {
     fun `a connected app's auth event for a relay outside the whitelist is refused without signing`() = runBlocking {
         every { amber.settings } returns AmberSettings(authWhitelist = listOf("good.example"))
         val unsigned = """{"id":"","pubkey":"","created_at":1,"kind":22242,"tags":[["relay","wss://other.example"]],"content":"","sig":""}"""
-        val requestJson = """{"id":"w1","method":"sign_event","params":[${com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper.mapper.writeValueAsString(unsigned)}]}"""
+        val requestJson = """{"id":"w1","method":"sign_event","params":[${kotlinx.serialization.json.JsonPrimitive(unsigned)}]}"""
         val sent = consumeFromConnectedApp(requestJson) { acc ->
             coVerify(exactly = 0) { acc.sign<Event>(any()) }
         }

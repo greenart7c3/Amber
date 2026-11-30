@@ -1,6 +1,5 @@
 package com.greenart7c3.nostrsigner.service
 
-import com.fasterxml.jackson.module.kotlin.readValue
 import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.decodeQueryParamValue
@@ -146,7 +145,7 @@ object NostrSignerRequestParser {
     /** The requested permissions, without kind-less `sign_event`/`nip` entries or unknown NIPs; null if [json] is invalid. */
     fun parsePermissions(json: String): List<Permission>? {
         val permissions = try {
-            Permission.mapper.readValue<List<Permission>>(json)
+            Permission.listFromJson(json)
         } catch (e: Exception) {
             AmberLog.e("IntentUtils", "Error parsing permissions: $json", e)
             return null

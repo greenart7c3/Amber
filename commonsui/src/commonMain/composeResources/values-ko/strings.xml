@@ -850,6 +850,7 @@ Android용 모든 Nostr 앱 보기:</string>
     <string name="for_all_kinds">모든 종류</string>
     <string name="nip44_v3_wants_to_encrypt">NIP-44 v3로 암호화하려 합니다</string>
     <string name="nip44_v3_wants_to_decrypt">NIP-44 v3로 암호화된 콘텐츠를 읽으려 합니다</string>
+    <string name="nip44_v3_binary_payload">바이너리 데이터(%1$d바이트)</string>
     <string name="event_kind_10086">인덱서 relay</string>
     <string name="event_kind_10087">프록시 relay</string>
     <string name="event_kind_10088">브로드캐스트 relay</string>

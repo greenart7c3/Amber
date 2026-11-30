@@ -1,11 +1,12 @@
 package com.greenart7c3.nostrsigner.cli
 
-import com.fasterxml.jackson.databind.JsonNode
+import com.greenart7c3.nostrsigner.common.AmberJson
+import com.greenart7c3.nostrsigner.common.stringValueOrNull
+import com.greenart7c3.nostrsigner.common.textOf
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip01Core.crypto.verify
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
 import com.vitorpamplona.quartz.nip01Core.signers.EventTemplate
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.nip46RemoteSigner.NostrConnectEvent
@@ -14,6 +15,10 @@ import java.net.URLDecoder
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -38,7 +43,6 @@ class FakeSigner(
         REFUSE,
     }
 
-    private val mapper = JacksonMapper.mapper
     private val signer = NostrSignerInternal(connectionKey)
     val connectionPubKey: String = connectionKey.pubKey.toHexKey()
     val accountPubKey: String = accountKey.pubKey.toHexKey()
@@ -62,9 +66,12 @@ class FakeSigner(
                 webSocket: WebSocket,
                 response: Response,
             ) {
-                val filter = mapper.createObjectNode()
-                filter.putArray("kinds").add(NostrConnectEvent.KIND)
-                filter.putArray("#p").add(connectionPubKey)
+                val filter = JsonObject(
+                    linkedMapOf(
+                        "kinds" to JsonArray(listOf(JsonPrimitive(NostrConnectEvent.KIND))),
+                        "#p" to JsonArray(listOf(JsonPrimitive(connectionPubKey))),
+                    ),
+                )
                 webSocket.send("[\"REQ\",\"fake-signer\",$filter]")
             }
 
@@ -99,35 +106,35 @@ class FakeSigner(
     }
 
     private fun receive(text: String) {
-        val command = runCatching { mapper.readTree(text) }.getOrNull() ?: return
-        when (command.get(0)?.asText("")) {
+        val command = runCatching { AmberJson.parse(text) }.getOrNull() as? JsonArray ?: return
+        when (command.getOrNull(0).stringValueOrNull()) {
             "EOSE" -> ownSubscriptionEose.countDown()
             "EVENT" -> validRequestToThisSigner(command)?.let { (event, request) -> handle(event, request) }
         }
     }
 
-    private fun validRequestToThisSigner(command: JsonNode): Pair<Event, JsonNode>? {
-        val event = command.get(2)?.toString()?.let { Event.fromJsonOrNull(it) } ?: return null
+    private fun validRequestToThisSigner(command: JsonArray): Pair<Event, JsonObject>? {
+        val event = command.getOrNull(2)?.toString()?.let { Event.fromJsonOrNull(it) } ?: return null
         if (event.kind != NostrConnectEvent.KIND || !event.verify() || !event.notifies(connectionPubKey)) return null
         val request = runCatching {
-            mapper.readTree(signer.signerSync.nip44Decrypt(event.content, event.pubKey))
+            AmberJson.parse(signer.signerSync.nip44Decrypt(event.content, event.pubKey)) as? JsonObject
         }.getOrNull() ?: return null
         return event to request
     }
 
     private fun handle(
         event: Event,
-        request: JsonNode,
+        request: JsonObject,
     ) {
-        val id = request.get("id")?.asText("").orEmpty()
-        val method = request.get("method")?.asText("").orEmpty()
+        val id = request["id"].textOf().orEmpty()
+        val method = request["method"].textOf().orEmpty()
         received += method
         if (mode == Mode.SILENT) return
         if (mode == Mode.REFUSE) {
             publish(event.pubKey, id, "", "user rejected")
             return
         }
-        val params = request.get("params") ?: mapper.createArrayNode()
+        val params = (request["params"] as? JsonArray)?.map { it.textOf().orEmpty() }.orEmpty()
         handleMethod(event.pubKey, id, method, params)
     }
 
@@ -135,19 +142,20 @@ class FakeSigner(
         clientPubKey: String,
         id: String,
         method: String,
-        params: JsonNode,
+        params: List<String>,
     ) {
+        fun param(index: Int) = params.getOrElse(index) { "" }
         when (method) {
             "connect" -> handleConnect(clientPubKey, id, params)
             "get_public_key" -> publish(clientPubKey, id, accountPubKey, null)
             "ping" -> publish(clientPubKey, id, "pong", null)
             "switch_relays" -> publish(clientPubKey, id, encodedSwitchRelays(), null)
             "logout" -> publish(clientPubKey, id, "ack", null)
-            "sign_event" -> publish(clientPubKey, id, signWithAccountKey(params.get(0)?.asText().orEmpty()), null)
-            "nip44_encrypt" -> publish(clientPubKey, id, signer.signerSync.nip44Encrypt(params.get(1).asText(""), params.get(0).asText("")), null)
-            "nip44_decrypt" -> publish(clientPubKey, id, signer.signerSync.nip44Decrypt(params.get(1).asText(""), params.get(0).asText("")), null)
-            "nip04_encrypt" -> publish(clientPubKey, id, signer.signerSync.nip04Encrypt(params.get(1).asText(""), params.get(0).asText("")), null)
-            "nip04_decrypt" -> publish(clientPubKey, id, signer.signerSync.nip04Decrypt(params.get(1).asText(""), params.get(0).asText("")), null)
+            "sign_event" -> publish(clientPubKey, id, signWithAccountKey(param(0)), null)
+            "nip44_encrypt" -> publish(clientPubKey, id, signer.signerSync.nip44Encrypt(param(1), param(0)), null)
+            "nip44_decrypt" -> publish(clientPubKey, id, signer.signerSync.nip44Decrypt(param(1), param(0)), null)
+            "nip04_encrypt" -> publish(clientPubKey, id, signer.signerSync.nip04Encrypt(param(1), param(0)), null)
+            "nip04_decrypt" -> publish(clientPubKey, id, signer.signerSync.nip04Decrypt(param(1), param(0)), null)
             else -> publish(clientPubKey, id, "", "Unrecognized method: $method")
         }
     }
@@ -155,9 +163,9 @@ class FakeSigner(
     private fun handleConnect(
         clientPubKey: String,
         id: String,
-        params: JsonNode,
+        params: List<String>,
     ) {
-        if (params.get(1)?.asText("") == secret) {
+        if (params.getOrNull(1) == secret) {
             publish(clientPubKey, id, "ack", null)
         } else {
             publish(clientPubKey, id, "", "wrong secret")
@@ -177,11 +185,13 @@ class FakeSigner(
         result: String?,
         error: String?,
     ) {
-        val response: JsonNode = mapper.createObjectNode().apply {
-            put("id", id)
-            if (result != null) put("result", result) else putNull("result")
-            if (error != null) put("error", error) else putNull("error")
-        }
+        val response = JsonObject(
+            linkedMapOf(
+                "id" to JsonPrimitive(id),
+                "result" to (result?.let(::JsonPrimitive) ?: JsonNull),
+                "error" to (error?.let(::JsonPrimitive) ?: JsonNull),
+            ),
+        )
         val encrypted = signer.signerSync.nip44Encrypt(response.toString(), clientPubKey)
         val event = signer.signerSync.sign<Event>(
             TimeUtils.now(),

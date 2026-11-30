@@ -1,16 +1,17 @@
 package com.greenart7c3.nostrsigner.common
 
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
+import com.vitorpamplona.quartz.nip01Core.core.OptimizedJsonMapper
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequest
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class Nip46StepsTest {
-    private fun request(method: String, params: String) = JacksonMapper.mapper.readValue("""{"id":"r1","method":"$method","params":$params}""", BunkerRequest::class.java)
+    private fun request(method: String, params: String) = OptimizedJsonMapper.fromJsonTo<BunkerRequest>("""{"id":"r1","method":"$method","params":$params}""")
 
     private fun authEvent(vararg relays: String): BunkerRequest {
         val tags = relays.joinToString(",") { """["relay","$it"]""" }
-        val event = JacksonMapper.mapper.writeValueAsString("""{"kind":22242,"content":"","tags":[$tags,["challenge","c"]],"created_at":1}""")
+        val event = JsonPrimitive("""{"kind":22242,"content":"","tags":[$tags,["challenge","c"]],"created_at":1}""").toString()
         return request("sign_event", "[$event]")
     }
 

@@ -12,6 +12,7 @@ import com.greenart7c3.nostrsigner.common.peerPubKeyParam
 import com.greenart7c3.nostrsigner.common.psbt.PsbtSighashPolicy
 import com.greenart7c3.nostrsigner.common.psbtParam
 import com.greenart7c3.nostrsigner.common.zapRequestParam
+import com.greenart7c3.nostrsigner.commonsui.nip44v3PayloadText
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip01Core.core.hexToByteArray
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequest
@@ -77,9 +78,9 @@ private fun nip44v3Result(request: BunkerRequest, type: SignerType, acc: Desktop
     val privKey = acc.signer.keyPair.privKey!!
     return if (type == SignerType.NIP44_V3_ENCRYPT) {
         val plainBytes = Base64.decode(payload)
-        ComputedResult(Nip44v3.encrypt(plainBytes, privKey, pubKey, kind, scope), plainBytes.toString(Charsets.UTF_8))
+        ComputedResult(Nip44v3.encrypt(plainBytes, privKey, pubKey, kind, scope), nip44v3PayloadText(plainBytes))
     } else {
         val plainBytes = Nip44v3.decrypt(payload, privKey, pubKey, kind, scope)
-        ComputedResult(Base64.encode(plainBytes), plainBytes.toString(Charsets.UTF_8))
+        ComputedResult(Base64.encode(plainBytes), nip44v3PayloadText(plainBytes))
     }
 }

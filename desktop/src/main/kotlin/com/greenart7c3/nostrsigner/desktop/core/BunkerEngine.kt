@@ -33,10 +33,10 @@ import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.containsNip
 import com.greenart7c3.nostrsigner.commonsui.kindToNip
 import com.vitorpamplona.quartz.nip01Core.core.Event
+import com.vitorpamplona.quartz.nip01Core.core.OptimizedJsonMapper
 import com.vitorpamplona.quartz.nip01Core.core.hexToByteArray
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip01Core.crypto.verify
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
 import com.vitorpamplona.quartz.nip01Core.relay.client.NostrClient
 import com.vitorpamplona.quartz.nip01Core.relay.client.listeners.RelayConnectionListener
 import com.vitorpamplona.quartz.nip01Core.relay.client.single.IRelayClient
@@ -401,7 +401,7 @@ class BunkerEngine(
             return null
         }
         return try {
-            JacksonMapper.mapper.readValue(decrypted, BunkerRequest::class.java)
+            OptimizedJsonMapper.fromJsonTo<BunkerRequest>(decrypted)
         } catch (e: Exception) {
             store.addLog(relay.url, "bunker", "Failed to parse request: ${e.message}")
             null

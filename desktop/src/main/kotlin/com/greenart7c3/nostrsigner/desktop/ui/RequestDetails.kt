@@ -28,14 +28,16 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
-import com.fasterxml.jackson.databind.JsonNode
+import com.greenart7c3.nostrsigner.common.AmberJson
 import com.greenart7c3.nostrsigner.common.RELAY_AUTH_KIND
 import com.greenart7c3.nostrsigner.common.SignerType
+import com.greenart7c3.nostrsigner.common.asJsonObjectOrNull
 import com.greenart7c3.nostrsigner.common.contentScopedSignerTypes
 import com.greenart7c3.nostrsigner.common.nip44v3SignerTypes
 import com.greenart7c3.nostrsigner.common.psbt.DecodedPsbt
 import com.greenart7c3.nostrsigner.common.psbt.DecodedPsbtOutput
 import com.greenart7c3.nostrsigner.common.psbt.PsbtDecoder
+import com.greenart7c3.nostrsigner.common.textOf
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.content
@@ -60,8 +62,10 @@ import com.greenart7c3.nostrsigner.desktop.core.EncryptedContent
 import com.greenart7c3.nostrsigner.desktop.core.EncryptedContentType
 import com.greenart7c3.nostrsigner.desktop.core.PendingBunkerRequest
 import com.greenart7c3.nostrsigner.desktop.core.describe
+import com.greenart7c3.nostrsigner.desktop.core.intValueOrNull
+import com.greenart7c3.nostrsigner.desktop.core.longValueOrNull
 import com.greenart7c3.nostrsigner.desktop.core.toShortenHex
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
+import com.greenart7c3.nostrsigner.desktop.core.toTagLists
 import com.vitorpamplona.quartz.utils.Hex
 import org.jetbrains.compose.resources.stringResource
 
@@ -75,15 +79,15 @@ internal data class DetailEvent(
     companion object {
         fun parse(json: String): DetailEvent? {
             val node = json.trimStart().takeIf { it.startsWith("{") }
-                ?.let { runCatching { JacksonMapper.mapper.readTree(it) }.getOrNull() }
+                ?.let { runCatching { AmberJson.parse(it) }.getOrNull().asJsonObjectOrNull() }
                 ?: return null
-            val kind = node.get("kind")?.takeIf { it.canConvertToInt() } ?: return null
+            val kind = node["kind"].intValueOrNull() ?: return null
             return DetailEvent(
-                kind = kind.asInt(),
-                pubKey = node.get("pubkey")?.asText().orEmpty(),
-                createdAt = node.get("created_at")?.asLong() ?: 0,
-                content = node.get("content")?.asText().orEmpty(),
-                tags = node.get("tags").toTags(),
+                kind = kind,
+                pubKey = node["pubkey"].textOf().orEmpty(),
+                createdAt = node["created_at"].longValueOrNull() ?: 0,
+                content = node["content"].textOf().orEmpty(),
+                tags = node["tags"].toTagLists(),
             )
         }
     }
@@ -98,8 +102,6 @@ internal fun DetailEvent.kindName(): String {
 private fun DetailEvent.isGenericKindLabel(name: String) = name == getStringBlocking(Res.string.event_kind, kind.toString())
 
 private fun DetailEvent.authenticatedRelay(): String? = tags.firstOrNull { it.size > 1 && it[0] == "relay" }?.get(1)
-
-private fun JsonNode?.toTags(): List<List<String>> = this?.takeIf { it.isArray }?.map { tag -> tag.map { it.asText() } }.orEmpty()
 
 private fun List<List<String>>.format(): String = joinToString(", ") { tag -> tag.joinToString(", ", "[", "]") { "\"$it\"" } }
 
@@ -138,7 +140,7 @@ internal sealed interface RequestDetails {
                 val content = req.encryptedContent ?: EncryptedContent.classify(req.preview)
                 when (content.type) {
                     EncryptedContentType.EVENT -> (DetailEvent.parse(req.sealPreview) ?: DetailEvent.parse(req.preview))?.let(::OfEvent)
-                    EncryptedContentType.TAG_ARRAY -> runCatching { JacksonMapper.mapper.readTree(req.preview).toTags() }.getOrNull()?.let(::OfTags)
+                    EncryptedContentType.TAG_ARRAY -> runCatching { AmberJson.parse(req.preview).toTagLists() }.getOrNull()?.let(::OfTags)
                     EncryptedContentType.CLEAR_TEXT -> null
                 } ?: OfText(req.preview)
             }

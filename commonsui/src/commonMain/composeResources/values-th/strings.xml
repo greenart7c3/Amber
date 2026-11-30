@@ -874,6 +874,7 @@
     <string name="for_all_kinds">ทุกประเภท</string>
     <string name="nip44_v3_wants_to_encrypt">ต้องการเข้ารหัสด้วย NIP-44 v3</string>
     <string name="nip44_v3_wants_to_decrypt">ต้องการอ่านเนื้อหาที่เข้ารหัสด้วย NIP-44 v3</string>
+    <string name="nip44_v3_binary_payload">ข้อมูลไบนารี (%1$d ไบต์)</string>
     <string name="event_kind_10086">relay ตัวจัดดัชนี</string>
     <string name="event_kind_10087">Relay proxy</string>
     <string name="event_kind_10088">Relay กระจาย</string>

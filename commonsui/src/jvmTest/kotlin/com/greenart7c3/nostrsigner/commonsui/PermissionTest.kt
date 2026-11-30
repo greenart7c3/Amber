@@ -1,6 +1,5 @@
 package com.greenart7c3.nostrsigner.commonsui
 
-import com.fasterxml.jackson.module.kotlin.readValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -10,32 +9,32 @@ class PermissionTest {
 
     @Test
     fun `serializes type and kind`() {
-        val json = Permission.mapper.writeValueAsString(Permission("sign_event", 22242))
+        val json = Permission("sign_event", 22242).toJson()
         assertEquals("""{"type":"sign_event","kind":22242}""", json)
     }
 
     @Test
     fun `omits kind when null`() {
-        val json = Permission.mapper.writeValueAsString(Permission("connect", null))
+        val json = Permission("connect", null).toJson()
         assertEquals("""{"type":"connect"}""", json)
     }
 
     @Test
     fun `does not serialize the checked flag`() {
-        val json = Permission.mapper.writeValueAsString(Permission("sign_event", 1, checked = false))
+        val json = Permission("sign_event", 1, checked = false).toJson()
         assertEquals("""{"type":"sign_event","kind":1}""", json)
     }
 
     @Test
     fun `deserializes type and kind`() {
-        val permission = Permission.mapper.readValue<Permission>("""{"type":"sign_event","kind":22242}""")
+        val permission = Permission.fromJson("""{"type":"sign_event","kind":22242}""")
         assertEquals(Permission("sign_event", 22242), permission)
         assertTrue(permission.checked)
     }
 
     @Test
     fun `deserializes missing kind as null`() {
-        val permission = Permission.mapper.readValue<Permission>("""{"type":"connect"}""")
+        val permission = Permission.fromJson("""{"type":"connect"}""")
         assertEquals("connect", permission.type)
         assertNull(permission.kind)
         assertTrue(permission.checked)
@@ -43,25 +42,25 @@ class PermissionTest {
 
     @Test
     fun `deserializes explicit null kind as null`() {
-        val permission = Permission.mapper.readValue<Permission>("""{"type":"connect","kind":null}""")
+        val permission = Permission.fromJson("""{"type":"connect","kind":null}""")
         assertEquals(Permission("connect", null), permission)
     }
 
     @Test
     fun `ignores unknown fields`() {
-        val permission = Permission.mapper.readValue<Permission>("""{"type":"connect","extra":"ignored"}""")
+        val permission = Permission.fromJson("""{"type":"connect","extra":"ignored"}""")
         assertEquals(Permission("connect", null), permission)
     }
 
     @Test
     fun `parses kind given as a string of digits`() {
-        val permission = Permission.mapper.readValue<Permission>("""{"type":"sign_event","kind":"22242"}""")
+        val permission = Permission.fromJson("""{"type":"sign_event","kind":"22242"}""")
         assertEquals(Permission("sign_event", 22242), permission)
     }
 
     @Test
     fun `falls back to null kind for non numeric kind`() {
-        val permission = Permission.mapper.readValue<Permission>("""{"type":"sign_event","kind":"abc"}""")
+        val permission = Permission.fromJson("""{"type":"sign_event","kind":"abc"}""")
         assertEquals(Permission("sign_event", null), permission)
     }
 
@@ -73,8 +72,9 @@ class PermissionTest {
             Permission("nip04_encrypt", null, checked = false),
         )
 
-        val json = Permission.mapper.writeValueAsString(permissions)
-        val parsed = Permission.mapper.readValue<MutableList<Permission>>(json)
+        val json = Permission.listToJson(permissions)
+        assertEquals("""[{"type":"sign_event","kind":22242},{"type":"connect"},{"type":"nip04_encrypt"}]""", json)
+        val parsed = Permission.listFromJson(json)
 
         assertEquals(
             listOf("sign_event" to 22242, "connect" to null, "nip04_encrypt" to null),

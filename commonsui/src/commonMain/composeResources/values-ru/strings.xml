@@ -853,6 +853,7 @@
     <string name="for_all_kinds">Все типы</string>
     <string name="nip44_v3_wants_to_encrypt">хочет зашифровать с использованием NIP-44 v3</string>
     <string name="nip44_v3_wants_to_decrypt">хочет прочитать зашифрованное содержимое с использованием NIP-44 v3</string>
+    <string name="nip44_v3_binary_payload">Двоичные данные, байт: %1$d</string>
     <string name="event_kind_10086">Relay-серверы индексатора</string>
     <string name="event_kind_10087">Relay-серверы прокси</string>
     <string name="event_kind_10088">Relay-серверы трансляции</string>

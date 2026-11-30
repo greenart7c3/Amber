@@ -1,10 +1,11 @@
 package com.greenart7c3.nostrsigner.models
 
-import com.fasterxml.jackson.databind.DeserializationFeature
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.greenart7c3.nostrsigner.common.AmberJson
+import com.greenart7c3.nostrsigner.common.asJsonArrayOrNull
+import com.greenart7c3.nostrsigner.common.asJsonObjectOrNull
 import com.greenart7c3.nostrsigner.common.sanitizeAppName
+import com.greenart7c3.nostrsigner.common.textOf
+import kotlinx.serialization.json.JsonObject
 
 /**
  * Optional client identification metadata a client MAY include as the 4th
@@ -24,10 +25,6 @@ data class BunkerClientMetadata(
     fun isEmpty(): Boolean = name.isBlank() && url.isBlank() && image.isBlank()
 
     companion object {
-        private val mapper: ObjectMapper =
-            jacksonObjectMapper()
-                .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
-
         /**
          * Parses the `optional_client_metadata` JSON string. Returns null when the
          * input is absent, blank or malformed — the field is optional and purely
@@ -36,7 +33,7 @@ data class BunkerClientMetadata(
         fun parseOrNull(json: String?): BunkerClientMetadata? {
             if (json.isNullOrBlank()) return null
             return try {
-                fromJson(mapper.readTree(json)).takeUnless { it.isEmpty() }
+                AmberJson.parse(json).asJsonObjectOrNull()?.let(::fromJson)?.takeUnless { it.isEmpty() }
             } catch (_: Exception) {
                 null
             }
@@ -54,18 +51,17 @@ data class BunkerClientMetadata(
         fun fromConnectRequest(requestJson: String?): BunkerClientMetadata? {
             if (requestJson.isNullOrBlank()) return null
             return try {
-                val params = mapper.readTree(requestJson).get("params")
-                if (params == null || !params.isArray) return null
-                parseOrNull(params.get(3)?.asText())
+                val params = AmberJson.parse(requestJson).asJsonObjectOrNull()?.get("params").asJsonArrayOrNull() ?: return null
+                parseOrNull(params.getOrNull(3).textOf())
             } catch (_: Exception) {
                 null
             }
         }
 
-        private fun fromJson(node: JsonNode): BunkerClientMetadata = BunkerClientMetadata(
-            name = sanitizeAppName(node.get("name")?.asText().orEmpty()),
-            url = node.get("url")?.asText()?.trim().orEmpty(),
-            image = node.get("image")?.asText()?.trim().orEmpty(),
+        private fun fromJson(node: JsonObject): BunkerClientMetadata = BunkerClientMetadata(
+            name = sanitizeAppName(node["name"].textOf().orEmpty()),
+            url = node["url"].textOf()?.trim().orEmpty(),
+            image = node["image"].textOf()?.trim().orEmpty(),
         )
     }
 }

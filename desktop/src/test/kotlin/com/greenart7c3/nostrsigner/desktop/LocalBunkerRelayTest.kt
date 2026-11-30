@@ -1,6 +1,6 @@
 package com.greenart7c3.nostrsigner.desktop
 
-import com.fasterxml.jackson.databind.node.ObjectNode
+import com.greenart7c3.nostrsigner.common.AmberJson
 import com.greenart7c3.nostrsigner.common.generateBunkerPrivKey
 import com.greenart7c3.nostrsigner.common.localPubKeyFromPrivKey
 import com.greenart7c3.nostrsigner.common.relays.LocalRelayServer.Status
@@ -14,7 +14,6 @@ import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip01Core.core.hexToByteArray
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.utils.TimeUtils
 import java.net.InetAddress
@@ -23,6 +22,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -30,7 +32,6 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -128,7 +129,7 @@ class LocalBunkerRelayTest {
         tags: Array<Array<String>> = emptyArray(),
     ): Event = NostrSignerInternal(KeyPair()).signerSync.sign<Event>(TimeUtils.now(), kind, tags, content)
 
-    private fun parse(text: String) = JacksonMapper.mapper.readTree(text)
+    private fun parse(text: String) = AmberJson.parse(text)
 
     @Test
     fun publishIsAckedAndReplayedToLaterSubscribers() {
@@ -204,13 +205,13 @@ class LocalBunkerRelayTest {
     @Test
     fun tamperedEventIsRejected() {
         val client = WsClient(http, url)
-        val node = parse(eventMessage(signedEvent())).get(1) as ObjectNode
+        val node = parse(eventMessage(signedEvent())).get(1) as JsonObject
         val signatureInvalidForTheId = "0".repeat(128)
-        node.put("sig", signatureInvalidForTheId)
-        assertTrue(client.send(JacksonMapper.mapper.writeValueAsString(listOf("EVENT", node))))
+        val tampered = JsonObject(node + ("sig" to JsonPrimitive(signatureInvalidForTheId)))
+        assertTrue(client.send(JsonArray(listOf(JsonPrimitive("EVENT"), tampered)).toString()))
         val ack = parse(client.next())
         assertEquals("OK", ack.get(0).asText())
-        assertFalse(ack.get(2).asBoolean())
+        assertEquals("false", ack.get(2).asText())
         assertTrue(ack.get(3).asText().isNotBlank())
     }
 

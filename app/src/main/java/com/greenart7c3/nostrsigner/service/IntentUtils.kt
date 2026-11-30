@@ -21,6 +21,7 @@ import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.event_copied_to_the_clipboard
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
+import com.greenart7c3.nostrsigner.commonsui.nip44v3PayloadText
 import com.greenart7c3.nostrsigner.commonsui.signature_copied_to_the_clipboard
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.database.ApplicationEntity
@@ -387,7 +388,7 @@ object IntentUtils {
     }
 
     private fun nip44v3WireToPlaintext(base64Wire: String): String = try {
-        Base64.decode(base64Wire).toString(Charsets.UTF_8)
+        nip44v3PayloadText(Base64.decode(base64Wire))
     } catch (_: Exception) {
         base64Wire
     }

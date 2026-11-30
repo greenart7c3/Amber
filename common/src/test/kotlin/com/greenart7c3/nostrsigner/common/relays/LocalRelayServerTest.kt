@@ -1,9 +1,8 @@
 package com.greenart7c3.nostrsigner.common.relays
 
-import com.fasterxml.jackson.databind.JsonNode
+import com.greenart7c3.nostrsigner.common.AmberJson
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.utils.TimeUtils
 import java.net.URI
@@ -13,6 +12,14 @@ import java.util.UUID
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -20,7 +27,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalRelayServerTest {
-    private val mapper = JacksonMapper.mapper
     private val signer = NostrSignerInternal(KeyPair())
     private val http = HttpClient.newHttpClient()
     private val servers = mutableListOf<LocalRelayServer>()
@@ -39,7 +45,7 @@ class LocalRelayServerTest {
 
     private class Client(
         val socket: WebSocket,
-        val messages: LinkedBlockingQueue<JsonNode>,
+        val messages: LinkedBlockingQueue<JsonArray>,
     )
 
     @After
@@ -56,7 +62,7 @@ class LocalRelayServerTest {
     }
 
     private fun connect(server: LocalRelayServer): Client {
-        val messages = LinkedBlockingQueue<JsonNode>()
+        val messages = LinkedBlockingQueue<JsonArray>()
         val listener = object : WebSocket.Listener {
             private val buffer = StringBuilder()
 
@@ -67,7 +73,7 @@ class LocalRelayServerTest {
             ): CompletionStage<*>? {
                 buffer.append(data)
                 if (last) {
-                    messages.add(mapper.readTree(buffer.toString()))
+                    messages.add(AmberJson.parse(buffer.toString()).jsonArray)
                     buffer.setLength(0)
                 }
                 webSocket.request(1)
@@ -81,16 +87,16 @@ class LocalRelayServerTest {
         return Client(socket, messages)
     }
 
-    private fun Client.send(vararg command: Any) {
-        socket.sendText(mapper.writeValueAsString(command), true).get(5, TimeUnit.SECONDS)
+    private fun Client.send(vararg command: JsonElement) {
+        socket.sendText(JsonArray(command.toList()).toString(), true).get(5, TimeUnit.SECONDS)
     }
 
-    private fun Client.next(): JsonNode? = messages.poll(5, TimeUnit.SECONDS)
+    private fun Client.next(): JsonArray? = messages.poll(5, TimeUnit.SECONDS)
 
-    private fun Client.nextOfType(type: String): JsonNode {
+    private fun Client.nextOfType(type: String): JsonArray {
         while (true) {
             val message = next() ?: throw AssertionError("no $type message")
-            if (message.get(0).asText() == type) return message
+            if (message[0].jsonPrimitive.content == type) return message
         }
     }
 
@@ -100,22 +106,22 @@ class LocalRelayServerTest {
     }
 
     private fun Client.publish(event: Event) {
-        send("EVENT", mapper.readTree(event.toJson()))
+        send(JsonPrimitive("EVENT"), AmberJson.parse(event.toJson()))
         val ok = nextOfType("OK")
-        assertEquals(event.id, ok.get(1).asText())
-        assertTrue(ok.get(2).asBoolean())
+        assertEquals(event.id, ok[1].jsonPrimitive.content)
+        assertTrue(ok[2].jsonPrimitive.boolean)
     }
 
     private fun Client.subscribe(
         subId: String,
         kind: Int,
     ): List<String> {
-        send("REQ", subId, mapOf("kinds" to listOf(kind)))
+        send(JsonPrimitive("REQ"), JsonPrimitive(subId), JsonObject(mapOf("kinds" to JsonArray(listOf(JsonPrimitive(kind))))))
         val ids = mutableListOf<String>()
         while (true) {
             val message = next() ?: throw AssertionError("no EOSE")
-            when (message.get(0).asText()) {
-                "EVENT" -> ids += message.get(2).get("id").asText()
+            when (message[0].jsonPrimitive.content) {
+                "EVENT" -> ids += message[2].jsonObject.getValue("id").jsonPrimitive.content
                 "EOSE" -> return ids
             }
         }
@@ -143,8 +149,8 @@ class LocalRelayServerTest {
         val live = event(24133)
         publisher.publish(live)
         val delivered = subscriber.nextOfType("EVENT")
-        assertEquals("sub", delivered.get(1).asText())
-        assertEquals(live.id, delivered.get(2).get("id").asText())
+        assertEquals("sub", delivered[1].jsonPrimitive.content)
+        assertEquals(live.id, delivered[2].jsonObject.getValue("id").jsonPrimitive.content)
 
         val duplicate = live
         publisher.publish(duplicate)
@@ -166,7 +172,7 @@ class LocalRelayServerTest {
         val client = connect(server)
         client.socket.sendText("not json", true).get(5, TimeUnit.SECONDS)
         client.nextOfType("NOTICE")
-        client.send("REQ", "sub")
-        assertEquals("REQ needs at least one filter", client.nextOfType("NOTICE").get(1).asText())
+        client.send(JsonPrimitive("REQ"), JsonPrimitive("sub"))
+        assertEquals("REQ needs at least one filter", client.nextOfType("NOTICE")[1].jsonPrimitive.content)
     }
 }

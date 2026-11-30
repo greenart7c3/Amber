@@ -851,6 +851,7 @@ Android için tüm Nostr uygulamalarını şurada keşfedin:</string>
     <string name="for_all_kinds">Tüm türler</string>
     <string name="nip44_v3_wants_to_encrypt">NIP-44 v3 ile şifrelemek istiyor</string>
     <string name="nip44_v3_wants_to_decrypt">NIP-44 v3 ile şifrelenmiş içeriği okumak istiyor</string>
+    <string name="nip44_v3_binary_payload">İkili veri (%1$d bayt)</string>
     <string name="event_kind_10086">Dizinleyici (Indexer) röleleri</string>
     <string name="event_kind_10087">Proxy röleleri</string>
     <string name="event_kind_10088">Yayın (Broadcast) röleleri</string>

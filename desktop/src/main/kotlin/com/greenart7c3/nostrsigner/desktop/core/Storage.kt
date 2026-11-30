@@ -1,8 +1,6 @@
 package com.greenart7c3.nostrsigner.desktop.core
 
-import com.fasterxml.jackson.databind.DeserializationFeature
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import com.fasterxml.jackson.module.kotlin.readValue
+import com.greenart7c3.nostrsigner.common.AmberJson
 import com.greenart7c3.nostrsigner.common.RELAY_AUTH_KIND
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.isAllRelaysGrant
@@ -15,8 +13,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-
-private val mapper = jacksonObjectMapper().configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
 
 /** Header on a file whose JSON payload is AES-GCM encrypted with the master key, bound to its account and file. */
 @Suppress("NoComments")
@@ -84,7 +80,7 @@ private fun atomicWrite(file: File, payload: String) {
 private inline fun <reified T> readJson(file: File, backup: File? = null): T? {
     if (!file.exists()) return null
     try {
-        return mapper.readValue<T>(file.readText())
+        return AmberJson.decode<T>(file.readText())
     } catch (e: Exception) {
         val moved = AppDirs.quarantine(file)
         AmberLogger.e("Storage", "Failed to read ${file.name}; kept it as ${moved?.name}", e)
@@ -92,7 +88,7 @@ private inline fun <reified T> readJson(file: File, backup: File? = null): T? {
     if (backup == null || !backup.exists()) return null
     return try {
         val raw = backup.readText()
-        mapper.readValue<T>(raw).also {
+        AmberJson.decode<T>(raw).also {
             atomicWrite(file, raw)
             AmberLogger.i("Storage", "Restored ${file.name} from ${backup.name}")
         }
@@ -102,9 +98,11 @@ private inline fun <reified T> readJson(file: File, backup: File? = null): T? {
     }
 }
 
-private fun writeJson(file: File, value: Any, backup: File? = null) {
+private inline fun <reified T> writeJson(file: File, value: T, backup: File? = null) = writeJsonText(file, AmberJson.encodePretty(value), backup)
+
+private fun writeJsonText(file: File, json: String, backup: File?) {
     if (backup != null && file.exists()) AppDirs.writeAtomically(backup, file.readBytes())
-    atomicWrite(file, mapper.writerWithDefaultPrettyPrinter().writeValueAsString(value))
+    atomicWrite(file, json)
 }
 
 /**
@@ -118,7 +116,7 @@ private fun writeJson(file: File, value: Any, backup: File? = null) {
 private inline fun <reified T> readSecure(file: File, context: String, rollbackProtected: Boolean = false): T? {
     if (!file.exists()) return null
     return try {
-        mapper.readValue<T>(storeJson(file, context, rollbackProtected))
+        AmberJson.decode<T>(storeJson(file, context, rollbackProtected))
     } catch (e: DesktopKeyStore.LockedException) {
         AmberLogger.e("Storage", "Cannot read ${file.name} while the key store is locked")
         null
@@ -168,13 +166,15 @@ private fun requireBoundPayload(payload: String): String {
  * leaves a file newer than the record, which the next read accepts and records.
  */
 @Suppress("NoComments")
-private fun writeSecure(file: File, value: Any, context: String, rollbackProtected: Boolean = false): Boolean {
+private inline fun <reified T> writeSecure(file: File, value: T, context: String, rollbackProtected: Boolean = false): Boolean = writeSecureText(file, { AmberJson.encodePretty(value) }, context, rollbackProtected)
+
+private fun writeSecureText(file: File, encode: () -> String, context: String, rollbackProtected: Boolean): Boolean {
     val encrypt = PassphraseLock.isEnabled()
     if (encrypt && !DesktopMasterKey.isMasterKeyAvailable()) {
         AmberLogger.e("Storage", "Refusing to write ${file.name} while the key store is locked")
         return false
     }
-    val json = mapper.writerWithDefaultPrettyPrinter().writeValueAsString(value)
+    val json = encode()
     when {
         !encrypt -> atomicWrite(file, json)
         rollbackProtected -> {

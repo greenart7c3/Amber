@@ -18,17 +18,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,16 +34,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.semantics.contentType
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.greenart7c3.nostrsigner.AccountStorage
 import com.greenart7c3.nostrsigner.SavedAccounts
@@ -72,18 +58,17 @@ import com.greenart7c3.nostrsigner.commonsui.export_failed
 import com.greenart7c3.nostrsigner.commonsui.export_success
 import com.greenart7c3.nostrsigner.commonsui.exporting_accounts_progress
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
-import com.greenart7c3.nostrsigner.commonsui.hide_password
 import com.greenart7c3.nostrsigner.commonsui.password_is_required
 import com.greenart7c3.nostrsigner.commonsui.password_too_short
 import com.greenart7c3.nostrsigner.commonsui.passwords_do_not_match
 import com.greenart7c3.nostrsigner.commonsui.preparing_export
-import com.greenart7c3.nostrsigner.commonsui.show_password
 import com.greenart7c3.nostrsigner.service.AccountExportService
 import com.greenart7c3.nostrsigner.service.Biometrics.authenticate
 import com.greenart7c3.nostrsigner.ui.CenterCircularProgressIndicator
 import com.greenart7c3.nostrsigner.ui.LocalAppScope
 import com.greenart7c3.nostrsigner.ui.components.AmberButton
 import com.greenart7c3.nostrsigner.ui.components.MarkdownText
+import com.greenart7c3.nostrsigner.ui.components.PasswordTextField
 import com.greenart7c3.nostrsigner.ui.theme.amoledBorder
 import com.greenart7c3.nostrsigner.ui.theme.outlineIfAny
 import java.text.SimpleDateFormat
@@ -372,37 +357,16 @@ private fun ExportPasswordField(
     onDone: () -> Unit = {},
 ) {
     var showChars by remember { mutableStateOf(false) }
-    OutlinedTextField(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics {
-                contentType = ContentType.Password
-            },
+    PasswordTextField(
         value = value,
         onValueChange = onValueChange,
-        keyboardOptions = KeyboardOptions(
-            autoCorrectEnabled = false,
-            keyboardType = KeyboardType.Password,
-            imeAction = imeAction,
-        ),
-        keyboardActions = KeyboardActions(onDone = { onDone() }),
-        label = {
-            Text(text = stringResource(label))
-        },
+        visible = showChars,
+        onToggleVisibility = { showChars = !showChars },
+        modifier = Modifier.fillMaxWidth(),
+        imeAction = imeAction,
+        onSubmit = onDone,
+        label = { Text(text = stringResource(label)) },
         placeholder = placeholder?.let { { Text(text = stringResource(it)) } },
-        trailingIcon = {
-            IconButton(onClick = { showChars = !showChars }) {
-                Icon(
-                    imageVector = if (showChars) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                    contentDescription = if (showChars) {
-                        stringResource(Res.string.hide_password)
-                    } else {
-                        stringResource(Res.string.show_password)
-                    },
-                )
-            }
-        },
-        visualTransformation = if (showChars) VisualTransformation.None else PasswordVisualTransformation(),
     )
 }
 

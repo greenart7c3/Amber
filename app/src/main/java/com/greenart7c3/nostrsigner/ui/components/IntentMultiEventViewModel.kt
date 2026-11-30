@@ -10,8 +10,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.greenart7c3.nostrsigner.AccountStorage
+import com.greenart7c3.nostrsigner.common.AmberJson
 import com.greenart7c3.nostrsigner.common.SignerType
-import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.database.ApplicationEntity
@@ -273,7 +273,7 @@ private fun sendResultIntent(
     acceptResultUri: Boolean,
     payloadStore: EphemeralPayloadStore,
 ) {
-    val json = Permission.mapper.writeValueAsString(results)
+    val json = AmberJson.encode(results)
     val spillResponse = if (acceptResultUri) {
         createResponseSpiller(appContext, packageName, payloadStore)
     } else {

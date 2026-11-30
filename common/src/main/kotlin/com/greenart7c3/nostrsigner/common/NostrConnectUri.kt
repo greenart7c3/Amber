@@ -1,6 +1,5 @@
 package com.greenart7c3.nostrsigner.common
 
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.RelayUrlNormalizer
 
@@ -73,11 +72,11 @@ data class NostrConnectUri(
         }
 
         private fun overrideWithWellFormedMetadata(json: String, query: Query) {
-            val node = runCatching { JacksonMapper.mapper.readTree(json) }.getOrNull() ?: return
+            val node = runCatching { AmberJson.parse(json) }.getOrNull().asJsonObjectOrNull() ?: return
             listOf("name", "url", "image").forEach { key ->
-                node.get(key)?.asText()?.trim()?.takeIf { it.isNotEmpty() }?.let { query.fields[key] = it }
+                node[key].textOf()?.trim()?.takeIf { it.isNotEmpty() }?.let { query.fields[key] = it }
             }
-            node.get("perms")?.asText()?.let { query.permissions.addAll(parsePermissionEntries(it)) }
+            node["perms"].textOf()?.let { query.permissions.addAll(parsePermissionEntries(it)) }
         }
     }
 }

@@ -53,6 +53,7 @@ import com.greenart7c3.nostrsigner.commonsui.filter_all
 import com.greenart7c3.nostrsigner.commonsui.filter_rejected
 import com.greenart7c3.nostrsigner.commonsui.loading
 import com.greenart7c3.nostrsigner.commonsui.localizedBlocking
+import com.greenart7c3.nostrsigner.commonsui.nip44v3PayloadText
 import com.greenart7c3.nostrsigner.commonsui.no_activities_found
 import com.greenart7c3.nostrsigner.commonsui.supportedKindNumbers
 import com.greenart7c3.nostrsigner.commonsui.tags
@@ -209,7 +210,7 @@ suspend fun decryptHistoryContent(activity: ActivityEntry, account: Account): St
                 if (activity.encryptionPubKey.isBlank() || kind == null) {
                     activity.content
                 } else {
-                    account.crypto.nip44v3Decrypt(activity.content, activity.encryptionPubKey, kind, activity.encryptionScope).decodeToString()
+                    nip44v3PayloadText(account.crypto.nip44v3Decrypt(activity.content, activity.encryptionPubKey, kind, activity.encryptionScope))
                 }
             }
             SignerType.DECRYPT_ZAP_EVENT.name -> account.decryptZapEvent(activity.content) ?: activity.content

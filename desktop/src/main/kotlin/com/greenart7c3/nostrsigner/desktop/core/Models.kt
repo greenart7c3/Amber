@@ -1,10 +1,14 @@
 package com.greenart7c3.nostrsigner.desktop.core
 
+import com.greenart7c3.nostrsigner.common.AmberJson
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.activeDecision
+import com.greenart7c3.nostrsigner.common.asJsonArrayOrNull
+import com.greenart7c3.nostrsigner.common.asJsonObjectOrNull
 import com.greenart7c3.nostrsigner.common.contentScopedSignerTypes
 import com.greenart7c3.nostrsigner.common.rememberUntil
 import com.greenart7c3.nostrsigner.common.rememberedDecision
+import com.greenart7c3.nostrsigner.common.stringValueOrNull
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.always
@@ -44,10 +48,11 @@ import com.greenart7c3.nostrsigner.commonsui.wants_to_read_from_encrypted_conten
 import com.greenart7c3.nostrsigner.commonsui.wants_to_read_this_list_of_tags_from_encrypted_content
 import com.greenart7c3.nostrsigner.commonsui.wants_to_read_this_text_from_encrypted_content
 import com.greenart7c3.nostrsigner.commonsui.wants_you_to_sign_a
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.RelayUrlNormalizer
 import com.vitorpamplona.quartz.utils.TimeUtils
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import org.jetbrains.compose.resources.StringResource
 
 /** Mirrors the Android `RememberType` screen codes so exports stay compatible. */
@@ -130,14 +135,11 @@ data class EncryptedContent(
         fun classify(plaintext: String): EncryptedContent {
             val trimmed = plaintext.trimStart()
             if (trimmed.startsWith("{")) {
-                val node = runCatching { JacksonMapper.mapper.readTree(trimmed) }.getOrNull()
-                val kind = node?.get("kind")
-                if (node?.isObject == true && kind?.canConvertToInt() == true) {
-                    return EncryptedContent(EncryptedContentType.EVENT, kind.asInt())
-                }
+                val kind = runCatching { AmberJson.parse(trimmed) }.getOrNull().asJsonObjectOrNull()?.get("kind").intValueOrNull()
+                if (kind != null) return EncryptedContent(EncryptedContentType.EVENT, kind)
             } else if (trimmed.startsWith("[")) {
-                val node = runCatching { JacksonMapper.mapper.readTree(trimmed) }.getOrNull()
-                if (node?.isArray == true && node.all { tag -> tag.isArray && tag.all { it.isTextual } }) {
+                val node = runCatching { AmberJson.parse(trimmed) }.getOrNull().asJsonArrayOrNull()
+                if (node != null && node.all { tag -> tag is JsonArray && tag.all { it.stringValueOrNull() != null } }) {
                     return EncryptedContent(EncryptedContentType.TAG_ARRAY)
                 }
             }
@@ -174,6 +176,7 @@ fun SignerType.contentPermissionType(content: EncryptedContent?): String {
  * Persisted connection record. Mirrors the Android `ApplicationEntity`
  * column-for-column so behavior (and future import/export) matches.
  */
+@Serializable
 data class AppRecord(
     val key: String,
     val name: String = "",
@@ -209,11 +212,10 @@ data class AppRecord(
 const val TRANSPORT_NIP46 = "nip46"
 const val TRANSPORT_SOCKET = "socket"
 
-// An extension, not a member: Jackson would persist a member getter as a field.
-@Suppress("NoComments")
 val AppRecord.isLocalSocket: Boolean get() = transport == TRANSPORT_SOCKET
 
 /** Mirrors the Android `ApplicationPermissionsEntity`. */
+@Serializable
 data class AppPermissionRecord(
     val type: String,
     val kind: Int?,
@@ -227,11 +229,13 @@ data class AppPermissionRecord(
     fun activeDecision(now: Long): Boolean? = activeDecision(acceptable, acceptUntil, rejectUntil, now)
 }
 
+@Serializable
 data class AppWithPermissions(
     val app: AppRecord,
     val permissions: MutableList<AppPermissionRecord> = mutableListOf(),
 )
 
+@Serializable
 data class HistoryRecord(
     val appKey: String,
     val type: String,
@@ -240,6 +244,7 @@ data class HistoryRecord(
     val accepted: Boolean,
 )
 
+@Serializable
 data class LogRecord(
     val url: String,
     val type: String,
@@ -247,6 +252,7 @@ data class LogRecord(
     val time: Long,
 )
 
+@Serializable
 data class DesktopSettings(
     /** Mirrors the Android app's `defaultAppRelays` (see AmberSettings.kt). */
     val defaultRelays: List<String> = listOf(
@@ -313,6 +319,7 @@ data class DesktopSettings(
     fun normalizedProfileRelays(): List<NormalizedRelayUrl> = defaultProfileRelays.mapNotNull { RelayUrlNormalizer.normalizeOrNull(it) }
 }
 
+@Serializable
 data class AccountRecord(
     val npub: String,
     val name: String = "",

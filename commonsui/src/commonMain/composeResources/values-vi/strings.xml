@@ -874,6 +874,7 @@ Khám phá tất cả ứng dụng Nostr cho Android tại</string>
     <string name="for_all_kinds">Tất cả loại</string>
     <string name="nip44_v3_wants_to_encrypt">muốn mã hóa với NIP-44 v3</string>
     <string name="nip44_v3_wants_to_decrypt">muốn đọc nội dung được mã hóa với NIP-44 v3</string>
+    <string name="nip44_v3_binary_payload">Dữ liệu nhị phân (%1$d byte)</string>
     <string name="event_kind_10086">Relay chỉ mục</string>
     <string name="event_kind_10087">Relay proxy</string>
     <string name="event_kind_10088">Relay phát sóng</string>

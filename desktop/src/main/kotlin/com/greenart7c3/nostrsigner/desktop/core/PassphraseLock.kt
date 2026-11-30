@@ -1,8 +1,6 @@
 package com.greenart7c3.nostrsigner.desktop.core
 
-import com.fasterxml.jackson.databind.DeserializationFeature
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import com.fasterxml.jackson.module.kotlin.readValue
+import com.greenart7c3.nostrsigner.common.AmberJson
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.CharBuffer
@@ -20,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
 import org.bouncycastle.crypto.digests.SHA256Digest
 import org.bouncycastle.crypto.generators.Argon2BytesGenerator
 import org.bouncycastle.crypto.generators.HKDFBytesGenerator
@@ -111,6 +110,7 @@ object PassphraseLock {
      * protects must be context-bound.
      */
     @Suppress("NoComments")
+    @Serializable
     private data class WrappedKeyBlob(
         val version: Int = CURRENT_VERSION,
         val salt: String,
@@ -128,7 +128,6 @@ object PassphraseLock {
     private const val CURRENT_VERSION = 2
     private const val OS_SECRET_SIZE = 32
 
-    private val mapper = jacksonObjectMapper().configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
     private val mutex = Mutex()
     private var autoLockJob: Job? = null
 
@@ -359,7 +358,7 @@ object PassphraseLock {
         null
     } else {
         try {
-            mapper.readValue<WrappedKeyBlob>(blobFile.readText()).takeIf { blob ->
+            AmberJson.decode<WrappedKeyBlob>(blobFile.readText()).takeIf { blob ->
                 // The desktop app has no released predecessor: only the current
                 // blob format is honored, and anything else is treated as a
                 // tampered file rather than migrated.
@@ -424,7 +423,7 @@ object PassphraseLock {
             cipherText = encoder.encodeToString(cipherText),
             osSecret = osSecret != null,
         )
-        AppDirs.writeAtomically(blobFile, mapper.writeValueAsBytes(blob))
+        AppDirs.writeAtomically(blobFile, AmberJson.encode(blob).toByteArray(Charsets.UTF_8))
     }
 
     /**

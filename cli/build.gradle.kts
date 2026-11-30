@@ -9,6 +9,7 @@ import org.gradle.process.ExecOperations
 // connections; Amber (desktop or phone) keeps the keys.
 plugins {
     alias(libs.plugins.kotlinJvm)
+    alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.gradle.ktlint)
     alias(libs.plugins.detekt)
     alias(libs.plugins.kover)
@@ -41,8 +42,7 @@ dependencies {
     implementation(libs.quartz.jvm)
     // Coroutines for Quartz's relay client and signer (runBlocking, flows).
     implementation(libs.kotlinx.coroutines.core)
-    // Quartz ships jackson-databind but no longer the Kotlin module.
-    implementation(libs.jackson.module.kotlin)
+    implementation(libs.kotlinx.serialization.json)
     // Native secp256k1 bindings for the JVM (Schnorr signatures + ECDH).
     implementation(libs.secp256k1.jni.jvm)
     implementation(libs.okhttp)

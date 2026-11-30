@@ -23,8 +23,11 @@ dependencies {
     compileOnly(libs.kotlinx.coroutines.core)
     // @Immutable for the Android app's Compose compiler; not needed at runtime.
     compileOnly(libs.compose.runtime.annotation)
+    // AmberJson: the kotlinx.serialization JSON both apps and the CLI get through Quartz.
+    compileOnly(libs.kotlinx.serialization.json)
 
     testImplementation(libs.quartz.jvm)
+    testImplementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.core)
     // Native secp256k1 for the JVM, which Quartz's crypto runs on in tests.

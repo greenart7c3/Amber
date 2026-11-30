@@ -1,7 +1,8 @@
 package com.greenart7c3.nostrsigner.common
 
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
+import com.vitorpamplona.quartz.nip01Core.core.OptimizedJsonMapper
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequest
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -89,9 +90,9 @@ class Nip46RequestsTest {
         assertNull(connectSecretRejection("s", appFound = true, appConnected = false, appUsesSecret = true))
     }
 
-    private fun request(method: String, params: String) = JacksonMapper.mapper.readValue("""{"id":"1","method":"$method","params":$params}""", BunkerRequest::class.java)
+    private fun request(method: String, params: String) = OptimizedJsonMapper.fromJsonTo<BunkerRequest>("""{"id":"1","method":"$method","params":$params}""")
 
-    private val event = JacksonMapper.mapper.writeValueAsString("""{"kind":1,"content":"hi","tags":[],"created_at":1}""")
+    private val event = JsonPrimitive("""{"kind":1,"content":"hi","tags":[],"created_at":1}""").toString()
 
     @Test
     fun `a request with the params its method needs is well formed`() {

@@ -1,9 +1,9 @@
 package com.greenart7c3.nostrsigner.common
 
 import com.vitorpamplona.quartz.nip01Core.core.Event
+import com.vitorpamplona.quartz.nip01Core.core.OptimizedJsonMapper
 import com.vitorpamplona.quartz.nip01Core.core.hexToByteArray
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerResponse
 import com.vitorpamplona.quartz.nip46RemoteSigner.NostrConnectEvent
@@ -43,7 +43,7 @@ suspend fun nip46ReplyEvent(
     encryptionType: EncryptionType,
     key: Nip46ReplyKey,
 ): Event {
-    val plainText = JacksonMapper.mapper.writeValueAsString(response)
+    val plainText = OptimizedJsonMapper.toJson(response)
     val content = if (encryptionType == EncryptionType.NIP44) key.nip44Encrypt(plainText, clientPubKey) else key.nip04Encrypt(plainText, clientPubKey)
     return key.sign(TimeUtils.now(), NostrConnectEvent.KIND, arrayOf(arrayOf("p", clientPubKey)), content)
 }

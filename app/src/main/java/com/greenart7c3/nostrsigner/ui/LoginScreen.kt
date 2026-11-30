@@ -28,9 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.BottomAppBar
@@ -64,7 +61,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -78,8 +74,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource as androidStringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.semantics.contentType
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
@@ -89,9 +83,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
@@ -119,7 +111,6 @@ import com.greenart7c3.nostrsigner.commonsui.enter_recovery_phrase_description
 import com.greenart7c3.nostrsigner.commonsui.enter_strong_password
 import com.greenart7c3.nostrsigner.commonsui.generate_a_new_key
 import com.greenart7c3.nostrsigner.commonsui.go_back
-import com.greenart7c3.nostrsigner.commonsui.hide_password
 import com.greenart7c3.nostrsigner.commonsui.import_failed_for_accounts
 import com.greenart7c3.nostrsigner.commonsui.key_is_required
 import com.greenart7c3.nostrsigner.commonsui.login_mode_private_key
@@ -139,7 +130,6 @@ import com.greenart7c3.nostrsigner.commonsui.permissions_and_connection
 import com.greenart7c3.nostrsigner.commonsui.please_add_a_nickname_later_you_will_able_to_personalise_your_full_profile_bio_pic_etc_using_your_preferred_nostr_client
 import com.greenart7c3.nostrsigner.commonsui.recover_from_backup
 import com.greenart7c3.nostrsigner.commonsui.setup_amber_with_your_nostr_private_key_you_can_enter_different_versions_nsec_ncryptsec_or_hex_you_can_also_scan_it_from_a_qr_code
-import com.greenart7c3.nostrsigner.commonsui.show_password
 import com.greenart7c3.nostrsigner.commonsui.you_will_find_it_in_your_account_section_so_you_don_t_need_to_copy_it_right_now
 import com.greenart7c3.nostrsigner.commonsui.your_nostr_account_explainer
 import com.greenart7c3.nostrsigner.commonsui.your_nostr_account_is_ready
@@ -147,6 +137,7 @@ import com.greenart7c3.nostrsigner.ui.components.AmberButton
 import com.greenart7c3.nostrsigner.ui.components.AmberElevatedButton
 import com.greenart7c3.nostrsigner.ui.components.IconRow
 import com.greenart7c3.nostrsigner.ui.components.MnemonicLoginInput
+import com.greenart7c3.nostrsigner.ui.components.PasswordTextField
 import com.greenart7c3.nostrsigner.ui.components.rememberFullyExpandedSheetState
 import com.greenart7c3.nostrsigner.ui.navigation.Route
 import com.greenart7c3.nostrsigner.ui.theme.amoledBorder
@@ -756,24 +747,17 @@ private fun SecretField(
     leadingIcon: @Composable (() -> Unit)? = null,
 ) {
     var visible by remember { mutableStateOf(false) }
-    OutlinedTextField(
-        modifier = modifier.semantics { contentType = ContentType.Password },
-        shape = shape,
+    PasswordTextField(
         value = value,
         onValueChange = onValueChange,
-        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = imeAction),
-        keyboardActions = KeyboardActions(onGo = { onGo() }),
+        visible = visible,
+        onToggleVisibility = { visible = !visible },
+        modifier = modifier,
+        imeAction = imeAction,
+        onSubmit = onGo,
         label = label?.let { { Text(text = it) } },
         placeholder = { Text(text = placeholder) },
         leadingIcon = leadingIcon,
-        trailingIcon = {
-            IconButton(onClick = { visible = !visible }) {
-                Icon(
-                    imageVector = if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                    contentDescription = stringResource(if (visible) Res.string.hide_password else Res.string.show_password),
-                )
-            }
-        },
-        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        shape = shape,
     )
 }

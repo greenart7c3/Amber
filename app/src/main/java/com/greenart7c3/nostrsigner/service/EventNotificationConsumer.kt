@@ -40,10 +40,10 @@ import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.models.AmberBunkerRequest
 import com.greenart7c3.nostrsigner.models.BunkerClientMetadata
 import com.vitorpamplona.quartz.nip01Core.core.Event
+import com.vitorpamplona.quartz.nip01Core.core.OptimizedJsonMapper
 import com.vitorpamplona.quartz.nip01Core.core.hexToByteArray
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip01Core.crypto.verify
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.nip01Core.tags.people.taggedUsers
@@ -247,7 +247,7 @@ class EventNotificationConsumer(
         if (notificationCache[event.id] != null) return
         notificationCache.put(event.id, event.createdAt)
 
-        val bunkerRequest = JacksonMapper.mapper.readValue(requestStr, BunkerRequest::class.java)
+        val bunkerRequest = OptimizedJsonMapper.fromJsonTo<BunkerRequest>(requestStr)
 
         // Never persist the decrypted request body — it can contain plaintext
         // (e.g. the message to encrypt, or the event to sign). The encrypted event

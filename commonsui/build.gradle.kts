@@ -25,7 +25,9 @@ kotlin {
 
     android {
         namespace = "com.greenart7c3.nostrsigner.commonsui"
-        compileSdk = 37
+        compileSdk {
+            version = release(37) { minorApiLevel = 1 }
+        }
         minSdk = 26
         // Compose resources ship as Android assets.
         androidResources {
@@ -40,8 +42,8 @@ kotlin {
             implementation(libs.compose.multiplatform.runtime)
             // runBlocking in getStringBlocking.
             implementation(libs.kotlinx.coroutines.core)
-            // Permission's JSON form (both targets are JVMs).
-            implementation(libs.jackson.module.kotlin)
+            // Permission's JSON form.
+            implementation(libs.kotlinx.serialization.json)
         }
         jvmTest.dependencies {
             implementation(libs.junit)

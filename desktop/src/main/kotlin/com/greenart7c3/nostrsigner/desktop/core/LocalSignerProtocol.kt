@@ -1,16 +1,21 @@
 package com.greenart7c3.nostrsigner.desktop.core
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.node.JsonNodeFactory
-import com.fasterxml.jackson.databind.node.ObjectNode
+import com.greenart7c3.nostrsigner.common.AmberJson
 import com.greenart7c3.nostrsigner.common.SignerType
+import com.greenart7c3.nostrsigner.common.asJsonObjectOrNull
 import com.greenart7c3.nostrsigner.common.nip44v3SignerTypes
 import com.greenart7c3.nostrsigner.common.relays.LocalRelayServer
+import com.greenart7c3.nostrsigner.common.stringValueOrNull
+import com.vitorpamplona.quartz.nip01Core.core.OptimizedJsonMapper
 import com.vitorpamplona.quartz.nip01Core.core.hexToByteArray
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
 import com.vitorpamplona.quartz.nip19Bech32.bech32.bechToBytes
 import com.vitorpamplona.quartz.nip19Bech32.toNpub
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequest
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Wire format of the NIP-5F local signer (nostr-protocol/nips#1862): one
@@ -59,62 +64,69 @@ object LocalSignerProtocol {
 
     class RpcException(val code: Int, message: String) : Exception(message)
 
-    data class Rpc(val id: String, val method: String, val params: List<JsonNode>)
+    data class Rpc(val id: String, val method: String, val params: List<JsonElement>)
 
     data class ClientHello(val name: String, val secret: String?)
 
     /** A request mapped onto the NIP-46 shape the engine already understands. */
     data class Call(val type: SignerType, val method: String, val params: List<String>, val account: String?)
 
-    private val mapper = JacksonMapper.mapper
-    private val nodes = JsonNodeFactory.instance
+    fun handshake(): String = JsonObject(
+        linkedMapOf(
+            "name" to JsonPrimitive(BuildVariant.appName),
+            "supported_methods" to JsonArray(supportedMethods.map(::JsonPrimitive)),
+        ),
+    ).toString()
 
-    fun handshake(): String = mapper.writeValueAsString(
-        nodes.objectNode().apply {
-            put("name", BuildVariant.appName)
-            set<JsonNode>("supported_methods", nodes.arrayNode().apply { supportedMethods.forEach { add(it) } })
-        },
-    )
-
-    private fun readObject(line: String): ObjectNode {
+    private fun readObject(line: String): JsonObject {
         val node = try {
-            mapper.readTree(line)
+            AmberJson.parse(line)
         } catch (_: Exception) {
             throw RpcException(INVALID_REQUEST, "invalid JSON")
         }
-        return node as? ObjectNode ?: throw RpcException(INVALID_REQUEST, "expected a JSON object")
+        return node as? JsonObject ?: throw RpcException(INVALID_REQUEST, "expected a JSON object")
     }
 
     /** The client's reply to [handshake], or null when it skipped straight to a request. */
     fun parseHello(line: String): ClientHello? {
         val node = readObject(line)
-        if (node.has("method")) return null
-        val name = node.get("client")?.takeIf { it.isTextual }?.asText()?.trim().orEmpty()
-        val secret = node.get("secret")?.takeIf { it.isTextual }?.asText()?.takeIf { it.isNotBlank() }
+        if ("method" in node) return null
+        val name = node["client"].stringValueOrNull()?.trim().orEmpty()
+        val secret = node["secret"].stringValueOrNull()?.takeIf { it.isNotBlank() }
         return ClientHello(name, secret)
     }
 
     fun parseRequest(line: String): Rpc {
         val node = readObject(line)
-        val idNode = node.get("id")
+        val idNode = node["id"]
         val id = when {
-            idNode == null || idNode.isNull -> throw RpcException(INVALID_REQUEST, "missing id")
-            idNode.isTextual || idNode.isNumber -> idNode.asText()
+            idNode == null || idNode is JsonNull -> throw RpcException(INVALID_REQUEST, "missing id")
+            idNode.stringValueOrNull() != null || idNode.isNumber() -> (idNode as JsonPrimitive).content
             else -> throw RpcException(INVALID_REQUEST, "invalid id")
         }
-        val method = node.get("method")?.takeIf { it.isTextual }?.asText()
+        val method = node["method"].stringValueOrNull()
             ?: throw RpcException(INVALID_REQUEST, "missing method")
-        val paramsNode = node.get("params")
-        val params = when {
-            paramsNode == null || paramsNode.isNull -> emptyList()
-            paramsNode.isArray -> paramsNode.toList()
+        val params = when (val paramsNode = node["params"]) {
+            null, is JsonNull -> emptyList()
+            is JsonArray -> paramsNode.toList()
             else -> throw RpcException(INVALID_PARAMS, "params must be an array")
         }
         return Rpc(id, method, params)
     }
 
     /** Best-effort id for error replies to a line [parseRequest] rejected. */
-    fun idOf(line: String): String = runCatching { mapper.readTree(line)?.get("id")?.asText() }.getOrNull().orEmpty()
+    fun idOf(line: String): String = runCatching {
+        when (val id = AmberJson.parse(line).asJsonObjectOrNull()?.get("id")) {
+            null -> null
+            is JsonNull -> "null"
+            is JsonPrimitive -> id.content
+            else -> ""
+        }
+    }.getOrNull().orEmpty()
+
+    private fun JsonElement.isNumber(): Boolean = this is JsonPrimitive && !isString && this !is JsonNull && content.toBigDecimalOrNull() != null
+
+    private fun JsonElement.isIntegralNumber(): Boolean = isNumber() && (this as JsonPrimitive).content.toBigIntegerOrNull() != null
 
     fun toCall(rpc: Rpc): Call {
         val (type, arity) = methods[rpc.method] ?: throw RpcException(METHOD_NOT_SUPPORTED, "method not supported: ${rpc.method}")
@@ -123,15 +135,16 @@ object LocalSignerProtocol {
         }
         val params = rpc.params.take(arity).map { param ->
             when {
-                param.isTextual -> param.asText()
-                param.isIntegralNumber && type in nip44v3SignerTypes -> param.asText()
-                param.isObject && type in eventObjectTypes -> mapper.writeValueAsString(param)
+                param.stringValueOrNull() != null -> param.stringValueOrNull()!!
+                param.isIntegralNumber() && type in nip44v3SignerTypes -> (param as JsonPrimitive).content
+                param is JsonObject && type in eventObjectTypes -> param.toString()
                 else -> throw RpcException(INVALID_PARAMS, "invalid params for ${rpc.method}")
             }
         }
         val account = rpc.params.getOrNull(arity)?.let { node ->
-            if (!node.isTextual || node.asText().isBlank()) throw RpcException(INVALID_PARAMS, "account must be a hex pubkey or npub")
-            node.asText().trim()
+            val text = node.stringValueOrNull()
+            if (text.isNullOrBlank()) throw RpcException(INVALID_PARAMS, "account must be a hex pubkey or npub")
+            text.trim()
         }
         return Call(type, rpc.method, params, account)
     }
@@ -154,23 +167,25 @@ object LocalSignerProtocol {
      */
     fun bunkerRequest(internalId: String, call: Call): BunkerRequest {
         val params = if (call.type == SignerType.DECRYPT_ZAP_EVENT) listOf("") + call.params else call.params
-        val json = nodes.objectNode().apply {
-            put("id", internalId)
-            put("method", call.method)
-            set<JsonNode>("params", nodes.arrayNode().apply { params.forEach { add(it) } })
-        }
+        val json = JsonObject(
+            linkedMapOf(
+                "id" to JsonPrimitive(internalId),
+                "method" to JsonPrimitive(call.method),
+                "params" to JsonArray(params.map(::JsonPrimitive)),
+            ),
+        )
         return try {
-            mapper.readValue(mapper.writeValueAsString(json), BunkerRequest::class.java)
+            OptimizedJsonMapper.fromJsonTo<BunkerRequest>(json.toString())
         } catch (_: Exception) {
             throw RpcException(INVALID_PARAMS, "invalid params for ${call.method}")
         }
     }
 
     /** Signed events (and decrypted zaps) go back as objects, everything else as a string. */
-    fun resultNode(type: SignerType, result: String): JsonNode = if (type in eventObjectTypes) {
-        runCatching { mapper.readTree(result) }.getOrNull()?.takeIf { it.isObject } ?: nodes.textNode(result)
+    fun resultNode(type: SignerType, result: String): JsonElement = if (type in eventObjectTypes) {
+        runCatching { AmberJson.parse(result) }.getOrNull() as? JsonObject ?: JsonPrimitive(result)
     } else {
-        nodes.textNode(result)
+        JsonPrimitive(result)
     }
 
     /**
@@ -178,28 +193,22 @@ object LocalSignerProtocol {
      * tool: the tool keeps it and sends it in later hellos to prove it is the
      * approved app. It sits beside `result`, which stays the plain pubkey.
      */
-    fun success(id: String, result: JsonNode, secret: String? = null): String = mapper.writeValueAsString(
-        nodes.objectNode().apply {
-            put("id", id)
-            set<JsonNode>("result", result)
-            if (secret != null) put("secret", secret)
-            putNull("error")
+    fun success(id: String, result: JsonElement, secret: String? = null): String = JsonObject(
+        buildMap {
+            put("id", JsonPrimitive(id))
+            put("result", result)
+            if (secret != null) put("secret", JsonPrimitive(secret))
+            put("error", JsonNull)
         },
-    )
+    ).toString()
 
-    fun failure(id: String, code: Int, message: String): String = mapper.writeValueAsString(
-        nodes.objectNode().apply {
-            put("id", id)
-            putNull("result")
-            set<JsonNode>(
-                "error",
-                nodes.objectNode().apply {
-                    put("code", code)
-                    put("message", message)
-                },
-            )
-        },
-    )
+    fun failure(id: String, code: Int, message: String): String = JsonObject(
+        linkedMapOf(
+            "id" to JsonPrimitive(id),
+            "result" to JsonNull,
+            "error" to JsonObject(linkedMapOf("code" to JsonPrimitive(code), "message" to JsonPrimitive(message))),
+        ),
+    ).toString()
 
     /** Code for an engine-side error answer (rejection, lock, expiry, ...). */
     fun codeFor(engineError: String): Int = if (engineError == USER_REJECTED) USER_DECLINED else INTERNAL_ERROR

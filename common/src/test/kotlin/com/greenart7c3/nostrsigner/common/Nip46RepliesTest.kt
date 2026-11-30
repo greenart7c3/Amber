@@ -1,10 +1,10 @@
 package com.greenart7c3.nostrsigner.common
 
 import com.vitorpamplona.quartz.nip01Core.core.Event
+import com.vitorpamplona.quartz.nip01Core.core.OptimizedJsonMapper
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip01Core.crypto.verify
-import com.vitorpamplona.quartz.nip01Core.jackson.JacksonMapper
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerResponse
 import com.vitorpamplona.quartz.nip46RemoteSigner.NostrConnectEvent
@@ -22,7 +22,7 @@ class Nip46RepliesTest {
 
     private fun decrypted(event: Event, encryptionType: EncryptionType): BunkerResponse = runBlocking {
         val plain = if (encryptionType == EncryptionType.NIP44) client.nip44Decrypt(event.content, event.pubKey) else client.nip04Decrypt(event.content, event.pubKey)
-        JacksonMapper.mapper.readValue(plain, BunkerResponse::class.java)
+        OptimizedJsonMapper.fromJsonTo<BunkerResponse>(plain)
     }
 
     @Test

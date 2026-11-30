@@ -306,7 +306,7 @@ object LocalSigner {
         session.trySend(reply)
     }
 
-    private suspend fun execute(session: ClientSession, rpc: LocalSignerProtocol.Rpc): Pair<com.fasterxml.jackson.databind.JsonNode, String?> {
+    private suspend fun execute(session: ClientSession, rpc: LocalSignerProtocol.Rpc): Pair<kotlinx.serialization.json.JsonElement, String?> {
         val call = LocalSignerProtocol.toCall(rpc)
 
         if (PassphraseLock.isLocked()) throw RpcException(LocalSignerProtocol.INTERNAL_ERROR, "signer locked")
@@ -388,7 +388,7 @@ object LocalSigner {
         call: LocalSignerProtocol.Call,
         acc: DesktopAccount,
         app: AppWithPermissions,
-    ): com.fasterxml.jackson.databind.JsonNode {
+    ): kotlinx.serialization.json.JsonElement {
         val store = AmberDesktop.store(acc.npub)
         val type = call.type
         val request = LocalSignerProtocol.bunkerRequest(session.uniqueQueueId(clientId), call)
@@ -447,7 +447,7 @@ object LocalSigner {
         throw RpcException(LocalSignerProtocol.INVALID_PARAMS, "could not process the request")
     }
 
-    private suspend fun ask(session: ClientSession, req: PendingBunkerRequest): com.fasterxml.jackson.databind.JsonNode {
+    private suspend fun ask(session: ClientSession, req: PendingBunkerRequest): kotlinx.serialization.json.JsonElement {
         val answer = CompletableDeferred<BunkerResponse>()
         queuePrompt(session, req.copy(responder = { response -> answer.complete(response) }))
         val response = answer.await()

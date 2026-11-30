@@ -16,8 +16,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.capitalize
-import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.greenart7c3.nostrsigner.common.SignerType
@@ -225,7 +225,7 @@ private fun decryptLabel(
         stringResource(Res.string.read_from_encrypted_content, p.localizedBlocking(), nip)
     }
     is TagArrayEncryptedDataKind -> stringResource(Res.string.read_this_list_of_tags_from_encrypted_content, nip)
-    is PrivateZapEncryptedDataKind -> stringResource(Res.string.decrypt_zap_event).capitalize(Locale.current)
+    is PrivateZapEncryptedDataKind -> stringResource(Res.string.decrypt_zap_event).capitalize(LocalLocale.current)
     else -> stringResource(Res.string.read_this_text_from_encrypted_content, nip)
 }
 

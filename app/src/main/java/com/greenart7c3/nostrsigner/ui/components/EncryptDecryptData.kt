@@ -17,11 +17,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.capitalize
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,7 +80,7 @@ fun EncryptDecryptData(
         LocalAppIcon(packageName)
 
         Text(
-            encryptDecryptPrompt(type, encryptedData).trim().capitalize(Locale.current),
+            encryptDecryptPrompt(type, encryptedData).trim().capitalize(LocalLocale.current),
             fontSize = 18.sp,
         )
 

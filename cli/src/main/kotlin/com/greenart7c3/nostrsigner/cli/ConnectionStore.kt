@@ -1,9 +1,6 @@
 package com.greenart7c3.nostrsigner.cli
 
-import com.fasterxml.jackson.annotation.JsonIgnore
-import com.fasterxml.jackson.databind.DeserializationFeature
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import com.fasterxml.jackson.module.kotlin.readValue
+import com.greenart7c3.nostrsigner.common.AmberJson
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -16,6 +13,7 @@ import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import kotlin.io.path.exists
+import kotlinx.serialization.Serializable
 
 /**
  * A saved NIP-46 connection. [clientPrivKey] is a throwaway key this tool made
@@ -26,6 +24,7 @@ import kotlin.io.path.exists
  * [pendingSecret] the secret the shown nostrconnect URI carries, so running
  * `connect` again re-shows the same URI instead of inventing a new connection.
  */
+@Serializable
 data class SavedConnection(
     val clientPrivKey: String = "",
     val signerPubKey: String = "",
@@ -35,12 +34,12 @@ data class SavedConnection(
     val pairedAt: Long = 0,
     val pendingSecret: String = "",
 ) {
-    @get:JsonIgnore
     val isPaired: Boolean
         get() = userPubKey.isNotEmpty() && signerPubKey.isNotEmpty()
 }
 
 /** The connections file: profiles, so one machine can hold several connections. */
+@Serializable
 data class ConnectionFile(
     val version: Int = 1,
     val profiles: Map<String, SavedConnection> = emptyMap(),
@@ -63,9 +62,6 @@ class ConnectionStore(
 ) {
     private val file: Path = directory.resolve("connections.json")
 
-    private val mapper = jacksonObjectMapper()
-        .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
-
     /** The parsed file; a missing one is an empty store. */
     fun read(): ConnectionFile {
         if (!file.exists()) return ConnectionFile()
@@ -85,7 +81,7 @@ class ConnectionStore(
     }
 
     private fun parse(encrypted: String): ConnectionFile = try {
-        mapper.readValue<ConnectionFile>(decrypt(encrypted))
+        AmberJson.decode<ConnectionFile>(decrypt(encrypted))
     } catch (e: CliError) {
         throw e
     } catch (e: Exception) {
@@ -114,7 +110,7 @@ class ConnectionStore(
 
     private fun write(contents: ConnectionFile) {
         createPrivateDirectory()
-        val plaintext = mapper.writerWithDefaultPrettyPrinter().writeValueAsString(contents)
+        val plaintext = AmberJson.encodePretty(contents)
         val temporary = Files.createTempFile(directory, ".connections", ".tmp")
         try {
             setPrivateFilePermissions(temporary)

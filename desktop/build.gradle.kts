@@ -8,6 +8,7 @@ plugins {
     alias(libs.plugins.kotlinJvm)
     alias(libs.plugins.jetbrainsCompose)
     alias(libs.plugins.jetbrainsComposeCompiler)
+    alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.gradle.ktlint)
     alias(libs.plugins.detekt)
     alias(libs.plugins.kover)
@@ -52,8 +53,7 @@ dependencies {
 
     implementation(project(":common"))
     implementation(libs.quartz.jvm)
-    // Quartz ships jackson-databind but no longer the Kotlin module.
-    implementation(libs.jackson.module.kotlin)
+    implementation(libs.kotlinx.serialization.json)
     // Native secp256k1 bindings for the JVM (Schnorr signatures + ECDH).
     implementation(libs.secp256k1.jni.jvm)
 

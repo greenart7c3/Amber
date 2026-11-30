@@ -1,5 +1,6 @@
 package com.greenart7c3.nostrsigner.desktop.core
 
+import com.greenart7c3.nostrsigner.common.writeRelaysReachableFromThisDevice
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip01Core.crypto.verify
 import com.vitorpamplona.quartz.nip01Core.metadata.MetadataEvent
@@ -97,7 +98,7 @@ object ProfileFetcher {
     }
 
     private fun saveUserRelays(npub: String, event: AdvertisedRelayListEvent) {
-        val relays = event.writeRelaysNorm() ?: event.relaysNorm()
+        val relays = event.writeRelaysReachableFromThisDevice() ?: event.relaysNorm()
         if (relays.isEmpty()) return
         AccountsStore.update(npub) {
             if (event.createdAt <= it.userRelaysCreatedAt) {

@@ -49,7 +49,6 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -148,6 +147,7 @@ import com.greenart7c3.nostrsigner.ui.components.AmberButton
 import com.greenart7c3.nostrsigner.ui.components.AmberElevatedButton
 import com.greenart7c3.nostrsigner.ui.components.IconRow
 import com.greenart7c3.nostrsigner.ui.components.MnemonicLoginInput
+import com.greenart7c3.nostrsigner.ui.components.rememberFullyExpandedSheetState
 import com.greenart7c3.nostrsigner.ui.navigation.Route
 import com.greenart7c3.nostrsigner.ui.theme.amoledBorder
 import com.greenart7c3.nostrsigner.ui.theme.outlineIfAny
@@ -236,7 +236,7 @@ private fun ImportSheet(
 ) {
     ModalBottomSheet(
         modifier = Modifier.outlineIfAny(amoledBorder(), BottomSheetDefaults.ExpandedShape),
-        sheetState = rememberModalBottomSheetState(confirmValueChange = { it != SheetValue.PartiallyExpanded }, skipPartiallyExpanded = true),
+        sheetState = rememberFullyExpandedSheetState(confirmValueChange = { it != SheetValue.PartiallyExpanded }),
         onDismissRequest = onDismiss,
     ) {
         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1f)) {

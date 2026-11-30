@@ -15,7 +15,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.Surface
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -41,6 +40,7 @@ import com.greenart7c3.nostrsigner.ui.IntentWrapper
 import com.greenart7c3.nostrsigner.ui.InvalidIntentScreen
 import com.greenart7c3.nostrsigner.ui.NavHostControllerWrapper
 import com.greenart7c3.nostrsigner.ui.appDependencies
+import com.greenart7c3.nostrsigner.ui.components.rememberFullyExpandedSheetState
 import com.greenart7c3.nostrsigner.ui.theme.NostrSignerTheme
 import kotlinx.collections.immutable.persistentListOf
 
@@ -191,7 +191,7 @@ private fun RequestSheet(
     ModalBottomSheet(
         sheetGesturesEnabled = false,
         onDismissRequest = onFinish,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberFullyExpandedSheetState(),
         containerColor = MaterialTheme.colorScheme.background,
         scrimColor = Color.Transparent,
         dragHandle = { BottomSheetDefaults.DragHandle() },

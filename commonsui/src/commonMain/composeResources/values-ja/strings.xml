@@ -724,6 +724,9 @@ Android 向け Nostr アプリをすべて見つけるには</string>
     <string name="start_service_on_boot_description">有効にすると、デバイス起動後やアプリ更新後に Amber がバックグラウンドサービスを自動的に開始し、リモートログインと NIP-46 リクエストが継続して機能します。</string>
     <string name="profile_fetch_interval">プロフィール取得間隔</string>
     <string name="profile_fetch_interval_description">Amberが更新されたプロフィールメタデータ(名前と画像)をリレーで確認する頻度</string>
+    <string name="refresh_all_profiles">すべてのプロフィールを更新</string>
+    <string name="refresh_all_profiles_description">すべてのアカウントの名前と画像を今すぐリレーから取得します</string>
+    <string name="refreshing_profiles">プロフィールを更新中…</string>
     <string name="profile_fetch_interval_always">常に(毎回)</string>
     <string name="profile_fetch_interval_15_minutes">15分ごと</string>
     <string name="profile_fetch_interval_30_minutes">30分ごと</string>

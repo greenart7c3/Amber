@@ -700,6 +700,9 @@ Android용 모든 Nostr 앱 보기:</string>
     <string name="start_service_on_boot_description">활성화하면 기기 부팅 후 또는 앱 업데이트 후 Amber가 백그라운드 서비스를 자동으로 시작하여 원격 로그인 및 NIP-46 요청이 계속 작동합니다.</string>
     <string name="profile_fetch_interval">프로필 가져오기 간격</string>
     <string name="profile_fetch_interval_description">Amber가 업데이트된 프로필 메타데이터(이름 및 사진)를 릴레이에서 확인하는 빈도</string>
+    <string name="refresh_all_profiles">모든 프로필 새로 고침</string>
+    <string name="refresh_all_profiles_description">지금 릴레이에서 모든 계정의 이름과 사진을 가져옵니다</string>
+    <string name="refreshing_profiles">프로필 새로 고치는 중…</string>
     <string name="profile_fetch_interval_always">항상(매번)</string>
     <string name="profile_fetch_interval_15_minutes">15분마다</string>
     <string name="profile_fetch_interval_30_minutes">30분마다</string>

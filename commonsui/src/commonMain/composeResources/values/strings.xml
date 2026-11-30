@@ -727,6 +727,9 @@ Discover all Nostr apps for android at</string>
     <string name="start_service_on_boot_description">When enabled, Amber will start its background service automatically after the device boots or after an app update so remote login and NIP-46 requests keep working.</string>
     <string name="profile_fetch_interval">Profile fetch interval</string>
     <string name="profile_fetch_interval_description">How often Amber checks relays for updated profile metadata (name and picture)</string>
+    <string name="refresh_all_profiles">Refresh all profiles</string>
+    <string name="refresh_all_profiles_description">Fetch the name and picture of every account from the relays now</string>
+    <string name="refreshing_profiles">Refreshing profiles…</string>
     <string name="profile_fetch_interval_always">Always (every time)</string>
     <string name="profile_fetch_interval_15_minutes">Every 15 minutes</string>
     <string name="profile_fetch_interval_30_minutes">Every 30 minutes</string>

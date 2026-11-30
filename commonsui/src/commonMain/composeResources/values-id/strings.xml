@@ -700,6 +700,9 @@ Temukan semua aplikasi Nostr untuk android di</string>
     <string name="start_service_on_boot_description">Jika diaktifkan, Amber akan memulai layanan latar belakangnya secara otomatis setelah perangkat boot atau setelah aplikasi diperbarui sehingga login jarak jauh dan permintaan NIP-46 tetap berfungsi.</string>
     <string name="profile_fetch_interval">Interval pengambilan profil</string>
     <string name="profile_fetch_interval_description">Seberapa sering Amber memeriksa relay untuk metadata profil yang diperbarui (nama dan gambar)</string>
+    <string name="refresh_all_profiles">Segarkan semua profil</string>
+    <string name="refresh_all_profiles_description">Ambil nama dan gambar semua akun dari relay sekarang</string>
+    <string name="refreshing_profiles">Menyegarkan profil…</string>
     <string name="profile_fetch_interval_always">Selalu (setiap saat)</string>
     <string name="profile_fetch_interval_15_minutes">Setiap 15 menit</string>
     <string name="profile_fetch_interval_30_minutes">Setiap 30 menit</string>

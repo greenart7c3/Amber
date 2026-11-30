@@ -6,6 +6,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -66,12 +67,14 @@ import com.greenart7c3.nostrsigner.commonsui.edit_name
 import com.greenart7c3.nostrsigner.commonsui.select_account
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.service.toShortenHex
+import com.greenart7c3.nostrsigner.ui.LocalProfileSubscription
 import com.greenart7c3.nostrsigner.ui.NavHostControllerWrapper
 import com.greenart7c3.nostrsigner.ui.components.AccountSearchField
 import com.greenart7c3.nostrsigner.ui.components.ActiveMarker
 import com.greenart7c3.nostrsigner.ui.components.FavoriteAccountButton
 import com.greenart7c3.nostrsigner.ui.components.NoAccountsFound
 import com.greenart7c3.nostrsigner.ui.components.ProfileSubscriptionEffect
+import com.greenart7c3.nostrsigner.ui.components.RefreshProfilesButton
 import com.greenart7c3.nostrsigner.ui.components.accountMatchesSearch
 import com.greenart7c3.nostrsigner.ui.components.favoritesFirst
 import com.greenart7c3.nostrsigner.ui.components.rememberAccountNames
@@ -99,18 +102,19 @@ fun AccountsBottomSheet(
 ) {
     val clipboardManager = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    val profileSubscription = LocalProfileSubscription.current
 
     ModalBottomSheet(
         modifier = Modifier.outlineIfAny(amoledBorder(), BottomSheetDefaults.ExpandedShape),
         sheetState = sheetState,
         onDismissRequest = { onClose() },
     ) {
-        SelectAccountTitle()
+        val context = LocalContext.current
+        val savedAccounts = remember { SavedAccounts.all(context) }
+        val loadedAccounts by rememberLoadedAccounts(context, savedAccounts)
+        SelectAccountTitle(onRefreshProfiles = { profileSubscription.refreshAll(loadedAccounts) })
         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1f)) {
-            val context = LocalContext.current
             val favorites by SavedAccounts.favorites(context).collectAsStateWithLifecycle()
-            val savedAccounts = remember { SavedAccounts.all(context) }
-            val loadedAccounts by rememberLoadedAccounts(context, savedAccounts)
             val loadedByNpub = remember(loadedAccounts) { loadedAccounts.associateBy { it.npub } }
             val names by rememberAccountNames(loadedAccounts)
             var query by remember { mutableStateOf("") }
@@ -187,15 +191,27 @@ private suspend fun Clipboard.copyNpub(npub: String) {
 }
 
 @Composable
-private fun SelectAccountTitle(modifier: Modifier = Modifier) {
-    Row(
+private fun SelectAccountTitle(
+    onRefreshProfiles: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(16.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(stringResource(Res.string.select_account), fontWeight = FontWeight.Bold)
+        Text(
+            stringResource(Res.string.select_account),
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(16.dp),
+        )
+        if (!BuildFlavorChecker.isOfflineFlavor()) {
+            RefreshProfilesButton(
+                onRefresh = onRefreshProfiles,
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
     }
 }
 

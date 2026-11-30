@@ -12,6 +12,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,10 +36,14 @@ import com.greenart7c3.nostrsigner.commonsui.d_saved
 import com.greenart7c3.nostrsigner.commonsui.d_start_on_boot
 import com.greenart7c3.nostrsigner.commonsui.d_start_on_boot_sub
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
+import com.greenart7c3.nostrsigner.commonsui.refresh_all_profiles
+import com.greenart7c3.nostrsigner.commonsui.refresh_all_profiles_description
+import com.greenart7c3.nostrsigner.commonsui.refreshing_profiles
 import com.greenart7c3.nostrsigner.commonsui.save
 import com.greenart7c3.nostrsigner.desktop.core.AutoStart
 import com.greenart7c3.nostrsigner.desktop.core.BunkerRelays
 import com.greenart7c3.nostrsigner.desktop.core.DesktopSettings
+import com.greenart7c3.nostrsigner.desktop.core.ProfileFetcher
 import com.greenart7c3.nostrsigner.desktop.core.SettingsStore
 import org.jetbrains.compose.resources.stringResource
 
@@ -64,6 +69,7 @@ internal fun ColumnScope.DesktopSection(settings: DesktopSettings) {
         checked = settings.fetchProfiles,
         onCheckedChange = { value -> SettingsStore.update { it.copy(fetchProfiles = value) } },
     )
+    RefreshProfilesRow()
     if (AutoStart.isSupported()) {
         SettingSwitch(
             title = stringResource(Res.string.d_start_on_boot),
@@ -85,6 +91,26 @@ internal fun ColumnScope.DesktopSection(settings: DesktopSettings) {
         },
     )
     LocalBunkerPortRow(settings.localBunkerPort)
+}
+
+@Composable
+private fun RefreshProfilesRow(modifier: Modifier = Modifier) {
+    val refreshing by ProfileFetcher.isRefreshing.collectAsState()
+    Row(
+        modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(Res.string.refresh_all_profiles), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(Res.string.refresh_all_profiles_description), style = MaterialTheme.typography.bodySmall)
+        }
+        AmberOutlinedButton(
+            text = stringResource(if (refreshing) Res.string.refreshing_profiles else Res.string.refresh_all_profiles),
+            onClick = ProfileFetcher::refreshAll,
+            enabled = !refreshing,
+        )
+    }
 }
 
 @Composable

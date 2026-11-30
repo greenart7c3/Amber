@@ -44,7 +44,7 @@ jobs:
         run: ./gradlew test --no-daemon
 
       - name: Coverage (gradle)
-        run: ./gradlew koverXmlReport koverHtmlReport :app:koverVerify :cli:koverVerify :common:koverVerify :commonsui:koverVerify :desktop:koverVerify --no-daemon
+        run: ./gradlew koverXmlReport koverHtmlReport :app:koverXmlReport :cli:koverXmlReport :common:koverXmlReport :commonsui:koverXmlReport :desktop:koverXmlReport :app:koverVerify :cli:koverVerify :common:koverVerify :commonsui:koverVerify :desktop:koverVerify --no-daemon
 
       - name: Upload coverage
         if: always()
@@ -77,4 +77,44 @@ jobs:
           name: Build Reports
           path: app/build/reports
 
+      - name: Coverage badges
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: bash .github/scripts/coverage-badges.sh build/coverage-badges
 
+      - name: Upload coverage badges
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: coverage-badges
+          path: build/coverage-badges
+
+  # The README's coverage badges read the JSON files on the coverage-badges branch (shields.io endpoint badges).
+  # The branch holds a single commit, replaced on every master push; master itself is never written to.
+  publish-coverage:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: coverage-badges
+      cancel-in-progress: true
+
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: coverage-badges
+          path: coverage-badges
+
+      - name: Push coverage badges
+        working-directory: coverage-badges
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          git init -q -b coverage-badges
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Coverage of $GITHUB_SHA"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${REPOSITORY}.git" coverage-badges

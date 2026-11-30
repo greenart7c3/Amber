@@ -7,6 +7,7 @@ Amber is a nostr event signer for Android. It allows users to keep their nsec se
 [![GitHub downloads](https://img.shields.io/github/downloads/greenart7c3/Amber/total?label=Downloads&labelColor=27303D&color=0D1117&logo=github&logoColor=FFFFFF&style=flat)](https://github.com/greenart7c3/Amber/releases)
 [![Last Version](https://img.shields.io/github/release/greenart7c3/Amber.svg?maxAge=3600&label=Stable&labelColor=06599d&color=043b69)](https://github.com/greenart7c3/Amber)
 [![CI](https://img.shields.io/github/actions/workflow/status/greenart7c3/Amber/build.yml?labelColor=27303D)](https://github.com/greenart7c3/Amber/actions/workflows/build.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fgreenart7c3%2FAmber%2Fcoverage-badges%2Ftotal.json&labelColor=27303D)](#test-coverage)
 [![License: Apache-2.0](https://img.shields.io/github/license/greenart7c3/Amber?labelColor=27303D&color=0877d2)](/LICENSE)
 
 </div>
@@ -50,6 +51,21 @@ Issues can be logged on: [https://gitworkshop.dev/greenart7c3@greenart7c3.com/Am
 You can also send patches through Nostr using [GitStr](https://github.com/fiatjaf/gitstr) to [this nostr address](https://patch34.pages.dev/naddr1qvzqqqrhnypzqateqake4lc2fn77lflzq30jfpk8uhvtccalc66989er8cdmljceqqz5zmtzv4eqsrpqjs)
 
 By contributing to this repository, you agree to license your work under the MIT license. Any work contributed where you are not the original author must contain its license header with the original author(s) and source.
+
+## Test coverage
+
+Line coverage measured with [Kover](https://github.com/Kotlin/kotlinx-kover) on every push to `master` (generated code excluded):
+
+| Module                    | Line coverage |
+| ------------------------- | ------------- |
+| `:app` (Android)          | [![app coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fgreenart7c3%2FAmber%2Fcoverage-badges%2Fapp.json)](https://github.com/greenart7c3/Amber/actions/workflows/build.yml?query=branch%3Amaster) |
+| `:desktop`                | [![desktop coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fgreenart7c3%2FAmber%2Fcoverage-badges%2Fdesktop.json)](https://github.com/greenart7c3/Amber/actions/workflows/build.yml?query=branch%3Amaster) |
+| `:cli`                    | [![cli coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fgreenart7c3%2FAmber%2Fcoverage-badges%2Fcli.json)](https://github.com/greenart7c3/Amber/actions/workflows/build.yml?query=branch%3Amaster) |
+| `:common`                 | [![common coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fgreenart7c3%2FAmber%2Fcoverage-badges%2Fcommon.json)](https://github.com/greenart7c3/Amber/actions/workflows/build.yml?query=branch%3Amaster) |
+| `:commonsui`              | [![commonsui coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fgreenart7c3%2FAmber%2Fcoverage-badges%2Fcommonsui.json)](https://github.com/greenart7c3/Amber/actions/workflows/build.yml?query=branch%3Amaster) |
+| **Total (merged report)** | [![coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fgreenart7c3%2FAmber%2Fcoverage-badges%2Ftotal.json)](https://github.com/greenart7c3/Amber/actions/workflows/build.yml?query=branch%3Amaster) |
+
+Every [CI run](https://github.com/greenart7c3/Amber/actions/workflows/build.yml) checks the per-module minimums with `koverVerify` and attaches the full HTML report as the **Coverage report** artifact. To generate it locally, run `./gradlew koverXmlReport koverHtmlReport` and open `build/reports/kover/html/index.html`.
 
 
 # Security and Verification

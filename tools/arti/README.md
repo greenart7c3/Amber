@@ -64,20 +64,10 @@ AGP still strips the app's other native libraries with the NDK pinned in
 `app/build.gradle.kts` (`ndkVersion`), which the reproducibility `Dockerfile`
 installs too.
 
-## Patched dependency: `saturating-time`
-
-`Cargo.toml` replaces `saturating-time` 0.5.0 (used by `tor-netdoc`) with the
-copy in `patches/saturating-time`. Upstream's `find_limit` halves its step down
-to 1ns and only stops on `None`, but Windows' `SystemTime` ticks in 100ns, so a
-1-99ns `checked_sub` returns the same time instead of `None` and the loop never
-ends: Arti then hangs at 15% ("fetching a consensus") with one core pinned the
-first time it parses a consensus. The patch treats "no progress" like `None`
-(see the "Amber patch" comment). Drop it once a fixed release is out.
-
 ## Updating Arti
 
 1. Bump `arti-client` and `tor-rtcompat` in `Cargo.toml` (and `version`, which
-   tracks the Arti release: arti 2.7.0 = crates 0.47.0).
+   tracks the Arti release: arti 2.8.0 = crates 0.48.0).
 2. `cargo update -p arti-client -p tor-rtcompat` to refresh `Cargo.lock`.
 3. Rebuild every library as above.
 

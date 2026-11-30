@@ -1,6 +1,6 @@
 [package]
 name = "amber-arti"
-version = "2.7.0"
+version = "2.8.0"
 edition = "2021"
 publish = false
 
@@ -13,14 +13,14 @@ crate-type = ["cdylib"]
 [workspace]
 
 [dependencies]
-arti-client = { version = "=0.47.0", default-features = false, features = [
+arti-client = { version = "=0.48.0", default-features = false, features = [
     "tokio",
     "rustls",
     "compression",
     "onion-service-client",
     "static-sqlite",
 ] }
-tor-rtcompat = { version = "=0.47.0", default-features = false, features = ["tokio", "rustls"] }
+tor-rtcompat = { version = "=0.48.0", default-features = false, features = ["tokio", "rustls"] }
 # Direct dep on rustls so we can install the `ring` crypto provider ourselves:
 # since arti-v2.3.0 tor-rtcompat no longer installs one implicitly, and `ring`
 # avoids the cross-compilation pain of aws-lc-rs (Arti's default).
@@ -35,9 +35,3 @@ lto = true
 codegen-units = 1
 strip = true
 panic = "abort"
-
-# saturating-time 0.5.0 (the latest, used by tor-netdoc) loops forever on
-# Windows, where SystemTime has 100ns resolution: see the "Amber patch" comment
-# in patches/saturating-time/src/internal.rs. Drop this once upstream fixes it.
-[patch.crates-io]
-saturating-time = { path = "patches/saturating-time" }

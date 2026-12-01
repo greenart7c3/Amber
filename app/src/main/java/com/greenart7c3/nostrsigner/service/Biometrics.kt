@@ -1,6 +1,5 @@
 package com.greenart7c3.nostrsigner.service
 
-import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.ContextWrapper
@@ -14,7 +13,6 @@ import androidx.fragment.app.FragmentActivity
 import com.greenart7c3.nostrsigner.R
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.biometric_authentication_failed
-import com.greenart7c3.nostrsigner.commonsui.biometric_authentication_failed_explainer
 import com.greenart7c3.nostrsigner.commonsui.biometric_authentication_failed_explainer_with_error
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 
@@ -64,41 +62,12 @@ object Biometrics {
         val biometricPrompt =
             BiometricPrompt(
                 fragmentContext,
-                object : BiometricPrompt.AuthenticationCallback() {
-                    @SuppressLint("StringFormatInvalid")
-                    override fun onAuthenticationError(
-                        errorCode: Int,
-                        errString: CharSequence,
-                    ) {
-                        super.onAuthenticationError(errorCode, errString)
-
-                        when (errorCode) {
-                            BiometricPrompt.ERROR_NEGATIVE_BUTTON -> keyguardPrompt()
-                            BiometricPrompt.ERROR_LOCKOUT -> keyguardPrompt()
-                            else ->
-                                onError(
-                                    getStringBlocking(Res.string.biometric_authentication_failed),
-                                    getStringBlocking(
-                                        Res.string.biometric_authentication_failed_explainer_with_error,
-                                        errString,
-                                    ),
-                                )
-                        }
-                    }
-
-                    override fun onAuthenticationFailed() {
-                        super.onAuthenticationFailed()
-                        onError(
-                            getStringBlocking(Res.string.biometric_authentication_failed),
-                            getStringBlocking(Res.string.biometric_authentication_failed_explainer),
-                        )
-                    }
-
-                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                        super.onAuthenticationSucceeded(result)
-                        onApproved()
-                    }
-                },
+                createAuthenticationCallback(
+                    onApproved = onApproved,
+                    onFallbackToKeyguard = ::keyguardPrompt,
+                    onError = onError,
+                    formatError = ::formatAuthenticationError,
+                ),
             )
 
         when (biometricManager.canAuthenticate(authenticators)) {
@@ -106,6 +75,42 @@ object Biometrics {
             else -> keyguardPrompt()
         }
     }
+
+    internal fun createAuthenticationCallback(
+        onApproved: () -> Unit,
+        onFallbackToKeyguard: () -> Unit,
+        onError: (String, String) -> Unit,
+        formatError: (CharSequence) -> Pair<String, String>,
+    ): BiometricPrompt.AuthenticationCallback = object : BiometricPrompt.AuthenticationCallback() {
+        override fun onAuthenticationError(
+            errorCode: Int,
+            errString: CharSequence,
+        ) {
+            super.onAuthenticationError(errorCode, errString)
+
+            when (errorCode) {
+                BiometricPrompt.ERROR_NEGATIVE_BUTTON -> onFallbackToKeyguard()
+                BiometricPrompt.ERROR_LOCKOUT -> onFallbackToKeyguard()
+                else -> {
+                    val (title, message) = formatError(errString)
+                    onError(title, message)
+                }
+            }
+        }
+
+        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+            super.onAuthenticationSucceeded(result)
+            onApproved()
+        }
+    }
+
+    private fun formatAuthenticationError(errString: CharSequence): Pair<String, String> = Pair(
+        getStringBlocking(Res.string.biometric_authentication_failed),
+        getStringBlocking(
+            Res.string.biometric_authentication_failed_explainer_with_error,
+            errString,
+        ),
+    )
 
     private fun Context.showingActivity(): FragmentActivity = generateSequence(this) { (it as? ContextWrapper)?.baseContext }
         .filterIsInstance<FragmentActivity>()

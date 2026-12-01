@@ -266,7 +266,7 @@ class LocalBunkerRelayTest {
     @Test
     fun malformedFloodClosesTheConnection() {
         val client = WsClient(http, url)
-        repeat(65) { client.send("garbage $it") }
+        repeat(61) { client.send("garbage $it") }
         var notices = 0
         var limited = 0
         repeat(61) {

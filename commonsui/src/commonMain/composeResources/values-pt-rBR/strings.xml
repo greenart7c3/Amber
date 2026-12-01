@@ -1188,4 +1188,21 @@ O que você pode fazer:
     <string name="response_too_large_for_intent">A resposta é grande demais para ser enviada de volta ao app. O app precisa oferecer suporte a payloads grandes do NIP-55.</string>
     <string name="response_too_large_for_clipboard">O resultado é grande demais para copiar para a área de transferência.</string>
     <string name="response_delivery_failed">Não foi possível enviar a resposta de volta ao app.</string>
+    <string name="d_windows_hello">Desbloquear com o Windows Hello</string>
+    <string name="d_windows_hello_sub">Use uma chave protegida pelo Windows Hello (PIN, impressão digital ou rosto) para desbloquear o Amber. Sua senha continua funcionando como alternativa.</string>
+    <string name="d_windows_hello_not_configured">Configure o Windows Hello nas Configurações do Windows para desbloquear o Amber com PIN, impressão digital ou rosto.</string>
+    <string name="d_windows_hello_prompt_unlock">Desbloquear o Amber</string>
+    <string name="d_windows_hello_prompt_enable">Confirme o Windows Hello para ativar o desbloqueio rápido do Amber</string>
+    <string name="d_windows_hello_prompt_logout">Confirme sua identidade para sair desta conta</string>
+    <string name="d_windows_hello_enabled">Desbloqueio com Windows Hello ativado</string>
+    <string name="d_windows_hello_disabled">Desbloqueio com Windows Hello desativado</string>
+    <string name="d_windows_hello_failed">Falha na verificação do Windows Hello</string>
+    <string name="d_windows_hello_key_missing">Não foi possível encontrar a chave de desbloqueio do Windows Hello. Desbloqueie com sua senha e ative o Windows Hello novamente nas Configurações.</string>
+    <string name="d_windows_hello_store_failed">Não foi possível salvar a chave de desbloqueio do Windows Hello</string>
+    <string name="d_windows_hello_confirm">Verificar com o Windows Hello</string>
+    <string name="d_windows_hello_corrupt">O arquivo de desbloqueio do Windows Hello estava corrompido e foi separado. Desbloqueie com sua senha e ative o Windows Hello novamente nas Configurações.</string>
+    <string name="d_windows_hello_disable_failed">Não foi possível remover a chave de desbloqueio do Windows Hello</string>
+    <string name="d_windows_hello_upgrade_required">Desbloqueie uma vez com sua senha para concluir a atualização da proteção das chaves do Amber antes de usar o Windows Hello.</string>
+    <string name="d_windows_hello_enable_passphrase">Digite sua senha primeiro e depois confirme o Windows Hello.</string>
+    <string name="d_change_passphrase_disables_hello">Alterar sua senha desativa o desbloqueio com Windows Hello até que você o ative novamente.</string>
 </resources>

@@ -1189,4 +1189,21 @@
     <string name="response_too_large_for_intent">Ответ слишком большой, чтобы вернуть его в приложение. Приложение должно поддерживать большие полезные нагрузки NIP-55.</string>
     <string name="response_too_large_for_clipboard">Результат слишком большой для копирования в буфер обмена.</string>
     <string name="response_delivery_failed">Не удалось вернуть ответ в приложение.</string>
+    <string name="d_windows_hello">Разблокировать с помощью Windows Hello</string>
+    <string name="d_windows_hello_sub">Используйте ключ, защищённый Windows Hello (PIN-код, отпечаток пальца или распознавание лица), для разблокировки Amber. Ваша пароль-фраза по-прежнему работает как запасной способ.</string>
+    <string name="d_windows_hello_not_configured">Настройте Windows Hello в параметрах Windows, чтобы разблокировать Amber с помощью PIN-кода, отпечатка пальца или лица.</string>
+    <string name="d_windows_hello_prompt_unlock">Разблокировать Amber</string>
+    <string name="d_windows_hello_prompt_enable">Подтвердите Windows Hello, чтобы включить быструю разблокировку Amber</string>
+    <string name="d_windows_hello_prompt_logout">Подтвердите личность, чтобы выйти из этого аккаунта</string>
+    <string name="d_windows_hello_enabled">Разблокировка через Windows Hello включена</string>
+    <string name="d_windows_hello_disabled">Разблокировка через Windows Hello отключена</string>
+    <string name="d_windows_hello_failed">Ошибка проверки Windows Hello</string>
+    <string name="d_windows_hello_key_missing">Не удалось найти ключ разблокировки Windows Hello. Разблокируйте приложение с помощью пароль-фразы и снова включите Windows Hello в настройках.</string>
+    <string name="d_windows_hello_store_failed">Не удалось сохранить ключ разблокировки Windows Hello</string>
+    <string name="d_windows_hello_confirm">Подтвердить с помощью Windows Hello</string>
+    <string name="d_windows_hello_corrupt">Файл разблокировки Windows Hello был повреждён и перемещён в сторону. Разблокируйте приложение с помощью пароль-фразы и снова включите Windows Hello в настройках.</string>
+    <string name="d_windows_hello_disable_failed">Не удалось удалить ключ разблокировки Windows Hello</string>
+    <string name="d_windows_hello_upgrade_required">Один раз разблокируйте приложение с помощью пароль-фразы, чтобы завершить обновление защиты ключей Amber перед использованием Windows Hello.</string>
+    <string name="d_windows_hello_enable_passphrase">Сначала введите вашу пароль-фразу, затем подтвердите Windows Hello.</string>
+    <string name="d_change_passphrase_disables_hello">Смена пароль-фразы отключает разблокировку через Windows Hello, пока вы не включите её снова.</string>
 </resources>

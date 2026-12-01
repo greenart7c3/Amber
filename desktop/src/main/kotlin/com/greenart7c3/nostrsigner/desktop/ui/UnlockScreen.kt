@@ -15,6 +15,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,12 +48,22 @@ import com.greenart7c3.nostrsigner.commonsui.d_set_passphrase
 import com.greenart7c3.nostrsigner.commonsui.d_unlock
 import com.greenart7c3.nostrsigner.commonsui.d_unlocking
 import com.greenart7c3.nostrsigner.commonsui.d_use_12_chars
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_corrupt
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_failed
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_key_missing
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_prompt_unlock
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_upgrade_required
 import com.greenart7c3.nostrsigner.commonsui.d_working
 import com.greenart7c3.nostrsigner.commonsui.d_wrong_passphrase
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.desktop.core.BuildVariant
 import com.greenart7c3.nostrsigner.desktop.core.PassphraseLock
+import com.greenart7c3.nostrsigner.desktop.core.WindowsHello
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -61,9 +72,18 @@ fun UnlockScreen(modifier: Modifier = Modifier) {
     var passphrase by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf(false) }
+    val helloEnabled by PassphraseLock.windowsHelloEnabled.collectAsState()
+    var helloAvailable by remember { mutableStateOf(false) }
     val passphraseFocus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) { passphraseFocus.requestFocus() }
+    LaunchedEffect(helloEnabled) {
+        helloAvailable = if (helloEnabled && WindowsHello.isSupportedPlatform()) {
+            withContext(Dispatchers.IO) { WindowsHello.isAvailable() }
+        } else {
+            false
+        }
+    }
 
     fun submit() {
         if (passphrase.isEmpty() || working) return
@@ -71,15 +91,28 @@ fun UnlockScreen(modifier: Modifier = Modifier) {
         error = null
         scope.launch {
             try {
-                if (PassphraseLock.unlock(passphrase.toCharArray())) {
-                    passphrase = ""
-                } else {
-                    error = getStringBlocking(Res.string.d_wrong_passphrase)
-                }
-            } catch (e: PassphraseLock.OsSecretUnavailableException) {
-                error = getStringBlocking(Res.string.d_os_secret_unavailable, e.storeDescription)
+                val failure = unlockWithPassphrase(passphrase)
+                if (failure == null) passphrase = "" else error = failure
+            } finally {
+                working = false
             }
-            working = false
+        }
+    }
+
+    fun submitWindowsHello() {
+        if (working) return
+        working = true
+        error = null
+        scope.launch {
+            try {
+                when (val result = unlockWithWindowsHelloPrompt()) {
+                    HelloUnlockUiResult.Unlocked -> passphrase = ""
+                    HelloUnlockUiResult.Canceled -> Unit
+                    is HelloUnlockUiResult.Error -> error = result.message
+                }
+            } finally {
+                working = false
+            }
         }
     }
 
@@ -102,12 +135,69 @@ fun UnlockScreen(modifier: Modifier = Modifier) {
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(16.dp))
-        AmberButton(
-            text = if (working) stringResource(Res.string.d_unlocking) else stringResource(Res.string.d_unlock),
-            fillWidth = true,
-            enabled = passphrase.isNotEmpty() && !working,
-            onClick = ::submit,
+        UnlockActionButtons(
+            working = working,
+            canSubmitPassphrase = passphrase.isNotEmpty(),
+            showWindowsHello = helloEnabled && helloAvailable,
+            onSubmitPassphrase = ::submit,
+            onSubmitWindowsHello = ::submitWindowsHello,
         )
+    }
+}
+
+@Composable
+private fun UnlockActionButtons(
+    working: Boolean,
+    canSubmitPassphrase: Boolean,
+    showWindowsHello: Boolean,
+    onSubmitPassphrase: () -> Unit,
+    onSubmitWindowsHello: () -> Unit,
+) {
+    AmberButton(
+        text = if (working) stringResource(Res.string.d_unlocking) else stringResource(Res.string.d_unlock),
+        fillWidth = true,
+        enabled = canSubmitPassphrase && !working,
+        onClick = onSubmitPassphrase,
+    )
+    if (showWindowsHello) {
+        Spacer(Modifier.height(10.dp))
+        AmberOutlinedButton(
+            text = stringResource(Res.string.d_windows_hello),
+            fillWidth = true,
+            enabled = !working,
+            onClick = onSubmitWindowsHello,
+        )
+    }
+}
+
+private suspend fun unlockWithPassphrase(passphrase: String): String? = try {
+    if (PassphraseLock.unlock(passphrase.toCharArray())) null else getString(Res.string.d_wrong_passphrase)
+} catch (e: PassphraseLock.OsSecretUnavailableException) {
+    getString(Res.string.d_os_secret_unavailable, e.storeDescription)
+}
+
+private sealed interface HelloUnlockUiResult {
+    data object Unlocked : HelloUnlockUiResult
+
+    data object Canceled : HelloUnlockUiResult
+
+    data class Error(val message: String) : HelloUnlockUiResult
+}
+
+private suspend fun unlockWithWindowsHelloPrompt(): HelloUnlockUiResult {
+    val reason = getString(Res.string.d_windows_hello_prompt_unlock)
+    return when (withContext(Dispatchers.IO) { PassphraseLock.unlockWithWindowsHello(reason) }) {
+        PassphraseLock.UnlockHelloResult.Unlocked -> HelloUnlockUiResult.Unlocked
+        PassphraseLock.UnlockHelloResult.Canceled -> HelloUnlockUiResult.Canceled
+        PassphraseLock.UnlockHelloResult.KeyMissing ->
+            HelloUnlockUiResult.Error(getString(Res.string.d_windows_hello_key_missing))
+        PassphraseLock.UnlockHelloResult.BlobCorrupt ->
+            HelloUnlockUiResult.Error(getString(Res.string.d_windows_hello_corrupt))
+        PassphraseLock.UnlockHelloResult.PassphraseUpgradeRequired ->
+            HelloUnlockUiResult.Error(getString(Res.string.d_windows_hello_upgrade_required))
+        PassphraseLock.UnlockHelloResult.Unavailable,
+        PassphraseLock.UnlockHelloResult.Failed,
+        -> HelloUnlockUiResult.Error(getString(Res.string.d_windows_hello_failed))
     }
 }
 

@@ -1187,4 +1187,21 @@ Was du tun kannst:
     <string name="response_too_large_for_intent">Die Antwort ist zu groß, um sie an die App zurückzusenden. Die App muss große NIP-55-Nutzdaten unterstützen.</string>
     <string name="response_too_large_for_clipboard">Das Ergebnis ist zu groß, um es in die Zwischenablage zu kopieren.</string>
     <string name="response_delivery_failed">Die Antwort konnte nicht an die App zurückgesendet werden.</string>
+    <string name="d_windows_hello">Mit Windows Hello entsperren</string>
+    <string name="d_windows_hello_sub">Verwende einen durch Windows Hello geschützten Schlüssel (PIN, Fingerabdruck oder Gesichtserkennung), um Amber zu entsperren. Deine Passphrase funktioniert weiterhin als Ausweichmöglichkeit.</string>
+    <string name="d_windows_hello_not_configured">Richte Windows Hello in den Windows-Einstellungen ein, um Amber mit PIN, Fingerabdruck oder Gesichtserkennung zu entsperren.</string>
+    <string name="d_windows_hello_prompt_unlock">Amber entsperren</string>
+    <string name="d_windows_hello_prompt_enable">Bestätige Windows Hello, um das schnelle Entsperren für Amber zu aktivieren</string>
+    <string name="d_windows_hello_prompt_logout">Bestätige deine Identität, um dich von diesem Konto abzumelden</string>
+    <string name="d_windows_hello_enabled">Entsperren mit Windows Hello aktiviert</string>
+    <string name="d_windows_hello_disabled">Entsperren mit Windows Hello deaktiviert</string>
+    <string name="d_windows_hello_failed">Windows-Hello-Überprüfung fehlgeschlagen</string>
+    <string name="d_windows_hello_key_missing">Der Entsperrschlüssel für Windows Hello wurde nicht gefunden. Entsperre mit deiner Passphrase und aktiviere Windows Hello in den Einstellungen erneut.</string>
+    <string name="d_windows_hello_store_failed">Der Entsperrschlüssel für Windows Hello konnte nicht gespeichert werden</string>
+    <string name="d_windows_hello_confirm">Mit Windows Hello bestätigen</string>
+    <string name="d_windows_hello_corrupt">Die Windows-Hello-Entsperrdatei war beschädigt und wurde beiseite geschoben. Entsperre mit deiner Passphrase und aktiviere Windows Hello in den Einstellungen erneut.</string>
+    <string name="d_windows_hello_disable_failed">Der Entsperrschlüssel für Windows Hello konnte nicht entfernt werden</string>
+    <string name="d_windows_hello_upgrade_required">Entsperre einmal mit deiner Passphrase, um die Aktualisierung des Schlüsselschutzes von Amber abzuschließen, bevor du Windows Hello verwendest.</string>
+    <string name="d_windows_hello_enable_passphrase">Gib zuerst deine Passphrase ein und bestätige danach Windows Hello.</string>
+    <string name="d_change_passphrase_disables_hello">Beim Ändern deiner Passphrase wird Windows Hello deaktiviert, bis du es erneut aktivierst.</string>
 </resources>

@@ -120,4 +120,18 @@ class StoredFormatCompatibilityTest {
         val pretty = "[ {\n  \"appKey\" : \"k\",\n  \"type\" : \"sign_event\",\n  \"kind\" : null,\n  \"time\" : 7,\n  \"accepted\" : true\n} ]"
         assertEquals(listOf(HistoryRecord("k", "sign_event", null, 7, true)), AmberJson.decode<List<HistoryRecord>>(pretty))
     }
+
+    @Test
+    fun windowsHelloKeyBlobV1FormatStaysStable() {
+        val blob = WindowsHelloKeyWrap.HelloKeyBlob(
+            version = 1,
+            keyId = "amber-hello-abc",
+            wrappedKey = "d3JhcHBlZA==",
+            iv = "aXZieXRlcw==",
+            cipherText = "Y2lwaGVy",
+        )
+        val json = """{"version":1,"keyId":"amber-hello-abc","wrappedKey":"d3JhcHBlZA==","iv":"aXZieXRlcw==","cipherText":"Y2lwaGVy"}"""
+        assertEquals(json, AmberJson.encode(blob))
+        assertEquals(blob, AmberJson.decode<WindowsHelloKeyWrap.HelloKeyBlob>(json))
+    }
 }

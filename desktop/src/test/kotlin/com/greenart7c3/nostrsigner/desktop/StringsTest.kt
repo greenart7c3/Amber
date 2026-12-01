@@ -5,10 +5,27 @@ import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.account_backup_tips_md
 import com.greenart7c3.nostrsigner.commonsui.crash_report_send_prompt
 import com.greenart7c3.nostrsigner.commonsui.d_approve
+import com.greenart7c3.nostrsigner.commonsui.d_change_passphrase_disables_hello
 import com.greenart7c3.nostrsigner.commonsui.d_keep_in_tray_sub
 import com.greenart7c3.nostrsigner.commonsui.d_public_key
 import com.greenart7c3.nostrsigner.commonsui.d_route_incoming_title
 import com.greenart7c3.nostrsigner.commonsui.d_socket_name_unverified
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_confirm
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_corrupt
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_disable_failed
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_disabled
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_enable_passphrase
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_enabled
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_failed
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_key_missing
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_not_configured
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_prompt_enable
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_prompt_logout
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_prompt_unlock
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_store_failed
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_sub
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_upgrade_required
 import com.greenart7c3.nostrsigner.commonsui.event_kind
 import com.greenart7c3.nostrsigner.commonsui.event_kind_1
 import com.greenart7c3.nostrsigner.commonsui.event_kind_10008
@@ -160,6 +177,25 @@ class StringsTest {
     fun desktopUiStringsAreTranslatedInEveryLanguage() {
         assertTranslatedEverywhere(Res.string.d_approve)
         assertTranslatedEverywhere(Res.string.d_socket_name_unverified)
+        listOf(
+            Res.string.d_windows_hello,
+            Res.string.d_windows_hello_sub,
+            Res.string.d_windows_hello_not_configured,
+            Res.string.d_windows_hello_prompt_unlock,
+            Res.string.d_windows_hello_prompt_enable,
+            Res.string.d_windows_hello_prompt_logout,
+            Res.string.d_windows_hello_enabled,
+            Res.string.d_windows_hello_disabled,
+            Res.string.d_windows_hello_failed,
+            Res.string.d_windows_hello_key_missing,
+            Res.string.d_windows_hello_store_failed,
+            Res.string.d_windows_hello_confirm,
+            Res.string.d_windows_hello_corrupt,
+            Res.string.d_windows_hello_disable_failed,
+            Res.string.d_windows_hello_upgrade_required,
+            Res.string.d_windows_hello_enable_passphrase,
+            Res.string.d_change_passphrase_disables_hello,
+        ).forEach(::assertTranslatedEverywhere)
     }
 
     @Test

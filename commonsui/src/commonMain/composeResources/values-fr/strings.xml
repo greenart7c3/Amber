@@ -1188,4 +1188,21 @@ Ce que vous pouvez faire :
     <string name="response_too_large_for_intent">La réponse est trop volumineuse pour être renvoyée à l'application. L'application doit prendre en charge les charges utiles volumineuses NIP-55.</string>
     <string name="response_too_large_for_clipboard">Le résultat est trop volumineux pour être copié dans le presse-papiers.</string>
     <string name="response_delivery_failed">Impossible de renvoyer la réponse à l'application.</string>
+    <string name="d_windows_hello">Déverrouiller avec Windows Hello</string>
+    <string name="d_windows_hello_sub">Utilisez une clé protégée par Windows Hello (code PIN, empreinte ou visage) pour déverrouiller Amber. Votre phrase secrète fonctionne toujours en secours.</string>
+    <string name="d_windows_hello_not_configured">Configurez Windows Hello dans les Paramètres de Windows pour déverrouiller Amber par code PIN, empreinte ou visage.</string>
+    <string name="d_windows_hello_prompt_unlock">Déverrouiller Amber</string>
+    <string name="d_windows_hello_prompt_enable">Confirmez Windows Hello pour activer le déverrouillage rapide d'Amber</string>
+    <string name="d_windows_hello_prompt_logout">Confirmez votre identité pour vous déconnecter de ce compte</string>
+    <string name="d_windows_hello_enabled">Déverrouillage par Windows Hello activé</string>
+    <string name="d_windows_hello_disabled">Déverrouillage par Windows Hello désactivé</string>
+    <string name="d_windows_hello_failed">Échec de la vérification Windows Hello</string>
+    <string name="d_windows_hello_key_missing">La clé de déverrouillage Windows Hello est introuvable. Déverrouillez avec votre phrase secrète et réactivez Windows Hello dans les Paramètres.</string>
+    <string name="d_windows_hello_store_failed">Impossible d'enregistrer la clé de déverrouillage Windows Hello</string>
+    <string name="d_windows_hello_confirm">Vérifier avec Windows Hello</string>
+    <string name="d_windows_hello_corrupt">Le fichier de déverrouillage Windows Hello était corrompu et a été mis de côté. Déverrouillez avec votre phrase secrète et réactivez Windows Hello dans les Paramètres.</string>
+    <string name="d_windows_hello_disable_failed">Impossible de supprimer la clé de déverrouillage Windows Hello</string>
+    <string name="d_windows_hello_upgrade_required">Déverrouillez une fois avec votre phrase secrète pour terminer la mise à niveau de la protection des clés d'Amber avant d'utiliser Windows Hello.</string>
+    <string name="d_windows_hello_enable_passphrase">Saisissez d'abord votre phrase secrète, puis confirmez Windows Hello.</string>
+    <string name="d_change_passphrase_disables_hello">La modification de votre phrase secrète désactive le déverrouillage Windows Hello jusqu'à ce que vous le réactiviez.</string>
 </resources>

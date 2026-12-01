@@ -1203,4 +1203,21 @@
     <string name="response_too_large_for_intent">响应内容过大，无法返回给应用。该应用需要支持 NIP-55 大负载传输。</string>
     <string name="response_too_large_for_clipboard">结果内容过大，无法复制到剪贴板。</string>
     <string name="response_delivery_failed">无法将响应返回给应用。</string>
+    <string name="d_windows_hello">使用 Windows Hello 解锁</string>
+    <string name="d_windows_hello_sub">使用受 Windows Hello 保护的密钥（PIN、指纹或面部识别）解锁 Amber。您的密码短语仍可作为备用方式使用。</string>
+    <string name="d_windows_hello_not_configured">请在 Windows 设置中配置 Windows Hello，以使用 PIN、指纹或面部识别解锁 Amber。</string>
+    <string name="d_windows_hello_prompt_unlock">解锁 Amber</string>
+    <string name="d_windows_hello_prompt_enable">确认 Windows Hello 以启用 Amber 的快速解锁</string>
+    <string name="d_windows_hello_prompt_logout">确认您的身份以退出此账户</string>
+    <string name="d_windows_hello_enabled">已启用 Windows Hello 解锁</string>
+    <string name="d_windows_hello_disabled">已禁用 Windows Hello 解锁</string>
+    <string name="d_windows_hello_failed">Windows Hello 验证失败</string>
+    <string name="d_windows_hello_key_missing">找不到 Windows Hello 解锁密钥。请使用密码短语解锁，并在设置中重新开启 Windows Hello。</string>
+    <string name="d_windows_hello_store_failed">无法保存 Windows Hello 解锁密钥</string>
+    <string name="d_windows_hello_confirm">使用 Windows Hello 验证</string>
+    <string name="d_windows_hello_corrupt">Windows Hello 解锁文件已损坏并已移至一旁。请使用密码短语解锁，并在设置中重新开启 Windows Hello。</string>
+    <string name="d_windows_hello_disable_failed">无法删除 Windows Hello 解锁密钥</string>
+    <string name="d_windows_hello_upgrade_required">在使用 Windows Hello 之前，请先用密码短语解锁一次以完成 Amber 的密钥保护升级。</string>
+    <string name="d_windows_hello_enable_passphrase">请先输入您的密码短语，然后再确认 Windows Hello。</string>
+    <string name="d_change_passphrase_disables_hello">更改密码短语会关闭 Windows Hello 解锁，直到您重新启用为止。</string>
 </resources>

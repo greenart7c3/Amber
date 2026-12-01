@@ -1186,4 +1186,21 @@ Yang dapat Anda lakukan:
     <string name="response_too_large_for_intent">Respons terlalu besar untuk dikirim kembali ke aplikasi. Aplikasi perlu mendukung payload besar NIP-55.</string>
     <string name="response_too_large_for_clipboard">Hasil terlalu besar untuk disalin ke papan klip.</string>
     <string name="response_delivery_failed">Tidak dapat mengirim respons kembali ke aplikasi.</string>
+    <string name="d_windows_hello">Buka kunci dengan Windows Hello</string>
+    <string name="d_windows_hello_sub">Gunakan kunci yang dilindungi Windows Hello (PIN, sidik jari, atau wajah) untuk membuka kunci Amber. Frasa sandi Anda tetap berfungsi sebagai cadangan.</string>
+    <string name="d_windows_hello_not_configured">Atur Windows Hello di Pengaturan Windows untuk membuka kunci Amber dengan PIN, sidik jari, atau wajah.</string>
+    <string name="d_windows_hello_prompt_unlock">Buka kunci Amber</string>
+    <string name="d_windows_hello_prompt_enable">Konfirmasi Windows Hello untuk mengaktifkan buka kunci cepat bagi Amber</string>
+    <string name="d_windows_hello_prompt_logout">Konfirmasi identitas Anda untuk keluar dari akun ini</string>
+    <string name="d_windows_hello_enabled">Buka kunci Windows Hello diaktifkan</string>
+    <string name="d_windows_hello_disabled">Buka kunci Windows Hello dinonaktifkan</string>
+    <string name="d_windows_hello_failed">Verifikasi Windows Hello gagal</string>
+    <string name="d_windows_hello_key_missing">Kunci pembuka Windows Hello tidak ditemukan. Buka kunci dengan frasa sandi Anda lalu aktifkan kembali Windows Hello di Pengaturan.</string>
+    <string name="d_windows_hello_store_failed">Tidak dapat menyimpan kunci pembuka Windows Hello</string>
+    <string name="d_windows_hello_confirm">Verifikasi dengan Windows Hello</string>
+    <string name="d_windows_hello_corrupt">Berkas pembuka Windows Hello rusak dan dipindahkan. Buka kunci dengan frasa sandi Anda lalu aktifkan kembali Windows Hello di Pengaturan.</string>
+    <string name="d_windows_hello_disable_failed">Tidak dapat menghapus kunci pembuka Windows Hello</string>
+    <string name="d_windows_hello_upgrade_required">Buka kunci satu kali dengan frasa sandi Anda untuk menyelesaikan peningkatan perlindungan kunci Amber sebelum menggunakan Windows Hello.</string>
+    <string name="d_windows_hello_enable_passphrase">Masukkan frasa sandi Anda terlebih dahulu, lalu konfirmasi Windows Hello.</string>
+    <string name="d_change_passphrase_disables_hello">Mengubah frasa sandi Anda akan menonaktifkan buka kunci Windows Hello hingga Anda mengaktifkannya lagi.</string>
 </resources>

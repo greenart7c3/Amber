@@ -4,9 +4,7 @@ import com.sun.jna.CallbackReference
 import com.sun.jna.Memory
 import com.sun.jna.Native
 import com.sun.jna.Pointer
-import com.sun.jna.WString
 import com.sun.jna.platform.win32.Advapi32Util
-import com.sun.jna.platform.win32.COM.Unknown
 import com.sun.jna.platform.win32.Guid
 import com.sun.jna.platform.win32.WinReg
 import com.sun.jna.ptr.IntByReference
@@ -45,14 +43,6 @@ internal object WindowsToasts {
 
     /** `ITypedEventHandler<ToastNotification, IInspectable>`. */
     private const val IID_ACTIVATED_HANDLER = "{AB54DE2D-97D9-5528-B6AD-105AFE156530}"
-    private const val IID_UNKNOWN = "{00000000-0000-0000-C000-000000000046}"
-
-    /** Marks the handler as callable from any thread, so WinRT does not try to marshal it. */
-    private const val IID_AGILE_OBJECT = "{94EA2B94-E9CC-49E0-C0FF-EE64CA8F5B90}"
-
-    private const val S_OK = 0
-    private const val E_NOINTERFACE = 0x80004002.toInt()
-    private const val RO_INIT_MULTITHREADED = 1
 
     private const val CLOSE_TIMEOUT_SECONDS = 2L
 
@@ -72,28 +62,6 @@ internal object WindowsToasts {
     private const val TOAST_REMOVE_ACTIVATED = 12
     private const val ARGS_GET_ARGUMENTS = 6
 
-    @Suppress("FunctionName")
-    private interface Combase : StdCallLibrary {
-        fun RoInitialize(type: Int): Int
-        fun WindowsCreateString(source: WString, length: Int, string: PointerByReference): Int
-        fun WindowsDeleteString(string: Pointer?): Int
-        fun WindowsGetStringRawBuffer(string: Pointer?, length: IntByReference?): Pointer?
-        fun RoGetActivationFactory(classId: Pointer?, iid: Guid.REFIID, factory: PointerByReference): Int
-        fun RoActivateInstance(classId: Pointer?, instance: PointerByReference): Int
-    }
-
-    private val combase: Combase by lazy { Native.load("combase", Combase::class.java) }
-
-    private class Com(pointer: Pointer) : Unknown(pointer) {
-        fun call(slot: Int, vararg args: Any?): Int = _invokeNativeInt(slot, arrayOf(pointer, *args))
-
-        fun query(iid: String): Com {
-            val out = PointerByReference()
-            check(QueryInterface(Guid.REFIID(Guid.IID(iid)), out).toInt(), "QueryInterface $iid")
-            return Com(out.value)
-        }
-    }
-
     private val worker = Executors.newSingleThreadExecutor { r ->
         Thread(r, "amber-toast").apply { isDaemon = true }
     }
@@ -102,30 +70,10 @@ internal object WindowsToasts {
     }
 
     /** Only touched on [worker]. */
-    private var notifier: Com? = null
-    private var toastFactory: Com? = null
+    private var notifier: WinRt.Com? = null
+    private var toastFactory: WinRt.Com? = null
 
     val appUserModelId: String = "com.greenart7c3.nostrsigner${BuildVariant.suffix}"
-
-    private fun check(hresult: Int, what: String) {
-        if (hresult < 0) throw IllegalStateException("$what failed: 0x${Integer.toHexString(hresult)}")
-    }
-
-    private fun <T> withHString(text: String, block: (Pointer?) -> T): T {
-        val out = PointerByReference()
-        check(combase.WindowsCreateString(WString(text), text.length, out), "WindowsCreateString")
-        return try {
-            block(out.value)
-        } finally {
-            combase.WindowsDeleteString(out.value)
-        }
-    }
-
-    private fun activationFactory(className: String, iid: String): Com = withHString(className) { name ->
-        val out = PointerByReference()
-        check(combase.RoGetActivationFactory(name, Guid.REFIID(Guid.IID(iid)), out), "RoGetActivationFactory $className")
-        Com(out.value)
-    }
 
     /**
      * Name the toasts: an unpackaged app has no identity of its own, and a
@@ -150,18 +98,17 @@ internal object WindowsToasts {
         null
     }
 
-    private fun notifier(): Com = notifier ?: run {
-        // S_FALSE / RPC_E_CHANGED_MODE: the thread already has an apartment, which is fine.
-        combase.RoInitialize(RO_INIT_MULTITHREADED)
+    private fun notifier(): WinRt.Com = notifier ?: run {
+        WinRt.ensureRoInitialized()
         register()
-        val manager = activationFactory("Windows.UI.Notifications.ToastNotificationManager", IID_MANAGER_STATICS)
-        val created = withHString(appUserModelId) { id ->
+        val manager = WinRt.activationFactory("Windows.UI.Notifications.ToastNotificationManager", IID_MANAGER_STATICS)
+        val created = WinRt.withHString(appUserModelId) { id ->
             val out = PointerByReference()
-            check(manager.call(MANAGER_CREATE_NOTIFIER_WITH_ID, id, out), "CreateToastNotifierWithId")
-            Com(out.value)
+            WinRt.checkHresult(manager.call(MANAGER_CREATE_NOTIFIER_WITH_ID, id, out), "CreateToastNotifierWithId")
+            WinRt.Com(out.value)
         }
         manager.Release()
-        toastFactory = activationFactory("Windows.UI.Notifications.ToastNotification", IID_TOAST_FACTORY)
+        toastFactory = WinRt.activationFactory("Windows.UI.Notifications.ToastNotification", IID_TOAST_FACTORY)
         notifier = created
         created
     }
@@ -172,7 +119,7 @@ internal object WindowsToasts {
      */
     private val live = mutableSetOf<ActivatedHandler>()
 
-    private fun close(toast: Com, handler: ActivatedHandler, token: Long) {
+    private fun close(toast: WinRt.Com, handler: ActivatedHandler, token: Long) {
         if (!live.remove(handler)) return
         try {
             toast.call(TOAST_REMOVE_ACTIVATED, token)
@@ -207,16 +154,16 @@ internal object WindowsToasts {
                 val document = loadXml(toastXml(title, message, actions))
                 val toast = try {
                     val out = PointerByReference()
-                    check(toastFactory!!.call(FACTORY_CREATE_TOAST, document.pointer, out), "CreateToastNotification")
-                    Com(out.value)
+                    WinRt.checkHresult(toastFactory!!.call(FACTORY_CREATE_TOAST, document.pointer, out), "CreateToastNotification")
+                    WinRt.Com(out.value)
                 } finally {
                     document.Release()
                 }
                 val handler = ActivatedHandler { argument -> callbacks.execute { onAction(argument) } }
                 val token = LongByReference()
                 try {
-                    check(toast.call(TOAST_ADD_ACTIVATED, handler.pointer, token), "add_Activated")
-                    check(notifier.call(NOTIFIER_SHOW, toast.pointer), "Show")
+                    WinRt.checkHresult(toast.call(TOAST_ADD_ACTIVATED, handler.pointer, token), "add_Activated")
+                    WinRt.checkHresult(notifier.call(NOTIFIER_SHOW, toast.pointer), "Show")
                 } catch (e: Throwable) {
                     toast.Release()
                     handler.dispose()
@@ -240,16 +187,12 @@ internal object WindowsToasts {
         throw e.cause ?: e
     }
 
-    private fun loadXml(xml: String): Com {
-        val instance = withHString("Windows.Data.Xml.Dom.XmlDocument") { name ->
-            val out = PointerByReference()
-            check(combase.RoActivateInstance(name, out), "RoActivateInstance XmlDocument")
-            Com(out.value)
-        }
+    private fun loadXml(xml: String): WinRt.Com {
+        val instance = WinRt.activateInstance("Windows.Data.Xml.Dom.XmlDocument")
         try {
             val io = instance.query(IID_XML_DOCUMENT_IO)
             try {
-                withHString(xml) { check(io.call(XML_IO_LOAD_XML, it), "LoadXml") }
+                WinRt.withHString(xml) { WinRt.checkHresult(io.call(XML_IO_LOAD_XML, it), "LoadXml") }
             } finally {
                 io.Release()
             }
@@ -290,7 +233,7 @@ internal object WindowsToasts {
                 c == '"' -> append("&quot;")
                 c == '\'' -> append("&apos;")
                 c < ' ' && c != '\t' -> Unit
-                c == '￾' || c == '￿' -> Unit
+                c == '\uFFFE' || c == '\uFFFF' -> Unit
                 else -> append(c)
             }
         }
@@ -299,7 +242,7 @@ internal object WindowsToasts {
     /**
      * The COM object Windows calls when the toast is clicked: a hand-built
      * vtable (QueryInterface, AddRef, Release, Invoke) over JNA callbacks.
-     * Its memory must outlive the registration, so the [Toast] keeps it until
+     * Its memory must outlive the registration, so [live] keeps it until
      * the handler is removed again; reference counting is therefore a no-op.
      */
     private class ActivatedHandler(private val onActivated: (String) -> Unit) {
@@ -315,7 +258,7 @@ internal object WindowsToasts {
             fun invoke(self: Pointer?, sender: Pointer?, args: Pointer?): Int
         }
 
-        private val accepted = setOf(IID_UNKNOWN, IID_AGILE_OBJECT, IID_ACTIVATED_HANDLER)
+        private val accepted = setOf(WinRt.IID_UNKNOWN, WinRt.IID_AGILE_OBJECT, IID_ACTIVATED_HANDLER)
         private val self = Memory(Native.POINTER_SIZE.toLong())
         private val vtable = Memory(4L * Native.POINTER_SIZE)
 
@@ -323,10 +266,10 @@ internal object WindowsToasts {
             val asked = iid?.let { Guid.GUID(it).toGuidString().uppercase() }
             if (asked in accepted) {
                 out?.setPointer(0, self)
-                S_OK
+                WinRt.S_OK
             } else {
                 out?.setPointer(0, Pointer.NULL)
-                E_NOINTERFACE
+                WinRt.E_NOINTERFACE
             }
         }
         private val refCount = RefCount { 1 }
@@ -336,7 +279,7 @@ internal object WindowsToasts {
             } catch (e: Throwable) {
                 AmberLogger.d("WindowsToasts", "toast activation failed: ${e.message}")
             }
-            S_OK
+            WinRt.S_OK
         }
 
         val pointer: Pointer get() = self
@@ -351,15 +294,11 @@ internal object WindowsToasts {
 
         /** `ToastActivatedEventArgs.Arguments`: the clicked button's argument, or the toast's `launch`. */
         private fun argumentOf(args: Pointer): String {
-            val activated = Com(args).query(IID_ACTIVATED_ARGS)
+            val activated = WinRt.Com(args).query(IID_ACTIVATED_ARGS)
             try {
                 val out = PointerByReference()
-                check(activated.call(ARGS_GET_ARGUMENTS, out), "get_Arguments")
-                try {
-                    return combase.WindowsGetStringRawBuffer(out.value, null)?.getWideString(0).orEmpty()
-                } finally {
-                    combase.WindowsDeleteString(out.value)
-                }
+                WinRt.checkHresult(activated.call(ARGS_GET_ARGUMENTS, out), "get_Arguments")
+                return WinRt.readAndDeleteHString(out.value)
             } finally {
                 activated.Release()
             }

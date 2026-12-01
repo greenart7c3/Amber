@@ -79,10 +79,11 @@ for the JVM) and mirrors the mobile UI and permission model.
   Settings to keep it on screen). Where the system cannot show buttons — mako
   and dunst never draw them, and macOS may not have been allowed to notify —
   Amber draws its own popup instead
-- Mandatory passphrase lock (see Key storage below)
+- Mandatory passphrase lock (see Key storage below), with optional
+  Windows Hello quick unlock on Windows 10/11
 - Optional start-on-boot (Settings → Desktop), always starting locked —
-  passphrase required before anything signs. Only offered for installed
-  builds (not `:desktop:run`):
+  passphrase or Windows Hello required before anything signs. Only offered for
+  installed builds (not `:desktop:run`):
   - Windows: a per-user `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
     entry (no admin rights; also listed under Task Manager → Startup apps)
   - macOS: a per-user LaunchAgent (`~/Library/LaunchAgents/com.greenart7c3.nostrsigner.plist`)
@@ -228,7 +229,25 @@ With the lock on:
   evicts all key material from memory and disconnects the relays, so no
   request can be signed until you unlock again.
 - Logging out of an account (which deletes its key from this device) asks
-  for the passphrase first.
+  for the passphrase (or Windows Hello, if enabled) first.
+- Optional **Windows Hello** quick unlock (Windows 10/11, under **Settings →
+  Security**): enabling it verifies your current passphrase first, then creates
+  an RSA-2048 key inside Windows' **Microsoft Passport Key Storage Provider**
+  (TPM-backed when a TPM is present, otherwise software-isolated by Windows)
+  with mandatory Windows Hello authorization (`NgcCacheType` /
+  `PinCacheIsGestureRequired`), and seals a random 256-bit wrapping key with
+  that key. Amber encrypts a copy of the AES master key with AES-256-GCM into
+  `master.key.hello` (AAD-bound to the Passport key ID and the SHA-256 hash of
+  `master.key.enc`), with nothing stored in Windows Credential Manager. Every
+  Hello unlock requires the Microsoft Passport KSP to unwrap the wrapping key
+  via a live PIN or biometric prompt, unlocking the master key in place of both
+  the passphrase and the OS credential-store secret; changing your passphrase
+  automatically disables Windows Hello, and the passphrase remains mandatory as
+  the fallback. Because Amber is an unpackaged Win32 application, its Microsoft
+  Passport key container is scoped to your Windows user profile rather than an
+  AppContainer/MSIX package identity (a same-user process with write access to
+  the data directory cannot read your master key without a live Hello prompt,
+  and any tampered blob is rejected and quarantined).
 
 Locking also wipes the key material instead of just dropping references:
 the master key, every loaded account's private key bytes, and Quartz's

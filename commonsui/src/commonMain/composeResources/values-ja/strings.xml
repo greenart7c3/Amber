@@ -1210,4 +1210,21 @@ Android 向け Nostr アプリをすべて見つけるには</string>
     <string name="response_too_large_for_intent">応答が大きすぎてアプリに返送できません。アプリが NIP-55 の大容量ペイロードに対応している必要があります。</string>
     <string name="response_too_large_for_clipboard">結果が大きすぎてクリップボードにコピーできません。</string>
     <string name="response_delivery_failed">応答をアプリに返送できませんでした。</string>
+    <string name="d_windows_hello">Windows Hello でロック解除</string>
+    <string name="d_windows_hello_sub">Windows Hello で保護されたキー（PIN、指紋、または顔認証）で Amber のロックを解除します。パスフレーズも引き続き代替手段として使えます。</string>
+    <string name="d_windows_hello_not_configured">PIN、指紋、または顔認証で Amber のロックを解除するには、Windows の設定で Windows Hello をセットアップしてください。</string>
+    <string name="d_windows_hello_prompt_unlock">Amber のロックを解除</string>
+    <string name="d_windows_hello_prompt_enable">Amber のクイックロック解除を有効にするには Windows Hello を確認してください</string>
+    <string name="d_windows_hello_prompt_logout">このアカウントからログアウトするには本人確認を行ってください</string>
+    <string name="d_windows_hello_enabled">Windows Hello でのロック解除を有効にしました</string>
+    <string name="d_windows_hello_disabled">Windows Hello でのロック解除を無効にしました</string>
+    <string name="d_windows_hello_failed">Windows Hello の認証に失敗しました</string>
+    <string name="d_windows_hello_key_missing">Windows Hello のロック解除キーが見つかりませんでした。パスフレーズでロックを解除し、設定から Windows Hello を再度有効にしてください。</string>
+    <string name="d_windows_hello_store_failed">Windows Hello のロック解除キーを保存できませんでした</string>
+    <string name="d_windows_hello_confirm">Windows Hello で確認</string>
+    <string name="d_windows_hello_corrupt">Windows Hello のロック解除ファイルが破損していたため退避しました。パスフレーズでロックを解除し、設定から Windows Hello を再度有効にしてください。</string>
+    <string name="d_windows_hello_disable_failed">Windows Hello のロック解除キーを削除できませんでした</string>
+    <string name="d_windows_hello_upgrade_required">Windows Hello を使用する前に、パスフレーズで一度ロックを解除して Amber のキー保護のアップグレードを完了してください。</string>
+    <string name="d_windows_hello_enable_passphrase">まずパスフレーズを入力し、次に Windows Hello を確認してください。</string>
+    <string name="d_change_passphrase_disables_hello">パスフレーズを変更すると、再度有効にするまで Windows Hello でのロック解除はオフになります。</string>
 </resources>

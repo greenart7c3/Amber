@@ -1210,4 +1210,21 @@
     <string name="response_too_large_for_intent">ข้อมูลตอบกลับมีขนาดใหญ่เกินกว่าจะส่งกลับไปยังแอปได้ แอปต้องรองรับเพย์โหลดขนาดใหญ่ของ NIP-55</string>
     <string name="response_too_large_for_clipboard">ผลลัพธ์มีขนาดใหญ่เกินกว่าจะคัดลอกไปยังคลิปบอร์ดได้</string>
     <string name="response_delivery_failed">ไม่สามารถส่งข้อมูลตอบกลับไปยังแอปได้</string>
+    <string name="d_windows_hello">ปลดล็อกด้วย Windows Hello</string>
+    <string name="d_windows_hello_sub">ใช้คีย์ที่ป้องกันด้วย Windows Hello (PIN ลายนิ้วมือ หรือใบหน้า) เพื่อปลดล็อก Amber วลีรหัสผ่านของคุณยังคงใช้เป็นวิธีสำรองได้</string>
+    <string name="d_windows_hello_not_configured">ตั้งค่า Windows Hello ในการตั้งค่า Windows เพื่อปลดล็อก Amber ด้วย PIN ลายนิ้วมือ หรือใบหน้า</string>
+    <string name="d_windows_hello_prompt_unlock">ปลดล็อก Amber</string>
+    <string name="d_windows_hello_prompt_enable">ยืนยัน Windows Hello เพื่อเปิดใช้งานการปลดล็อกอย่างรวดเร็วสำหรับ Amber</string>
+    <string name="d_windows_hello_prompt_logout">ยืนยันตัวตนของคุณเพื่อออกจากระบบบัญชีนี้</string>
+    <string name="d_windows_hello_enabled">เปิดใช้งานการปลดล็อกด้วย Windows Hello แล้ว</string>
+    <string name="d_windows_hello_disabled">ปิดใช้งานการปลดล็อกด้วย Windows Hello แล้ว</string>
+    <string name="d_windows_hello_failed">การยืนยัน Windows Hello ล้มเหลว</string>
+    <string name="d_windows_hello_key_missing">ไม่พบคีย์ปลดล็อก Windows Hello โปรดปลดล็อกด้วยวลีรหัสผ่านแล้วเปิดใช้ Windows Hello อีกครั้งในการตั้งค่า</string>
+    <string name="d_windows_hello_store_failed">ไม่สามารถบันทึกคีย์ปลดล็อก Windows Hello ได้</string>
+    <string name="d_windows_hello_confirm">ยืนยันด้วย Windows Hello</string>
+    <string name="d_windows_hello_corrupt">ไฟล์ปลดล็อก Windows Hello เสียหายและถูกย้ายเก็บแยกไว้แล้ว โปรดปลดล็อกด้วยวลีรหัสผ่านแล้วเปิดใช้ Windows Hello อีกครั้งในการตั้งค่า</string>
+    <string name="d_windows_hello_disable_failed">ไม่สามารถลบคีย์ปลดล็อก Windows Hello ได้</string>
+    <string name="d_windows_hello_upgrade_required">โปรดปลดล็อกด้วยวลีรหัสผ่านหนึ่งครั้งเพื่ออัปเกรดการปกป้องคีย์ของ Amber ให้เสร็จสิ้นก่อนใช้งาน Windows Hello</string>
+    <string name="d_windows_hello_enable_passphrase">กรอกวลีรหัสผ่านของคุณก่อน แล้วจึงยืนยันด้วย Windows Hello</string>
+    <string name="d_change_passphrase_disables_hello">การเปลี่ยนวลีรหัสผ่านจะปิดการปลดล็อกด้วย Windows Hello จนกว่าคุณจะเปิดใช้อีกครั้ง</string>
 </resources>

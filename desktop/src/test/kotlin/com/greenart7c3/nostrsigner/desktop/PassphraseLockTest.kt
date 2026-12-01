@@ -113,6 +113,7 @@ class PassphraseLockTest {
 
     @Test
     fun fullLifecycle() = runBlocking {
+        verifyPreSetupHelloUnlockIsRefused()
         val cipher1 = DesktopKeyStore.encrypt(SECRET, "test/secret")
         val account = plainModeKeepsDataReadable(cipher1)
         val appsFile = File(AppDirs.accountDir(account.npub), "applications.json")
@@ -133,6 +134,7 @@ class PassphraseLockTest {
         weakKdfIsRehashedAtUnlock(cipher1)
         flakyKeyringKeepsTheSecondFactor(cipher1)
         aLockArrivingMidUnlockWaitsForItInsteadOfInterleaving()
+        verifyWindowsHelloLifecycle(cipher1, SECRET, PASS, fastKdf)
         crashReportsStayUnreadableOnDisk()
     }
 

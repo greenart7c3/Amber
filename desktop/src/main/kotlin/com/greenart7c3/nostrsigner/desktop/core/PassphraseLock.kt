@@ -5,6 +5,7 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.CharBuffer
 import java.nio.charset.CodingErrorAction
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 import javax.crypto.Cipher
@@ -26,7 +27,7 @@ import org.bouncycastle.crypto.params.Argon2Parameters
 import org.bouncycastle.crypto.params.HKDFParameters
 
 /**
- * Mandatory passphrase lock: the master AES key exists on disk only wrapped
+ * Mandatory passphrase lock: the master AES key exists on disk wrapped
  * (AES-256-GCM) under a key-encryption key derived from the user's
  * passphrase with Argon2id. The passphrase itself is never stored anywhere.
  *
@@ -38,6 +39,12 @@ import org.bouncycastle.crypto.params.HKDFParameters
  * passphrase. Without a usable credential store the passphrase is the only
  * factor; installs gain the second factor at the next unlock once the store
  * becomes available.
+ *
+ * On Windows 10/11, the user can additionally enable Windows Hello quick
+ * unlock (`master.key.hello`, AAD-bound to `keyId` and `master.key.enc`),
+ * whose wrapping key is sealed by the Microsoft Passport Key Storage Provider
+ * (TPM-backed when a TPM is present) and released only upon a live PIN or
+ * biometric gesture.
  *
  * Fresh installs set the passphrase before the app is usable ([Status.DISABLED]
  * is only ever that transient pre-setup state); there is no way back to
@@ -59,6 +66,38 @@ object PassphraseLock {
         UNLOCKED,
     }
 
+    sealed class EnableHelloResult {
+        data object Enabled : EnableHelloResult()
+
+        data object WrongPassphrase : EnableHelloResult()
+
+        data object Canceled : EnableHelloResult()
+
+        data object Unavailable : EnableHelloResult()
+
+        data object Failed : EnableHelloResult()
+
+        data object StoreFailed : EnableHelloResult()
+
+        data class OsSecretUnavailable(val storeDescription: String) : EnableHelloResult()
+    }
+
+    sealed class UnlockHelloResult {
+        data object Unlocked : UnlockHelloResult()
+
+        data object Canceled : UnlockHelloResult()
+
+        data object Unavailable : UnlockHelloResult()
+
+        data object Failed : UnlockHelloResult()
+
+        data object KeyMissing : UnlockHelloResult()
+
+        data object BlobCorrupt : UnlockHelloResult()
+
+        data object PassphraseUpgradeRequired : UnlockHelloResult()
+    }
+
     /**
      * The wrapped key needs the OS credential store's secret, but it could not
      * be read (keyring locked or unavailable, entry deleted). Distinct from a
@@ -67,6 +106,7 @@ object PassphraseLock {
     class OsSecretUnavailableException(val storeDescription: String) : IllegalStateException("Amber's unlock secret could not be read from $storeDescription")
 
     val state = MutableStateFlow(if (isEnabled()) Status.LOCKED else Status.DISABLED)
+    val windowsHelloEnabled = MutableStateFlow(WindowsHelloKeyWrap.isConfigured())
 
     /** Shortest passphrase accepted when setting or changing it. */
     const val MIN_PASSPHRASE_LENGTH = 12
@@ -139,6 +179,176 @@ object PassphraseLock {
 
     fun isLocked(): Boolean = state.value == Status.LOCKED
 
+    /** Verifies the passphrase and stores a Windows Hello-protected copy of the master key. */
+    suspend fun enableWindowsHello(passphrase: CharArray, reason: String): EnableHelloResult {
+        val preflightFailure = verifyPassphraseBeforeHelloEnable(passphrase)
+        passphrase.fill('\u0000')
+        if (preflightFailure != null) return preflightFailure
+
+        return when (val prepared = WindowsHelloKeyWrap.prepareWrap(reason)) {
+            is WindowsHelloKeyWrap.PrepareWrapResult.Ready -> commitWindowsHelloWrap(prepared.pending)
+            WindowsHelloKeyWrap.PrepareWrapResult.Canceled -> EnableHelloResult.Canceled
+            WindowsHelloKeyWrap.PrepareWrapResult.Unavailable -> EnableHelloResult.Unavailable
+            WindowsHelloKeyWrap.PrepareWrapResult.Failed -> EnableHelloResult.Failed
+        }
+    }
+
+    private suspend fun verifyPassphraseBeforeHelloEnable(passphrase: CharArray): EnableHelloResult? = mutex.withLock {
+        if (!isEnabled() || isLocked()) return@withLock EnableHelloResult.Failed
+        val blob = readBlob() ?: return@withLock EnableHelloResult.Failed
+        val unwrapped = try {
+            unwrap(blob, passphrase)
+        } catch (e: OsSecretUnavailableException) {
+            return@withLock EnableHelloResult.OsSecretUnavailable(e.storeDescription)
+        }
+        val (key, osSecret) = unwrapped ?: return@withLock EnableHelloResult.WrongPassphrase
+        try {
+            upgrade(blob, key, passphrase, osSecret, refreshInstalledKey = false)
+        } finally {
+            osSecret?.fill(0)
+            key.destroy()
+        }
+        null
+    }
+
+    private suspend fun commitWindowsHelloWrap(pending: WindowsHelloKeyWrap.PendingWrap): EnableHelloResult {
+        val (result, keyIdToDelete) = mutex.withLock {
+            val masterBlobHash = if (isEnabled() && !isLocked()) masterBlobSha256() else null
+            if (masterBlobHash == null) {
+                pending.destroy()
+                EnableHelloResult.Failed to pending.keyId
+            } else {
+                val key = DesktopMasterKey.masterKeyForWrapping()
+                val committed = WindowsHelloKeyWrap.commitWrap(pending, key, masterBlobHash)
+                windowsHelloEnabled.value = WindowsHelloKeyWrap.isConfigured()
+                val outcome = if (committed.stored) EnableHelloResult.Enabled else EnableHelloResult.StoreFailed
+                outcome to committed.keyIdToDelete
+            }
+        }
+        WindowsHelloKeyWrap.deletePassportKeyBestEffort(keyIdToDelete)
+        return result
+    }
+
+    /** Removes the Windows Hello wrapped key; the passphrase remains required to unlock. */
+    suspend fun disableWindowsHello(): Boolean {
+        val (fileRemoved, keyIdToDelete) = mutex.withLock {
+            val removed = WindowsHelloKeyWrap.removeBlobForDisable()
+            windowsHelloEnabled.value = WindowsHelloKeyWrap.isConfigured()
+            removed
+        }
+        WindowsHelloKeyWrap.deletePassportKeyBestEffort(keyIdToDelete)
+        return fileRemoved
+    }
+
+    /** Verifies with Windows Hello and unlocks the master key without asking for the passphrase. */
+    suspend fun unlockWithWindowsHello(reason: String): UnlockHelloResult {
+        val ready = when (val prep = prepareWindowsHelloUnlock()) {
+            is HelloUnlockPrep.Ready -> prep
+            is HelloUnlockPrep.EarlyExit -> {
+                WindowsHelloKeyWrap.deletePassportKeyBestEffort(prep.keyIdToDelete)
+                return prep.result
+            }
+        }
+        when (WindowsHello.checkKeyPresence(ready.helloBlob.keyId)) {
+            HelloKeyPresence.MISSING -> {
+                mutex.withLock { windowsHelloEnabled.value = false }
+                return UnlockHelloResult.KeyMissing
+            }
+            HelloKeyPresence.UNKNOWN -> return UnlockHelloResult.Unavailable
+            HelloKeyPresence.PRESENT -> Unit
+        }
+        val unwrapped = WindowsHelloKeyWrap.unwrap(ready.helloBlob, ready.masterBlobHash, reason)
+        return completeWindowsHelloUnlock(unwrapped, ready.masterBlobHash)
+    }
+
+    private sealed interface HelloUnlockPrep {
+        data class Ready(
+            val helloBlob: WindowsHelloKeyWrap.HelloKeyBlob,
+            val masterBlobHash: ByteArray,
+        ) : HelloUnlockPrep
+
+        data class EarlyExit(
+            val result: UnlockHelloResult,
+            val keyIdToDelete: String? = null,
+        ) : HelloUnlockPrep
+    }
+
+    private suspend fun prepareWindowsHelloUnlock(): HelloUnlockPrep = mutex.withLock {
+        if (!isEnabled()) {
+            windowsHelloEnabled.value = false
+            return@withLock HelloUnlockPrep.EarlyExit(UnlockHelloResult.Failed)
+        }
+        if (!isLocked()) return@withLock HelloUnlockPrep.EarlyExit(UnlockHelloResult.Unlocked)
+        val masterBlob = readBlob() ?: return@withLock HelloUnlockPrep.EarlyExit(UnlockHelloResult.Failed)
+        if (masterBlobNeedsPassphraseUpgrade(masterBlob)) {
+            return@withLock HelloUnlockPrep.EarlyExit(UnlockHelloResult.PassphraseUpgradeRequired)
+        }
+        val masterBlobHash = masterBlobSha256() ?: return@withLock HelloUnlockPrep.EarlyExit(UnlockHelloResult.Failed)
+        when (val read = WindowsHelloKeyWrap.readBlobForUnwrap()) {
+            is WindowsHelloKeyWrap.ReadBlobResult.Ready -> HelloUnlockPrep.Ready(read.blob, masterBlobHash)
+            WindowsHelloKeyWrap.ReadBlobResult.KeyMissing -> {
+                windowsHelloEnabled.value = false
+                HelloUnlockPrep.EarlyExit(UnlockHelloResult.KeyMissing)
+            }
+            is WindowsHelloKeyWrap.ReadBlobResult.BlobCorrupt -> {
+                windowsHelloEnabled.value = false
+                HelloUnlockPrep.EarlyExit(UnlockHelloResult.BlobCorrupt, read.keyIdToDelete)
+            }
+        }
+    }
+
+    private fun masterBlobNeedsPassphraseUpgrade(blob: WrappedKeyBlob): Boolean {
+        if (blob.params.isWeakerThan(targetKdfParams)) return true
+        if (!blob.osSecret) {
+            val secret = loadOsSecret()
+            if (secret != null) {
+                secret.fill(0)
+                return true
+            }
+        }
+        return false
+    }
+
+    private suspend fun completeWindowsHelloUnlock(
+        unwrapResult: WindowsHelloKeyWrap.UnwrapResult,
+        expectedMasterBlobHash: ByteArray,
+    ): UnlockHelloResult = mutex.withLock {
+        when (unwrapResult) {
+            is WindowsHelloKeyWrap.UnwrapResult.Success -> installHelloUnlockedKey(unwrapResult.key, expectedMasterBlobHash)
+            WindowsHelloKeyWrap.UnwrapResult.Canceled -> UnlockHelloResult.Canceled
+            WindowsHelloKeyWrap.UnwrapResult.Unavailable -> UnlockHelloResult.Unavailable
+            WindowsHelloKeyWrap.UnwrapResult.Failed -> UnlockHelloResult.Failed
+            WindowsHelloKeyWrap.UnwrapResult.KeyMissing -> {
+                windowsHelloEnabled.value = false
+                UnlockHelloResult.KeyMissing
+            }
+            WindowsHelloKeyWrap.UnwrapResult.BlobCorrupt -> {
+                windowsHelloEnabled.value = false
+                UnlockHelloResult.BlobCorrupt
+            }
+        }
+    }
+
+    private fun installHelloUnlockedKey(
+        key: WipeableAesKey,
+        expectedMasterBlobHash: ByteArray,
+    ): UnlockHelloResult {
+        if (!isLocked()) {
+            key.destroy()
+            return UnlockHelloResult.Unlocked
+        }
+        val currentHash = masterBlobSha256()
+        val masterBlob = readBlob()
+        if (currentHash == null || !currentHash.contentEquals(expectedMasterBlobHash) || masterBlob == null) {
+            key.destroy()
+            return UnlockHelloResult.Failed
+        }
+        DesktopMasterKey.installMasterKey(key, helloSourceDescription(masterBlob.osSecret))
+        state.value = Status.UNLOCKED
+        scheduleAutoLock()
+        return UnlockHelloResult.Unlocked
+    }
+
     /**
      * Turns the lock on: wraps the current master key (creating one if this
      * is a fresh install) under the passphrase and deletes every unprotected
@@ -148,17 +358,23 @@ object PassphraseLock {
      * writes are strict, and the stores are re-encrypted from memory once
      * [isEnabled] is true.
      */
-    suspend fun enable(passphrase: CharArray, params: KdfParams = targetKdfParams) = mutex.withLock {
-        check(!isEnabled()) { "A passphrase is already set" }
-        val key = DesktopMasterKey.masterKeyForWrapping()
-        AmberDesktop.loadAllStores()
-        val osSecret = obtainOsSecret()
-        writeBlob(key, passphrase, params, osSecret)
-        DesktopMasterKey.removeUnprotectedCopies()
-        DesktopMasterKey.installMasterKey(key, sourceDescription(osSecret != null))
-        AmberDesktop.rewriteAllStores()
-        state.value = Status.UNLOCKED
-        scheduleAutoLock()
+    suspend fun enable(passphrase: CharArray, params: KdfParams = targetKdfParams) {
+        val leftoverHelloKeyId = mutex.withLock {
+            check(!isEnabled()) { "A passphrase is already set" }
+            val (_, keyId) = WindowsHelloKeyWrap.removeBlobForDisable()
+            windowsHelloEnabled.value = false
+            val key = DesktopMasterKey.masterKeyForWrapping()
+            AmberDesktop.loadAllStores()
+            val osSecret = obtainOsSecret()
+            writeBlob(key, passphrase, params, osSecret)
+            DesktopMasterKey.removeUnprotectedCopies()
+            DesktopMasterKey.installMasterKey(key, sourceDescription(osSecret != null))
+            AmberDesktop.rewriteAllStores()
+            state.value = Status.UNLOCKED
+            scheduleAutoLock()
+            keyId
+        }
+        WindowsHelloKeyWrap.deletePassportKeyBestEffort(leftoverHelloKeyId)
     }
 
     /**
@@ -225,21 +441,28 @@ object PassphraseLock {
      * Rewraps the master key under a new passphrase; false when [old] is wrong.
      * It rewraps with the very secret that just unwrapped the blob: reading the
      * store again could fail now and silently drop the second factor, or
-     * replace the secret the current blob still needs.
+     * replace the secret the current blob still needs. Also disables Windows
+     * Hello so an old Hello grant cannot outlive a passphrase rotation.
      */
-    suspend fun changePassphrase(old: CharArray, new: CharArray, params: KdfParams = targetKdfParams): Boolean = mutex.withLock {
-        val blob = readBlob() ?: return false
-        val (key, unwrapSecret) = unwrap(blob, old) ?: return false
-        val osSecret = unwrapSecret ?: obtainOsSecret()
-        try {
-            writeBlob(key, new, params, osSecret)
-        } finally {
-            osSecret?.fill(0)
+    suspend fun changePassphrase(old: CharArray, new: CharArray, params: KdfParams = targetKdfParams): Boolean {
+        val (changed, removedHelloKeyId) = mutex.withLock {
+            val blob = readBlob() ?: return@withLock false to null
+            val (key, unwrapSecret) = unwrap(blob, old) ?: return@withLock false to null
+            val osSecret = unwrapSecret ?: obtainOsSecret()
+            try {
+                writeBlob(key, new, params, osSecret)
+            } finally {
+                osSecret?.fill(0)
+            }
+            val (_, keyId) = WindowsHelloKeyWrap.removeBlobForDisable()
+            windowsHelloEnabled.value = WindowsHelloKeyWrap.isConfigured()
+            DesktopMasterKey.installMasterKey(key, sourceDescription(osSecret != null))
+            state.value = Status.UNLOCKED
+            scheduleAutoLock()
+            true to keyId
         }
-        DesktopMasterKey.installMasterKey(key, sourceDescription(osSecret != null))
-        state.value = Status.UNLOCKED
-        scheduleAutoLock()
-        return true
+        WindowsHelloKeyWrap.deletePassportKeyBestEffort(removedHelloKeyId)
+        return changed
     }
 
     /** Restarts the auto-lock countdown; call on user/signing activity. */
@@ -305,7 +528,13 @@ object PassphraseLock {
      * next unlock retries.
      */
     @Suppress("NoComments")
-    private fun upgrade(blob: WrappedKeyBlob, key: SecretKey, passphrase: CharArray, unwrapSecret: ByteArray?) {
+    private fun upgrade(
+        blob: WrappedKeyBlob,
+        key: SecretKey,
+        passphrase: CharArray,
+        unwrapSecret: ByteArray?,
+        refreshInstalledKey: Boolean = true,
+    ) {
         try {
             val weakKdf = blob.params.isWeakerThan(targetKdfParams)
             if (blob.osSecret && !weakKdf) return
@@ -318,10 +547,22 @@ object PassphraseLock {
             } finally {
                 osSecret?.fill(0)
             }
-            DesktopMasterKey.installMasterKey(key, sourceDescription(osSecret != null))
+            rebindHelloAfterMasterBlobWrite(key)
+            if (refreshInstalledKey) {
+                DesktopMasterKey.installMasterKey(key, sourceDescription(osSecret != null))
+            }
             AmberLogger.i("PassphraseLock", "Rehashed the wrapped master key (second factor: ${osSecret != null})")
         } catch (e: Exception) {
             AmberLogger.e("PassphraseLock", "Failed to rehash the wrapped master key", e)
+        }
+    }
+
+    private fun rebindHelloAfterMasterBlobWrite(key: SecretKey) {
+        if (!WindowsHelloKeyWrap.isConfigured()) return
+        val newHash = masterBlobSha256()
+        if (newHash == null || !WindowsHelloKeyWrap.rebindToMasterBlob(key, newHash)) {
+            WindowsHelloKeyWrap.clear()
+            windowsHelloEnabled.value = WindowsHelloKeyWrap.isConfigured()
         }
     }
 
@@ -352,6 +593,13 @@ object PassphraseLock {
     } else {
         SOURCE_DESCRIPTION
     }
+
+    private fun helloSourceDescription(osSecret: Boolean): String = "${sourceDescription(osSecret)} + Windows Hello"
+
+    private fun masterBlobSha256(): ByteArray? = runCatching {
+        if (!blobFile.exists()) return null
+        MessageDigest.getInstance("SHA-256").digest(blobFile.readBytes())
+    }.getOrNull()
 
     @Suppress("NoComments")
     private fun readBlob(): WrappedKeyBlob? = if (!blobFile.exists()) {

@@ -1187,4 +1187,21 @@ Yapabilecekleriniz:
     <string name="response_too_large_for_intent">Yanıt uygulamaya geri gönderilemeyecek kadar büyük. Uygulamanın büyük NIP-55 yüklerini desteklemesi gerekiyor.</string>
     <string name="response_too_large_for_clipboard">Sonuç panoya kopyalanamayacak kadar büyük.</string>
     <string name="response_delivery_failed">Yanıt uygulamaya geri gönderilemedi.</string>
+    <string name="d_windows_hello">Windows Hello ile kilidi aç</string>
+    <string name="d_windows_hello_sub">Amber kilidini açmak için Windows Hello ile korunan bir anahtar (PIN, parmak izi veya yüz tanıma) kullanın. Parolanız yedek yöntem olarak çalışmaya devam eder.</string>
+    <string name="d_windows_hello_not_configured">Amber kilidini PIN, parmak izi veya yüz tanıma ile açmak için Windows Ayarları'ndan Windows Hello'yu kurun.</string>
+    <string name="d_windows_hello_prompt_unlock">Amber kilidini aç</string>
+    <string name="d_windows_hello_prompt_enable">Amber için hızlı kilit açmayı etkinleştirmek üzere Windows Hello'yu onaylayın</string>
+    <string name="d_windows_hello_prompt_logout">Bu hesaptan çıkış yapmak için kimliğinizi doğrulayın</string>
+    <string name="d_windows_hello_enabled">Windows Hello ile kilit açma etkinleştirildi</string>
+    <string name="d_windows_hello_disabled">Windows Hello ile kilit açma devre dışı bırakıldı</string>
+    <string name="d_windows_hello_failed">Windows Hello doğrulaması başarısız oldu</string>
+    <string name="d_windows_hello_key_missing">Windows Hello kilit açma anahtarı bulunamadı. Parolanızla kilidi açın ve Ayarlar'da Windows Hello'yu yeniden etkinleştirin.</string>
+    <string name="d_windows_hello_store_failed">Windows Hello kilit açma anahtarı kaydedilemedi</string>
+    <string name="d_windows_hello_confirm">Windows Hello ile doğrula</string>
+    <string name="d_windows_hello_corrupt">Windows Hello kilit açma dosyası bozulmuştu ve kenara alındı. Parolanızla kilidi açın ve Ayarlar'da Windows Hello'yu yeniden etkinleştirin.</string>
+    <string name="d_windows_hello_disable_failed">Windows Hello kilit açma anahtarı kaldırılamadı</string>
+    <string name="d_windows_hello_upgrade_required">Windows Hello'yu kullanmadan önce Amber'ın anahtar koruması yükseltmesini tamamlamak için parolanızla bir kez kilidi açın.</string>
+    <string name="d_windows_hello_enable_passphrase">Önce parolanızı girin, ardından Windows Hello'yu onaylayın.</string>
+    <string name="d_change_passphrase_disables_hello">Parolanızı değiştirmek, siz yeniden etkinleştirene kadar Windows Hello ile kilit açmayı kapatır.</string>
 </resources>

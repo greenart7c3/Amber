@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +45,9 @@ import com.greenart7c3.nostrsigner.commonsui.d_policy_sign_all
 import com.greenart7c3.nostrsigner.commonsui.d_public_key
 import com.greenart7c3.nostrsigner.commonsui.d_saved
 import com.greenart7c3.nostrsigner.commonsui.d_switch
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_confirm
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_failed
+import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_prompt_logout
 import com.greenart7c3.nostrsigner.commonsui.d_working
 import com.greenart7c3.nostrsigner.commonsui.d_wrong_passphrase
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
@@ -53,8 +57,13 @@ import com.greenart7c3.nostrsigner.desktop.Session
 import com.greenart7c3.nostrsigner.desktop.core.AccountRecord
 import com.greenart7c3.nostrsigner.desktop.core.DesktopAccount
 import com.greenart7c3.nostrsigner.desktop.core.PassphraseLock
+import com.greenart7c3.nostrsigner.desktop.core.WindowsHello
+import com.greenart7c3.nostrsigner.desktop.core.WindowsHelloResult
 import com.greenart7c3.nostrsigner.desktop.core.toShortenHex
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -177,25 +186,31 @@ internal fun LogoutConfirmDialog(
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val helloEnabled by PassphraseLock.windowsHelloEnabled.collectAsState()
+    var helloAvailable by remember { mutableStateOf(false) }
     var passphrase by remember { mutableStateOf("") }
     var loggingOut by remember { mutableStateOf(false) }
+
+    LaunchedEffect(helloEnabled) {
+        helloAvailable = if (helloEnabled && WindowsHello.isSupportedPlatform()) {
+            withContext(Dispatchers.IO) { WindowsHello.isAvailable() }
+        } else {
+            false
+        }
+    }
 
     AlertDialog(
         onDismissRequest = { if (!loggingOut) onDismiss() },
         title = { Text(stringResource(Res.string.d_log_out_q)) },
         text = {
-            Column {
-                Text(stringResource(Res.string.d_log_out_confirm))
-                Spacer(Modifier.height(8.dp))
-                Text(stringResource(Res.string.d_log_out_passphrase))
-                Spacer(Modifier.height(4.dp))
-                PassphraseField(
-                    label = Res.string.d_passphrase,
-                    value = passphrase,
-                    onValueChange = { passphrase = it },
-                    enabled = !loggingOut,
-                )
-            }
+            LogoutConfirmBody(
+                passphrase = passphrase,
+                onPassphraseChange = { passphrase = it },
+                showHello = helloEnabled && helloAvailable,
+                loggingOut = loggingOut,
+                onBusyChange = { loggingOut = it },
+                onVerify = onConfirm,
+            )
         },
         confirmButton = {
             AmberTextButton(
@@ -221,6 +236,78 @@ internal fun LogoutConfirmDialog(
             )
         },
     )
+}
+
+@Composable
+private fun LogoutConfirmBody(
+    passphrase: String,
+    onPassphraseChange: (String) -> Unit,
+    showHello: Boolean,
+    loggingOut: Boolean,
+    onBusyChange: (Boolean) -> Unit,
+    onVerify: () -> Unit,
+) {
+    Column {
+        Text(stringResource(Res.string.d_log_out_confirm))
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(Res.string.d_log_out_passphrase))
+        Spacer(Modifier.height(4.dp))
+        PassphraseField(
+            label = Res.string.d_passphrase,
+            value = passphrase,
+            onValueChange = onPassphraseChange,
+            enabled = !loggingOut,
+            autoFocus = true,
+        )
+        if (showHello) {
+            Spacer(Modifier.height(10.dp))
+            LogoutHelloButton(
+                enabled = !loggingOut,
+                onBusyChange = onBusyChange,
+                onVerify = onVerify,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LogoutHelloButton(
+    enabled: Boolean,
+    onBusyChange: (Boolean) -> Unit,
+    onVerify: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    AmberOutlinedButton(
+        text = stringResource(Res.string.d_windows_hello_confirm),
+        fillWidth = true,
+        enabled = enabled,
+        modifier = modifier,
+        onClick = {
+            onBusyChange(true)
+            scope.launch {
+                try {
+                    if (verifyWindowsHelloForLogout()) onVerify()
+                } finally {
+                    onBusyChange(false)
+                }
+            }
+        },
+    )
+}
+
+private suspend fun verifyWindowsHelloForLogout(): Boolean {
+    val reason = getString(Res.string.d_windows_hello_prompt_logout)
+    return when (withContext(Dispatchers.IO) { WindowsHello.verify(reason) }) {
+        WindowsHelloResult.VERIFIED -> true
+        WindowsHelloResult.CANCELED -> false
+        WindowsHelloResult.UNAVAILABLE,
+        WindowsHelloResult.FAILED,
+        -> {
+            Toaster.toast(getString(Res.string.d_windows_hello_failed))
+            false
+        }
+    }
 }
 
 private suspend fun verifyPassphrase(passphrase: String): Boolean = try {

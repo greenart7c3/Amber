@@ -1188,4 +1188,21 @@ Cosa puoi fare:
     <string name="response_too_large_for_intent">La risposta è troppo grande per essere inviata all'app. L'app deve supportare i payload grandi NIP-55.</string>
     <string name="response_too_large_for_clipboard">Il risultato è troppo grande per essere copiato negli appunti.</string>
     <string name="response_delivery_failed">Impossibile inviare la risposta all'app.</string>
+    <string name="d_windows_hello">Sblocca con Windows Hello</string>
+    <string name="d_windows_hello_sub">Usa una chiave protetta da Windows Hello (PIN, impronta o volto) per sbloccare Amber. La tua passphrase continua a funzionare come alternativa.</string>
+    <string name="d_windows_hello_not_configured">Configura Windows Hello nelle Impostazioni di Windows per sbloccare Amber con PIN, impronta o volto.</string>
+    <string name="d_windows_hello_prompt_unlock">Sblocca Amber</string>
+    <string name="d_windows_hello_prompt_enable">Conferma Windows Hello per abilitare lo sblocco rapido di Amber</string>
+    <string name="d_windows_hello_prompt_logout">Conferma la tua identità per uscire da questo account</string>
+    <string name="d_windows_hello_enabled">Sblocco con Windows Hello abilitato</string>
+    <string name="d_windows_hello_disabled">Sblocco con Windows Hello disabilitato</string>
+    <string name="d_windows_hello_failed">Verifica Windows Hello non riuscita</string>
+    <string name="d_windows_hello_key_missing">Chiave di sblocco di Windows Hello non trovata. Sblocca con la tua passphrase e riattiva Windows Hello nelle Impostazioni.</string>
+    <string name="d_windows_hello_store_failed">Impossibile salvare la chiave di sblocco di Windows Hello</string>
+    <string name="d_windows_hello_confirm">Verifica con Windows Hello</string>
+    <string name="d_windows_hello_corrupt">Il file di sblocco di Windows Hello era danneggiato ed è stato spostato da parte. Sblocca con la tua passphrase e riattiva Windows Hello nelle Impostazioni.</string>
+    <string name="d_windows_hello_disable_failed">Impossibile rimuovere la chiave di sblocco di Windows Hello</string>
+    <string name="d_windows_hello_upgrade_required">Sblocca una volta con la tua passphrase per completare l'aggiornamento della protezione delle chiavi di Amber prima di usare Windows Hello.</string>
+    <string name="d_windows_hello_enable_passphrase">Inserisci prima la tua passphrase, poi conferma Windows Hello.</string>
+    <string name="d_change_passphrase_disables_hello">La modifica della passphrase disattiva lo sblocco con Windows Hello finché non lo riattivi.</string>
 </resources>

@@ -55,6 +55,7 @@ import com.greenart7c3.nostrsigner.desktop.core.RelayConnections
 import com.greenart7c3.nostrsigner.desktop.core.SettingsStore
 import com.greenart7c3.nostrsigner.desktop.core.Strings
 import com.greenart7c3.nostrsigner.desktop.core.UriLaunch
+import com.greenart7c3.nostrsigner.desktop.core.WindowsHello
 import com.greenart7c3.nostrsigner.desktop.core.allowsQuickApprove
 import com.greenart7c3.nostrsigner.desktop.core.describe
 import com.greenart7c3.nostrsigner.desktop.core.dropPending
@@ -70,7 +71,12 @@ import com.greenart7c3.nostrsigner.desktop.ui.RequestNotificationPopup
 import com.greenart7c3.nostrsigner.desktop.ui.amberIconPainter
 import com.greenart7c3.nostrsigner.desktop.ui.handleShortcut
 import com.greenart7c3.nostrsigner.desktop.ui.initialWindowSize
+import com.sun.jna.Native
+import com.sun.jna.Pointer
 import java.awt.Dimension
+import java.awt.Window
+import java.util.concurrent.atomic.AtomicReference
+import javax.swing.SwingUtilities
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
@@ -539,6 +545,12 @@ private fun ApplicationScope.AmberMainWindow(
         LaunchedEffect(Unit) {
             window.minimumSize = Dimension(MIN_WINDOW_SIZE.width.value.toInt(), MIN_WINDOW_SIZE.height.value.toInt())
         }
+        if (AutoStart.isWindows) {
+            DisposableEffect(window) {
+                WindowsHello.windowHandleProvider = { windowPointer(window) }
+                onDispose { WindowsHello.windowHandleProvider = { null } }
+            }
+        }
         val focused = LocalWindowInfo.current.isWindowFocused
         LaunchedEffect(focused) { DesktopTray.windowFocused.value = focused }
         key(language) {
@@ -548,6 +560,18 @@ private fun ApplicationScope.AmberMainWindow(
         }
     }
 }
+
+private fun windowPointer(window: Window): Pointer? = runCatching {
+    if (SwingUtilities.isEventDispatchThread()) {
+        if (window.isDisplayable) Native.getWindowPointer(window) else null
+    } else {
+        val ref = AtomicReference<Pointer?>(null)
+        SwingUtilities.invokeAndWait {
+            if (window.isDisplayable) ref.set(Native.getWindowPointer(window))
+        }
+        ref.get()
+    }
+}.getOrNull()
 
 private fun answerFromNotification(request: PendingBunkerRequest, approve: Boolean) {
     if (AmberDesktop.engine.pending.value.none { it.isSameEntry(request) }) return

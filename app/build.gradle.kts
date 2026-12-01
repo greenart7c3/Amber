@@ -1,5 +1,8 @@
 import java.io.FileInputStream
 import java.util.Properties
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
     alias(libs.plugins.androidApplication)
@@ -300,6 +303,23 @@ tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
 }
 tasks.withType<dev.detekt.gradle.DetektCreateBaselineTask>().configureEach {
     detektVariantClasspath(name)?.let { classpath.setFrom(it) }
+}
+
+// Every `:app` variant compiles the same ~300 Compose files in the single shared
+// Kotlin daemon. Cap concurrent `:app` Kotlin compilations at 2 so multi-variant
+// builds (Kover coverage, release builds) never pile 4+ full compiles onto the
+// daemon at once and hit OutOfMemoryError.
+abstract class AppKotlinCompileLimiter : BuildService<BuildServiceParameters.None>
+
+val appKotlinCompileLimiter = gradle.sharedServices.registerIfAbsent(
+    "appKotlinCompileLimiter",
+    AppKotlinCompileLimiter::class.java,
+) {
+    maxParallelUsages.set(2)
+}
+
+tasks.withType<KotlinCompile>().configureEach {
+    usesService(appKotlinCompileLimiter)
 }
 
 ksp {

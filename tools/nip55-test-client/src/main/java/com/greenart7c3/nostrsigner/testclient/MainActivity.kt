@@ -195,6 +195,9 @@ class MainActivity : Activity() {
             "8. Resolver: NIP44_V3 Encrypt + Decrypt" to { runResolverNip44v3() },
             "9. Run All ContentResolver Tests" to { runAllResolverTests() },
             "10. Legacy Inline Intent (Expect Fail >1MB)" to { launchSignEventIntent(returnType = null, useStreaming = false) },
+            "11. Oversized Inline Reply (380KB, no accept_result_uri)" to { launchOversizedInlineReplyIntent() },
+            "12. Oversized Clipboard Fallback (380KB, no caller/callback)" to { launchOversizedClipboardIntent() },
+            "13. Oversized Inline Resolver (2MB, no accept_result_uri)" to { runOversizedInlineResolver() },
             "Clear Log" to {
                 logBuffer.clear()
                 logTextView.text = ""
@@ -445,6 +448,14 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
 
         val elapsedMs = System.currentTimeMillis() - pendingIntentStartMs
+        if (requestCode == REQ_OVERSIZED_REPLY) {
+            if (resultCode == RESULT_CANCELED) {
+                appendLog("[PASS] Oversized inline reply canceled cleanly (RESULT_CANCELED, no crash, ${elapsedMs}ms)")
+            } else {
+                appendLog("[FAIL] Oversized inline reply returned unexpected resultCode=$resultCode (${elapsedMs}ms)")
+            }
+            return
+        }
         if (requestCode == REQ_LEGACY_INLINE && resultCode != RESULT_OK) {
             appendLog("[PASS] Legacy inline Intent did not return RESULT_OK (code=$resultCode, ${elapsedMs}ms)")
             return
@@ -599,6 +610,90 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun launchOversizedInlineReplyIntent() {
+        val signer = requireSigner() ?: return
+        val pubkey = requirePubkey() ?: return
+        val sizeBytes = SIZE_380_KB
+        appendLog("[INFO] Launching 380 KB inline sign_event WITHOUT accept_result_uri (expect Amber Dialog + RESULT_CANCELED)...")
+        ioExecutor.execute {
+            try {
+                val (_, unsignedJson) = Nip55PayloadClient.buildUnsignedEventJson(pubkey, sizeBytes)
+                val intent = Nip55PayloadClient.buildSignEventIntent(
+                    signerPackage = signer,
+                    id = "oversized-reply-${System.currentTimeMillis()}",
+                    currentUserHex = pubkey,
+                    payloadOrUri = unsignedJson,
+                    useStreaming = false,
+                    returnType = null,
+                )
+                runOnUiThread {
+                    pendingIntentStartMs = System.currentTimeMillis()
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(intent, REQ_OVERSIZED_REPLY)
+                }
+            } catch (t: Throwable) {
+                runOnUiThread { appendLog("[FAIL] Oversized inline reply launch failed: ${t.javaClass.simpleName}: ${t.message}") }
+            }
+        }
+    }
+
+    private fun launchOversizedClipboardIntent() {
+        val signer = requireSigner() ?: return
+        val pubkey = requirePubkey() ?: return
+        val sizeBytes = SIZE_380_KB
+        appendLog("[INFO] Launching 380 KB fire-and-forget sign_event (returnType=event, no callback -> expect clipboard Dialog)...")
+        ioExecutor.execute {
+            try {
+                val (_, unsignedJson) = Nip55PayloadClient.buildUnsignedEventJson(pubkey, sizeBytes)
+                val intent = Nip55PayloadClient.buildSignEventIntent(
+                    signerPackage = signer,
+                    id = "oversized-clip-${System.currentTimeMillis()}",
+                    currentUserHex = pubkey,
+                    payloadOrUri = unsignedJson,
+                    useStreaming = false,
+                    returnType = "event",
+                )
+                runOnUiThread {
+                    startActivity(intent)
+                }
+            } catch (t: Throwable) {
+                runOnUiThread { appendLog("[FAIL] Oversized clipboard launch failed: ${t.javaClass.simpleName}: ${t.message}") }
+            }
+        }
+    }
+
+    private fun runOversizedInlineResolver() {
+        val signer = requireSigner() ?: return
+        val pubkey = requirePubkey() ?: return
+        appendLog("[INFO] Running 2 MB staged ContentResolver query WITHOUT accept_result_uri (expect null cursor, no CursorWindow crash)...")
+        ioExecutor.execute {
+            val start = System.currentTimeMillis()
+            try {
+                val (_, unsignedJson) = Nip55PayloadClient.buildUnsignedEventJson(pubkey, SIZE_2_MB)
+                val staged = Nip55PayloadClient.stagePayload(contentResolver, signer, unsignedJson.toByteArray(Charsets.UTF_8))
+                val queryUri = android.net.Uri.parse("content://$signer.SIGN_EVENT?payload_in_uri=1")
+                val cursor = contentResolver.query(queryUri, arrayOf(staged.toString(), "", pubkey), null, null, null)
+                val elapsed = System.currentTimeMillis() - start
+                if (cursor == null) {
+                    runOnUiThread {
+                        appendLog("[PASS] Oversized inline ContentResolver query returned null cleanly without crashing (${elapsed}ms)")
+                    }
+                } else {
+                    val cols = cursor.columnNames.toList()
+                    cursor.close()
+                    runOnUiThread {
+                        appendLog("[FAIL] Oversized inline ContentResolver query unexpectedly returned cursor cols=$cols (${elapsed}ms)")
+                    }
+                }
+            } catch (t: Throwable) {
+                val elapsed = System.currentTimeMillis() - start
+                runOnUiThread {
+                    appendLog("[FAIL] Oversized inline ContentResolver query threw ${t.javaClass.simpleName}: ${t.message} (${elapsed}ms)")
+                }
+            }
+        }
+    }
+
     private fun requireSigner(): String? {
         val signer = selectedSigner
         if (signer == null) {
@@ -642,8 +737,10 @@ class MainActivity : Activity() {
         const val REQ_V3_ENCRYPT = 1004
         const val REQ_V3_DECRYPT = 1005
         const val REQ_LEGACY_INLINE = 1006
+        const val REQ_OVERSIZED_REPLY = 1007
 
         const val SIZE_64_KB = 64 * 1024
+        const val SIZE_380_KB = 380 * 1024
         const val SIZE_2_MB = 2 * 1024 * 1024
         const val SIZE_3_MB = 3 * 1024 * 1024
         const val SIZE_8_MB = 8 * 1024 * 1024

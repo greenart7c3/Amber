@@ -1200,4 +1200,7 @@
     <string name="offline_previous_install_title">你的账户在之前的应用里</string>
     <string name="offline_previous_install_body">Amber Offline 现在是独立的应用，因此启动后是空的。你的账户仍在之前安装的 Amber 应用里：打开它，在那里导出备份，然后在这里使用「从备份恢复」。之后你就可以卸载旧应用了。</string>
     <string name="offline_previous_install_open">打开之前的应用</string>
+    <string name="response_too_large_for_intent">响应内容过大，无法返回给应用。该应用需要支持 NIP-55 大负载传输。</string>
+    <string name="response_too_large_for_clipboard">结果内容过大，无法复制到剪贴板。</string>
+    <string name="response_delivery_failed">无法将响应返回给应用。</string>
 </resources>

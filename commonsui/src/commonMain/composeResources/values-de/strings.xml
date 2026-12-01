@@ -1184,4 +1184,7 @@ Was du tun kannst:
     <string name="offline_previous_install_title">Deine Konten sind in der vorherigen App</string>
     <string name="offline_previous_install_body">Amber Offline ist jetzt eine eigene App und startet deshalb leer. Deine Konten sind weiterhin in der Amber-App, die du vorher installiert hattest: Öffne sie, exportiere dort ein Backup und nutze hier „Aus Backup wiederherstellen“. Danach kannst du die alte App deinstallieren.</string>
     <string name="offline_previous_install_open">Vorherige App öffnen</string>
+    <string name="response_too_large_for_intent">Die Antwort ist zu groß, um sie an die App zurückzusenden. Die App muss große NIP-55-Nutzdaten unterstützen.</string>
+    <string name="response_too_large_for_clipboard">Das Ergebnis ist zu groß, um es in die Zwischenablage zu kopieren.</string>
+    <string name="response_delivery_failed">Die Antwort konnte nicht an die App zurückgesendet werden.</string>
 </resources>

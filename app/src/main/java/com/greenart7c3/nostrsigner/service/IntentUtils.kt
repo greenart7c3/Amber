@@ -1,12 +1,12 @@
 package com.greenart7c3.nostrsigner.service
 
 import android.app.Activity
+import android.app.Activity.RESULT_CANCELED
 import android.app.Activity.RESULT_OK
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Browser
-import android.widget.Toast
 import androidx.collection.LruCache
 import androidx.core.net.toUri
 import com.greenart7c3.nostrsigner.AccountStorage
@@ -19,10 +19,8 @@ import com.greenart7c3.nostrsigner.common.hasAmbiguousRelayTags
 import com.greenart7c3.nostrsigner.common.sanitizeAppName
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.Res
-import com.greenart7c3.nostrsigner.commonsui.event_copied_to_the_clipboard
-import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.nip44v3PayloadText
-import com.greenart7c3.nostrsigner.commonsui.signature_copied_to_the_clipboard
+import com.greenart7c3.nostrsigner.commonsui.response_delivery_failed
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.database.ApplicationEntity
 import com.greenart7c3.nostrsigner.database.ApplicationPermissionsEntity
@@ -34,8 +32,6 @@ import com.greenart7c3.nostrsigner.models.EncryptedDataKind
 import com.greenart7c3.nostrsigner.models.IntentData
 import com.greenart7c3.nostrsigner.models.IntentResultType
 import com.greenart7c3.nostrsigner.models.PrivateZapEncryptedDataKind
-import com.greenart7c3.nostrsigner.models.ReturnType
-import com.greenart7c3.nostrsigner.models.decryptSignerTypes
 import com.greenart7c3.nostrsigner.models.encryptDecryptSignerTypes
 import com.greenart7c3.nostrsigner.service.model.AmberEvent
 import com.greenart7c3.nostrsigner.ui.RememberType
@@ -62,7 +58,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 object IntentUtils {
     private lateinit var accountRepository: AccountRepository
@@ -169,6 +164,8 @@ object IntentUtils {
         _invalidIntents.resetReplayCache()
     }
 
+    private const val MAX_INVALID_INTENT_DATA_CHARS = 4_096
+
     private fun emitInvalid(
         intent: Intent,
         packageName: String?,
@@ -179,11 +176,11 @@ object IntentUtils {
         _invalidIntents.tryEmit(
             InvalidIntentInfo(
                 id = UUID.randomUUID().toString(),
-                dataString = intent.dataString,
+                dataString = intent.dataString?.take(MAX_INVALID_INTENT_DATA_CHARS),
                 callingPackage = packageName,
-                typeExtra = intent.extras?.getString("type"),
+                typeExtra = intent.safeBundleString("type"),
                 message = message,
-                stackTrace = t?.stackTraceToString(),
+                stackTrace = t?.stackTraceToString()?.take(MAX_INVALID_INTENT_DATA_CHARS),
             ),
         )
     }
@@ -223,7 +220,7 @@ object IntentUtils {
         route: String?,
         account: Account,
     ): IntentData? {
-        val payloadUri = intent.extras?.getString(EphemeralPayloadStore.EXTRA_PAYLOAD_URI)
+        val payloadUri = intent.safeBundleString(EphemeralPayloadStore.EXTRA_PAYLOAD_URI)
         val payloadOverride = if (!payloadUri.isNullOrBlank()) {
             when (val staged = consumeStagedIntentPayload(context, packageName, payloadUri, payloadStore)) {
                 is StagedPayloadResult.Ready -> staged.payload
@@ -235,13 +232,13 @@ object IntentUtils {
         } else {
             null
         }
-        val acceptResultUri = intent.getBooleanExtra(EphemeralPayloadStore.EXTRA_ACCEPT_RESULT_URI, false)
+        val acceptResultUri = intent.safeBooleanExtra(EphemeralPayloadStore.EXTRA_ACCEPT_RESULT_URI, false)
         val request = NostrSignerRequestParser.fromExtras(
             uri = intent.data?.toString() ?: "",
             packageName = packageName,
             payloadOverride = payloadOverride,
             acceptResultUri = acceptResultUri,
-        ) { intent.extras?.getString(it) }
+        ) { intent.safeBundleString(it) }
         return buildIntentData(request, intent, packageName, route, account)
     }
 
@@ -261,7 +258,7 @@ object IntentUtils {
             name = displayName(request),
             type = request.type,
             pubKey = request.pubKey,
-            id = intent.extras?.getString("id") ?: "",
+            id = intent.safeBundleString("id") ?: "",
             callBackUrl = request.callbackUrl,
             compression = request.compression,
             returnType = request.returnType,
@@ -401,7 +398,10 @@ object IntentUtils {
         currentLoggedInAccount: Account,
         referrer: Uri? = null,
     ): IntentData? = parseOncePerIntent(intent) {
-        if (isNotNewRequest(intent)) {
+        if (!intent.hasValidExtras()) {
+            emitInvalid(intent, packageName, "Malformed intent extras")
+            null
+        } else if (isNotNewRequest(intent)) {
             null
         } else {
             parseNewRequest(context, intent, packageName, route, currentLoggedInAccount, referrer)
@@ -436,14 +436,17 @@ object IntentUtils {
                 null
             }
             isWebRequest(
-                hasApplicationIdExtra = intent.extras?.getString(Browser.EXTRA_APPLICATION_ID) != null,
+                hasApplicationIdExtra = intent.safeBundleString(Browser.EXTRA_APPLICATION_ID) != null,
                 hasBrowsableCategory = intent.hasCategory(Intent.CATEGORY_BROWSABLE),
                 referrerIsBrowser = isBrowserReferrer(context, referrer),
-                typeExtra = intent.extras?.getString("type"),
+                typeExtra = intent.safeBundleString("type"),
                 dataString = intent.dataString,
             ) -> getIntentDataWithoutExtras(intent.data?.toString() ?: "", intent, packageName, route, account)
             else -> parseNativeIntent(context, intent, packageName, route, account)
         }
+    } catch (e: OutOfMemoryError) {
+        emitInvalid(intent, packageName, "Request payload is too large to process", e)
+        null
     } catch (e: Exception) {
         reportParseError(context, intent, packageName, e)
         null
@@ -458,20 +461,20 @@ object IntentUtils {
 
     private fun isWakeUpWhileBunkerRequestWaits(intent: Intent): Boolean {
         if (intent.dataString != "nostrsigner:") return false
-        val hasTypeOrPayload = !intent.extras?.getString("type").isNullOrBlank() ||
-            !intent.extras?.getString(EphemeralPayloadStore.EXTRA_PAYLOAD_URI).isNullOrBlank()
+        val hasTypeOrPayload = !intent.safeBundleString("type").isNullOrBlank() ||
+            !intent.safeBundleString(EphemeralPayloadStore.EXTRA_PAYLOAD_URI).isNullOrBlank()
         return !hasTypeOrPayload && BunkerRequestUtils.getBunkerRequests().isNotEmpty()
     }
 
     private fun requestIdAssigningOne(intent: Intent): String {
-        if (intent.extras?.getString("id").isNullOrEmpty()) {
+        if (intent.safeBundleString("id").isNullOrEmpty()) {
             intent.putExtra("id", UUID.randomUUID().toString())
         }
-        return intent.extras?.getString("id") ?: ""
+        return intent.safeBundleString("id") ?: ""
     }
 
     private suspend fun currentUserAccount(context: Context, intent: Intent): Account? {
-        val currentUser = intent.getStringExtra("current_user") ?: return null
+        val currentUser = intent.safeStringExtra("current_user") ?: return null
         return AccountStorage.load(context, parsePubKey(currentUser))
     }
 
@@ -512,62 +515,90 @@ object IntentUtils {
         onLoading: (Boolean) -> Unit,
         onRemoveIntentData: (List<IntentData>, IntentResultType) -> Unit,
     ) {
-        val (intentData, packageName, event, value) = reply
-        val (rememberType, kind, signPolicy, permissions, appName, shouldCloseApplication, deleteAfter, relay, decryptTypeScope) = approval
-        val key = "$packageName"
         onLoading(true)
         appScope.launch {
             try {
-                val daos = accountRepository.daos(account.npub)
-                val application = daos.applicationDao.getByKey(key) ?: IntentResponse.newApplication(
-                    key = key,
-                    name = appName ?: packageName?.let { installedAppName(context, it) } ?: "",
-                    account = account,
-                    closeApplication = shouldCloseApplication != false,
-                    deleteAfter = deleteAfter,
-                )
-                application.application.isConnected = true
-
-                if (signPolicy != null) {
-                    AmberUtils.configureSignPolicy(application, signPolicy, key, permissions)
+                val delivered = try {
+                    deliverIntentResult(
+                        context = context,
+                        activity = mainActivity(),
+                        payloadStore = payloadStore,
+                        reply = reply,
+                        copyToClipboard = copyToClipboard,
+                        onDismissClose = { closeActivity(mainActivity()) },
+                    )
+                } catch (e: OutOfMemoryError) {
+                    AmberLog.e(Amber.TAG, "Out of memory sending intent result", e)
+                    mainActivity()?.setResult(RESULT_CANCELED)
+                    showResponseErrorDialog(Res.string.response_delivery_failed) { closeActivity(mainActivity()) }
+                    false
                 }
-
-                if (rememberType != RememberType.NEVER) {
-                    appScope.launch {
-                        AmberUtils.acceptPermission(
-                            application = application,
-                            key = key,
-                            type = intentData.type,
-                            kind = kind,
-                            rememberType = rememberType,
-                            relay = relay,
-                            encryptedData = intentData.encryptedData,
-                            decryptTypeScope = decryptTypeScope,
-                        )
-                    }
+                if (delivered) {
+                    persistApprovalAndHistory(context, account, reply, approval)
                 }
-
-                if (intentData.type == SignerType.GET_PUBLIC_KEY) {
-                    rememberPublicKeyGrant(application, key, shouldCloseApplication)
-                }
-
-                if (packageName != null) {
-                    daos.permissionWriteDao.insertApplicationWithPermissions(application)
-                    persistNativeAppMetadata(context, account, packageName)
-                    val content = IntentResponse.historyContent(intentData, accepted = true, event = event, value = value)
-                    val entry = IntentResponse.historyEntry(intentData, key, kind, accepted = true, content = content)
-                    appScope.launch {
-                        accountRepository.getHistoryDatabase(account.npub).dao().addHistory(listOf(entry), account.npub)
-                    }
-                }
-                deliverResult(context, packageName, copyToClipboard, intentData, event, value)
-                onRemoveIntentData(listOf(intentData), IntentResultType.REMOVE)
-                mainActivity()?.let {
-                    it.intent = null
-                    it.finishAndRemoveTask()
+                onRemoveIntentData(listOf(reply.intentData), IntentResultType.REMOVE)
+                if (delivered) {
+                    finishActivitySafely(
+                        activity = mainActivity(),
+                        onCloseRequested = { closeActivity(mainActivity()) },
+                    )
                 }
             } finally {
                 onLoading(false)
+            }
+        }
+    }
+
+    private suspend fun persistApprovalAndHistory(
+        context: Context,
+        account: Account,
+        reply: IntentReply,
+        approval: IntentApproval,
+    ) {
+        val intentData = reply.intentData
+        val packageName = reply.packageName
+        val (rememberType, kind, signPolicy, permissions, appName, shouldCloseApplication, deleteAfter, relay, decryptTypeScope) = approval
+        val key = "$packageName"
+        val daos = accountRepository.daos(account.npub)
+        val application = daos.applicationDao.getByKey(key) ?: IntentResponse.newApplication(
+            key = key,
+            name = appName ?: packageName?.let { installedAppName(context, it) } ?: "",
+            account = account,
+            closeApplication = shouldCloseApplication != false,
+            deleteAfter = deleteAfter,
+        )
+        application.application.isConnected = true
+
+        if (signPolicy != null) {
+            AmberUtils.configureSignPolicy(application, signPolicy, key, permissions)
+        }
+
+        if (rememberType != RememberType.NEVER) {
+            appScope.launch {
+                AmberUtils.acceptPermission(
+                    application = application,
+                    key = key,
+                    type = intentData.type,
+                    kind = kind,
+                    rememberType = rememberType,
+                    relay = relay,
+                    encryptedData = intentData.encryptedData,
+                    decryptTypeScope = decryptTypeScope,
+                )
+            }
+        }
+
+        if (intentData.type == SignerType.GET_PUBLIC_KEY) {
+            rememberPublicKeyGrant(application, key, shouldCloseApplication)
+        }
+
+        if (packageName != null) {
+            daos.permissionWriteDao.insertApplicationWithPermissions(application)
+            persistNativeAppMetadata(context, account, packageName)
+            val content = IntentResponse.historyContent(intentData, accepted = true, event = reply.event, value = reply.value)
+            val entry = IntentResponse.historyEntry(intentData, key, kind, accepted = true, content = content)
+            appScope.launch {
+                accountRepository.getHistoryDatabase(account.npub).dao().addHistory(listOf(entry), account.npub)
             }
         }
     }
@@ -594,34 +625,6 @@ object IntentUtils {
                     0,
                 ),
             )
-        }
-    }
-
-    private suspend fun deliverResult(
-        context: Context,
-        packageName: String?,
-        copyToClipboard: suspend (text: String, sensitive: Boolean) -> Unit,
-        intentData: IntentData,
-        event: String,
-        value: String,
-    ) {
-        if (packageName != null) {
-            val intent = Intent()
-            applyNativeResultExtras(intent, context, packageName, intentData, event, value, payloadStore)
-            mainActivity()?.setResult(RESULT_OK, intent)
-        } else if (!intentData.callBackUrl.isNullOrBlank()) {
-            val intent = Intent(Intent.ACTION_VIEW)
-            intent.data = (intentData.callBackUrl + Uri.encode(IntentResponse.callbackPayload(intentData, event, value))).toUri()
-            context.startActivity(intent)
-        } else {
-            val isSignature = intentData.returnType == ReturnType.SIGNATURE
-            val result = if (isSignature) value else event
-            val message = getStringBlocking(if (isSignature) Res.string.signature_copied_to_the_clipboard else Res.string.event_copied_to_the_clipboard)
-            val resultIsPlaintext = intentData.type in decryptSignerTypes
-            withContext(Dispatchers.Main) {
-                copyToClipboard(result, resultIsPlaintext)
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-            }
         }
     }
 

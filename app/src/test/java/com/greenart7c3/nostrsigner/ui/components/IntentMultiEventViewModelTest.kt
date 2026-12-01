@@ -3,7 +3,10 @@ package com.greenart7c3.nostrsigner.ui.components
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.common.SignerType
+import com.greenart7c3.nostrsigner.commonsui.Res
+import com.greenart7c3.nostrsigner.commonsui.response_too_large_for_intent
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.database.ApplicationDao
@@ -19,8 +22,10 @@ import com.greenart7c3.nostrsigner.models.IntentData
 import com.greenart7c3.nostrsigner.models.IntentResultType
 import com.greenart7c3.nostrsigner.models.ReturnType
 import com.greenart7c3.nostrsigner.models.ThemeMode
+import com.greenart7c3.nostrsigner.service.MAX_INLINE_INTENT_PARCEL_BYTES
 import com.greenart7c3.nostrsigner.service.MultiEventScreenIntents
 import com.greenart7c3.nostrsigner.service.newTestAccount
+import com.greenart7c3.nostrsigner.service.showResponseErrorDialog
 import com.greenart7c3.nostrsigner.ui.RememberType
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.utils.TimeUtils
@@ -29,6 +34,8 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkConstructor
+import io.mockk.mockkObject
+import io.mockk.mockkStatic
 import io.mockk.slot
 import io.mockk.unmockkAll
 import io.mockk.verify
@@ -150,5 +157,31 @@ class IntentMultiEventViewModelTest {
         val grant = saved.captured.permissions.single { it.type == "SIGN_EVENT" }
         assertEquals(RememberType.ONE_HOUR.screenCode, grant.rememberType)
         assertTrue(grant.acceptUntil > TimeUtils.now())
+    }
+
+    @Test
+    fun `confirming an oversized inline batch reply shows a dialog, skips history and grants, and closes on dismiss`() {
+        mockkObject(AmberLog)
+        every { AmberLog.w(any(), any<String>()) } returns Unit
+        mockkStatic("com.greenart7c3.nostrsigner.service.IntentPayloadDeliveryKt")
+        val onDismiss = slot<() -> Unit>()
+        every { showResponseErrorDialog(Res.string.response_too_large_for_intent, capture(onDismiss)) } returns Unit
+
+        val viewModel = IntentMultiEventViewModel(mockk<Context>(relaxed = true), settingsStore, accountRepository, scope, "com.example.app", account)
+        val hugeResult = "x".repeat(MAX_INLINE_INTENT_PARCEL_BYTES / 2)
+        val approved = intent("oversized", SignerType.NIP44_DECRYPT, result = hugeResult)
+        viewModel.initChoices(listOf(approved))
+
+        viewModel.confirm(listOf(approved), activity, { _, _ -> }, {})
+
+        verify(timeout = 5_000, exactly = 1) { showResponseErrorDialog(Res.string.response_too_large_for_intent, any()) }
+        verify { activity.setResult(Activity.RESULT_CANCELED) }
+        verify(exactly = 0) { activity.setResult(Activity.RESULT_OK, any()) }
+        verify(exactly = 0) { activity.finishAndRemoveTask() }
+        coVerify(exactly = 0) { permissionWriteDao.insertApplicationWithPermissions(any()) }
+        coVerify(exactly = 0) { historyDao.addHistory(any(), any()) }
+
+        onDismiss.captured.invoke()
+        verify(exactly = 1) { activity.finishAndRemoveTask() }
     }
 }

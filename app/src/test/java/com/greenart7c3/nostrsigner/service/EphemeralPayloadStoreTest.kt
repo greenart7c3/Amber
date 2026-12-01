@@ -254,4 +254,24 @@ class EphemeralPayloadStoreTest {
         assertFalse(s.delete(r1, 1001, "com.a"))
         assertNotNull(s.putResponse(1002, "com.b", ByteArray(60)))
     }
+
+    @Test
+    fun `chunked readStreamIntoUpload reassembles multi-chunk payloads exactly and evictExpired wipes expired handles`() {
+        runBlocking {
+            val s = store(maxSingle = 64 * 1024, maxPerCaller = 128 * 1024L, maxTotal = 256 * 1024L, ttlMs = 1_000L)
+            val payload = ByteArray(40 * 1024) { (it % 251).toByte() }
+            val token = s.allocateUpload(1001, "com.example.client")
+            s.readStreamIntoUpload(token, 1001, "com.example.client", ByteArrayInputStream(payload))
+            assertArrayEquals(payload, s.consumeUpload(token, 1001, "com.example.client"))
+
+            val responseBytes = ByteArray(2048) { 9 }
+            val responseToken = s.putResponse(1001, "com.example.client", responseBytes)
+            nowMs += 1_000L
+            s.evictExpired()
+            assertTrue(responseBytes.all { it == 0.toByte() })
+            assertThrows(FileNotFoundException::class.java) {
+                s.consumeResponse(responseToken, 1001, "com.example.client")
+            }
+        }
+    }
 }

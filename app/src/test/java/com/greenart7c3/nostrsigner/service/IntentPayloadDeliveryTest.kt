@@ -1,14 +1,20 @@
 package com.greenart7c3.nostrsigner.service
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.TransactionTooLargeException
 import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.BuildConfig
 import com.greenart7c3.nostrsigner.common.SignerType
+import com.greenart7c3.nostrsigner.commonsui.Res
+import com.greenart7c3.nostrsigner.commonsui.response_delivery_failed
+import com.greenart7c3.nostrsigner.commonsui.response_too_large_for_clipboard
+import com.greenart7c3.nostrsigner.commonsui.response_too_large_for_intent
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.models.AmberBunkerRequest
 import com.greenart7c3.nostrsigner.models.CompressionType
@@ -17,7 +23,11 @@ import com.greenart7c3.nostrsigner.models.ReturnType
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
+import io.mockk.mockkStatic
 import io.mockk.unmockkObject
+import io.mockk.unmockkStatic
+import io.mockk.verify
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -362,6 +372,219 @@ class IntentPayloadDeliveryTest {
             assertNotNull(IntentUtils.getIntentData(context, newIntent(), "com.example.client", null, account))
         } finally {
             IntentUtils.clear()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `planNativeResultExtras and planBatchResultExtras enforce Binder budget and surface spill failures`() {
+        val bigPayload = "p".repeat(1_000)
+
+        val tooLargeNative = planNativeResultExtras(
+            intentData = sampleIntentData(SignerType.NIP44_ENCRYPT, acceptResultUri = false),
+            event = bigPayload,
+            value = bigPayload,
+            inlineThresholdBytes = 100,
+            spillResponse = null,
+            maxInlineParcelBytes = 2_000,
+        )
+        assertTrue(tooLargeNative is IntentDeliveryPlan.TooLarge)
+
+        val spilledNative = planNativeResultExtras(
+            intentData = sampleIntentData(SignerType.NIP44_ENCRYPT, acceptResultUri = true),
+            event = bigPayload,
+            value = bigPayload,
+            inlineThresholdBytes = 100,
+            spillResponse = { "content://pkg.PAYLOADS/res-1" },
+            maxInlineParcelBytes = 2_000,
+        )
+        assertTrue(spilledNative is IntentDeliveryPlan.Ready)
+
+        val failedSpill = planNativeResultExtras(
+            intentData = sampleIntentData(SignerType.NIP44_ENCRYPT, acceptResultUri = true),
+            event = bigPayload,
+            value = bigPayload,
+            inlineThresholdBytes = 100,
+            spillResponse = { throw IOException("Payload memory quota exceeded") },
+            maxInlineParcelBytes = 2_000,
+        )
+        assertTrue(failedSpill is IntentDeliveryPlan.Failed)
+
+        val tooLargeBatch = planBatchResultExtras(
+            resultsJson = """[{"result":"$bigPayload"}]""",
+            acceptResultUri = false,
+            inlineThresholdBytes = 100,
+            spillResponse = null,
+            maxInlineParcelBytes = 1_000,
+        )
+        assertTrue(tooLargeBatch is IntentDeliveryPlan.TooLarge)
+    }
+
+    @Test
+    fun `isTransactionTooLarge detects direct and wrapped exceptions and finishActivitySafely recovers`() = runBlocking {
+        val direct = TransactionTooLargeException("too large")
+        val wrapped = RuntimeException("binder failed", direct)
+        assertTrue(isTransactionTooLarge(direct))
+        assertTrue(isTransactionTooLarge(wrapped))
+        assertFalse(isTransactionTooLarge(IllegalStateException("other")))
+
+        val activity = mockk<Activity>(relaxed = true)
+        var attempts = 0
+        every { activity.finishAndRemoveTask() } answers {
+            if (attempts++ == 0) throw wrapped
+        }
+        mockkObject(AmberLog)
+        every { AmberLog.e(any(), any(), any()) } returns Unit
+        var dismissCallback: (() -> Unit)? = null
+        try {
+            finishActivitySafely(activity, closeApp = true) { onDismiss ->
+                dismissCallback = onDismiss
+            }
+            assertNotNull(dismissCallback)
+            verify(exactly = 1) { activity.setResult(Activity.RESULT_CANCELED) }
+            verify(exactly = 1) { activity.finishAndRemoveTask() }
+            dismissCallback!!.invoke()
+            verify(exactly = 2) { activity.finishAndRemoveTask() }
+        } finally {
+            unmockkObject(AmberLog)
+        }
+    }
+
+    @Test
+    fun `safe extra readers return defaults on malformed bundles`() {
+        val corrupt = mockk<Intent>()
+        every { corrupt.extras } throws RuntimeException("BadParcelableException")
+        every { corrupt.getStringExtra(any()) } throws RuntimeException("BadParcelableException")
+        every { corrupt.getBooleanExtra(any(), any()) } throws RuntimeException("BadParcelableException")
+
+        assertFalse(corrupt.hasValidExtras())
+        assertNull(corrupt.safeBundleString("type"))
+        assertNull(corrupt.safeStringExtra("route"))
+        assertTrue(corrupt.safeBooleanExtra("closeApplication", true))
+        assertFalse(corrupt.safeBooleanExtra("accept_result_uri", false))
+    }
+
+    @Test
+    fun `IntentUtils rejects corrupt extras without calling putExtra`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val repo = mockk<AccountRepository>(relaxed = true)
+        val account = newTestAccount(scope)
+        val context = mockk<Context>(relaxed = true)
+        val corrupt = mockk<Intent>(relaxed = true)
+        every { corrupt.extras } throws RuntimeException("BadParcelableException")
+        every { corrupt.putExtra(any<String>(), any<String>()) } throws AssertionError("must not write to corrupt bundle")
+
+        mockkObject(AmberLog)
+        every { AmberLog.e(any(), any(), any()) } returns Unit
+        IntentUtils.clear()
+        IntentUtils.clearInvalidIntents()
+        IntentUtils.install(repo, scope, EphemeralPayloadStore(scope)) { null }
+        try {
+            assertNull(IntentUtils.getIntentData(context, corrupt, "com.example.client", null, account))
+            val invalid = IntentUtils.invalidIntents.replayCache.single()
+            assertEquals("Malformed intent extras", invalid.message)
+        } finally {
+            IntentUtils.clearInvalidIntents()
+            IntentUtils.clear()
+            unmockkObject(AmberLog)
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `deliverIntentResult selects distinct dialogs for oversized native, spill failure, and oversized clipboard`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val store = EphemeralPayloadStore(scope, maxSinglePayloadBytes = 64)
+        val context = mockk<Context>(relaxed = true)
+        val pm = mockk<PackageManager>()
+        every { context.packageManager } returns pm
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            every { pm.getPackageUid("com.example.client", any<PackageManager.PackageInfoFlags>()) } returns 10042
+        } else {
+            @Suppress("DEPRECATION")
+            every { pm.getPackageUid("com.example.client", 0) } returns 10042
+        }
+        val activity = mockk<Activity>(relaxed = true)
+        mockkObject(AmberLog)
+        every { AmberLog.w(any(), any<String>()) } returns Unit
+        every { AmberLog.e(any(), any(), any()) } returns Unit
+        mockkStatic("com.greenart7c3.nostrsigner.service.IntentPayloadDeliveryKt")
+        every { showResponseErrorDialog(any(), any()) } returns Unit
+
+        try {
+            val hugeValue = "x".repeat(MAX_INLINE_INTENT_PARCEL_BYTES / 2)
+            val oversizedNative = deliverIntentResult(
+                context = context,
+                activity = activity,
+                payloadStore = store,
+                reply = IntentReply(sampleIntentData(SignerType.NIP44_ENCRYPT, acceptResultUri = false), "com.example.client", hugeValue, hugeValue),
+                copyToClipboard = { _, _ -> },
+            )
+            assertFalse(oversizedNative)
+            verify(exactly = 1) { showResponseErrorDialog(Res.string.response_too_large_for_intent, any()) }
+
+            val spillFailed = deliverIntentResult(
+                context = context,
+                activity = activity,
+                payloadStore = store,
+                reply = IntentReply(sampleIntentData(SignerType.NIP44_ENCRYPT, acceptResultUri = true), "com.example.client", hugeValue, hugeValue),
+                copyToClipboard = { _, _ -> },
+            )
+            assertFalse(spillFailed)
+            verify(exactly = 1) { showResponseErrorDialog(Res.string.response_delivery_failed, any()) }
+
+            var clipboardCalled = false
+            val oversizedClipboard = deliverIntentResult(
+                context = context,
+                activity = activity,
+                payloadStore = store,
+                reply = IntentReply(sampleIntentData(SignerType.NIP44_ENCRYPT, acceptResultUri = false), null, hugeValue, hugeValue),
+                copyToClipboard = { _, _ -> clipboardCalled = true },
+            )
+            assertFalse(oversizedClipboard)
+            assertFalse(clipboardCalled)
+            verify(exactly = 1) { showResponseErrorDialog(Res.string.response_too_large_for_clipboard, any()) }
+        } finally {
+            unmockkStatic("com.greenart7c3.nostrsigner.service.IntentPayloadDeliveryKt")
+            unmockkObject(AmberLog)
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `IntentUtils catches OutOfMemoryError and emits capped invalid intent info`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val repo = mockk<AccountRepository>(relaxed = true)
+        val account = mockk<com.greenart7c3.nostrsigner.models.Account>(relaxed = true)
+        every { account.signSync<com.vitorpamplona.quartz.nip01Core.core.Event>(any(), any(), any(), any()) } throws OutOfMemoryError("oom")
+        val context = mockk<Context>(relaxed = true)
+        val hugeDataString = "nostrsigner:" + """{"kind":1,"created_at":1,"tags":[],"content":"${"z".repeat(8_000)}"}"""
+        val dataUri = mockk<Uri>()
+        every { dataUri.toString() } returns hugeDataString
+        val extras = mockk<Bundle>()
+        every { extras.getString(any()) } returns null
+        every { extras.getString("id") } returns "oom-id"
+        every { extras.getString("type") } returns "sign_event"
+        val intent = mockk<Intent>(relaxed = true)
+        every { intent.data } returns dataUri
+        every { intent.dataString } returns hugeDataString
+        every { intent.extras } returns extras
+        every { intent.getStringExtra("current_user") } returns null
+
+        mockkObject(AmberLog)
+        every { AmberLog.e(any(), any(), any()) } returns Unit
+        IntentUtils.clear()
+        IntentUtils.clearInvalidIntents()
+        IntentUtils.install(repo, scope, EphemeralPayloadStore(scope)) { null }
+        try {
+            val result = IntentUtils.getIntentData(context, intent, "com.example.client", null, account)
+            assertNull(result)
+            val invalid = IntentUtils.invalidIntents.replayCache.single()
+            assertTrue((invalid.dataString?.length ?: 0) <= 4_096)
+        } finally {
+            IntentUtils.clearInvalidIntents()
+            IntentUtils.clear()
+            unmockkObject(AmberLog)
             scope.cancel()
         }
     }

@@ -1184,4 +1184,7 @@ Yapabilecekleriniz:
     <string name="offline_previous_install_title">Hesaplarınız önceki uygulamada</string>
     <string name="offline_previous_install_body">Amber Offline artık ayrı bir uygulama, bu yüzden boş olarak başladı. Hesaplarınız daha önce kurduğunuz Amber uygulamasında duruyor: onu açın, orada bir yedek dışa aktarın ve burada Yedekten kurtar seçeneğini kullanın. Bundan sonra eski uygulamayı kaldırabilirsiniz.</string>
     <string name="offline_previous_install_open">Önceki uygulamayı aç</string>
+    <string name="response_too_large_for_intent">Yanıt uygulamaya geri gönderilemeyecek kadar büyük. Uygulamanın büyük NIP-55 yüklerini desteklemesi gerekiyor.</string>
+    <string name="response_too_large_for_clipboard">Sonuç panoya kopyalanamayacak kadar büyük.</string>
+    <string name="response_delivery_failed">Yanıt uygulamaya geri gönderilemedi.</string>
 </resources>

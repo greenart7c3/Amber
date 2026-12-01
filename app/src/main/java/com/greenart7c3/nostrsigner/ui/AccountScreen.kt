@@ -47,6 +47,7 @@ import com.greenart7c3.nostrsigner.models.AmberBunkerRequest
 import com.greenart7c3.nostrsigner.models.IntentData
 import com.greenart7c3.nostrsigner.models.IntentResultType
 import com.greenart7c3.nostrsigner.service.IntentUtils
+import com.greenart7c3.nostrsigner.service.safeStringExtra
 import com.greenart7c3.nostrsigner.ui.navigation.Route
 import com.greenart7c3.nostrsigner.ui.navigation.externalRoute
 import com.greenart7c3.nostrsigner.ui.theme.amoledBorder
@@ -169,7 +170,7 @@ private fun LoggedInScreen(
             bunkerRequests = bunkerRequests,
             packageName = packageName,
             appName = requests.appName,
-            isExternalRequest = requests.isExternalRequest || (intents.isEmpty() && bunkerRequests.isNotEmpty() && (packageName != null || intent.intent?.getStringExtra("route") == Route.IncomingRequest.route)),
+            isExternalRequest = requests.isExternalRequest || (intents.isEmpty() && bunkerRequests.isNotEmpty() && (packageName != null || intent.intent?.safeStringExtra("route") == Route.IncomingRequest.route)),
             isReadingRequest = requestsBeingParsed > 0,
         ),
         route = { localRoute.value },
@@ -198,7 +199,7 @@ private fun rememberOwnIntents(
                 context,
                 it,
                 requests.packageName,
-                externalRoute(it.getStringExtra("route")),
+                externalRoute(it.safeStringExtra("route")),
                 account,
                 requests.referrer,
             )?.let { intentData ->
@@ -265,7 +266,10 @@ private fun DisplayErrorMessages() {
                 InformationDialog(
                     obj.title,
                     obj.msg,
-                    onDismiss = { ToastManager.clearToasts() },
+                    onDismiss = {
+                        ToastManager.clearToasts()
+                        obj.onDismiss()
+                    },
                 )
             is AcceptRejectToastMsg ->
                 InformationDialog(

@@ -3,17 +3,19 @@ package com.greenart7c3.nostrsigner.ui.components
 import android.content.Context
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,7 +30,7 @@ import com.greenart7c3.nostrsigner.AccountInfo
 import com.greenart7c3.nostrsigner.SavedAccounts
 import com.greenart7c3.nostrsigner.common.RELAY_AUTH_KIND
 import com.greenart7c3.nostrsigner.common.SignerType
-import com.greenart7c3.nostrsigner.common.psbt.PsbtDecoder
+import com.greenart7c3.nostrsigner.common.psbt.DecodedPsbt
 import com.greenart7c3.nostrsigner.common.sanitizeAppName
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.event_pubkey_is_not_equal_to_current_logged_in_user
@@ -62,6 +64,7 @@ import com.vitorpamplona.quartz.utils.Hex
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 
 @Immutable
@@ -166,11 +169,22 @@ private fun SignPsbtRequest(
     val copyToClipboard = rememberResultCopier()
     val appScope = LocalAppScope.current
     val intentData = request.intentData
-    val decoded = remember(intentData.data) { PsbtDecoder.decode(intentData.data, request.account.signer.keyPair.pubKey) }
+    val decoded by produceState<DecodedPsbt?>(initialValue = null, intentData.data, request.account) {
+        value = withContext(Dispatchers.Default) {
+            decodePsbtSafely(intentData.data, request.account.signer.keyPair.pubKey)
+        }
+    }
+    val decodedPsbt = decoded
+    if (decodedPsbt == null) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
     SignPsbt(
         modifier = modifier,
         psbtHex = intentData.data,
-        decoded = decoded,
+        decoded = decodedPsbt,
         shouldRunOnAccept = request.remembered(),
         packageName = request.packageName,
         onAccept = { rememberType ->

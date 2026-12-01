@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.greenart7c3.nostrsigner.models.IntentData
 import com.greenart7c3.nostrsigner.service.BunkerRequestUtils
 import com.greenart7c3.nostrsigner.service.IntentUtils
+import com.greenart7c3.nostrsigner.service.safeStringExtra
 import com.greenart7c3.nostrsigner.ui.AccountStateViewModel
 import com.greenart7c3.nostrsigner.ui.navigation.Route
 import com.greenart7c3.nostrsigner.ui.navigation.externalRoute
@@ -119,7 +120,7 @@ class MainViewModel(val context: Context) : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             val account = AccountStorage.load(context)
             account?.let { acc ->
-                val route = externalRoute(intent.getStringExtra("route"))
+                val route = externalRoute(intent.safeStringExtra("route"))
                 val intentData = IntentUtils.getIntentData(context, intent, callingPackage, route, acc, referrer)
                 if (intentData != null) {
                     IntentUtils.addAll(listOf(intentData.copy(owner = ownerId)))

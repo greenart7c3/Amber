@@ -1185,4 +1185,7 @@ Qué puedes hacer:
     <string name="offline_previous_install_title">Tus cuentas están en la app anterior</string>
     <string name="offline_previous_install_body">Amber Offline ahora es una app aparte, por eso arranca vacía. Tus cuentas siguen en la app de Amber que tenías instalada antes: ábrela, exporta allí una copia de seguridad y usa «Recuperar desde copia de seguridad» aquí. Después puedes desinstalar la app antigua.</string>
     <string name="offline_previous_install_open">Abrir la app anterior</string>
+    <string name="response_too_large_for_intent">La respuesta es demasiado grande para enviarla de vuelta a la app. La app debe admitir cargas grandes de NIP-55.</string>
+    <string name="response_too_large_for_clipboard">El resultado es demasiado grande para copiarlo al portapapeles.</string>
+    <string name="response_delivery_failed">No se pudo enviar la respuesta de vuelta a la app.</string>
 </resources>

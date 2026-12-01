@@ -20,4 +20,7 @@
     <string name="offline_previous_install_title">Your accounts are in the previous app</string>
     <string name="offline_previous_install_body">Amber Offline is now a separate app, so it started empty. Your accounts are still in the Amber app you had installed before: open it, export a backup there, then use Recover from backup here. You can uninstall the old app after that.</string>
     <string name="offline_previous_install_open">Open the previous app</string>
+    <string name="response_too_large_for_intent">Response is too large to send back to the app. The app needs to support NIP-55 large payloads.</string>
+    <string name="response_too_large_for_clipboard">Result is too large to copy to the clipboard.</string>
+    <string name="response_delivery_failed">Could not send the response back to the app.</string>
 </resources>

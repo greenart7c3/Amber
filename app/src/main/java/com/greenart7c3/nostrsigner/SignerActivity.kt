@@ -139,7 +139,7 @@ class SignerActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (::mainViewModel.isInitialized) {
-            mainViewModel.onNewIntent(intent, callingPackage, referrer)
+            mainViewModel.onNewIntent(intent, callingPackage, safeReferrer())
         }
     }
 

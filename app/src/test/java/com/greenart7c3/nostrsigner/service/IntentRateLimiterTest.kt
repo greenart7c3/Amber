@@ -1,6 +1,7 @@
 package com.greenart7c3.nostrsigner.service
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import com.greenart7c3.nostrsigner.common.SignerType
 import io.mockk.every
@@ -140,5 +141,41 @@ class IntentRateLimiterTest {
     @Test
     fun `an unknown request type gets no bucket`() {
         assertNull(IntentRateLimitInspector.inspect(intentOfType("nope"), "com.app"))
+    }
+
+    @Test
+    fun `large inline sign_event skips JSON parsing on UI thread and still extracts bucket`() {
+        val largeUri = mockk<Uri>()
+        val hugeContent = "a".repeat(IntentRateLimitInspector.MAX_INSPECT_CHARS + 1_024)
+        every { largeUri.toString() } returns """nostrsigner:{"kind":1,"content":"$hugeContent"}"""
+        val intent = intentOfType("sign_event").also {
+            every { it.data } returns largeUri
+        }
+
+        val bucket = IntentRateLimitInspector.inspect(intent, "com.app")
+        assertEquals(IntentRateLimiter.BucketKey("com.app", SignerType.SIGN_EVENT.name, null), bucket)
+    }
+
+    @Test
+    fun `large web URI extracts type from trailing query without decoding the body`() {
+        val largeUri = mockk<Uri>()
+        val hugeBody = "x".repeat(IntentRateLimitInspector.MAX_INSPECT_CHARS + 1_024)
+        every { largeUri.toString() } returns "nostrsigner:$hugeBody?type=nip44_encrypt&pubkey=abc"
+        val intent = mockk<Intent>(relaxed = true).also {
+            every { it.extras } returns null
+            every { it.data } returns largeUri
+        }
+
+        val bucket = IntentRateLimitInspector.inspect(intent, "com.browser")
+        assertEquals(IntentRateLimiter.BucketKey("com.browser", SignerType.NIP44_ENCRYPT.name, null), bucket)
+    }
+
+    @Test
+    fun `corrupt intent extras are ignored safely`() {
+        val intent = mockk<Intent>(relaxed = true).also {
+            every { it.extras } throws RuntimeException("BadParcelableException")
+            every { it.data } returns null
+        }
+        assertNull(IntentRateLimitInspector.inspect(intent, "com.app"))
     }
 }

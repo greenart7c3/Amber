@@ -51,11 +51,11 @@ open class AmberEvent(
 
         private fun fromJsonObject(jsonObject: JsonObject): AmberEvent = AmberEvent(
             id = jsonObject["id"]?.lenientText() ?: "",
-            pubKey = jsonObject["pubkey"]?.lenientText()?.intern() ?: "",
+            pubKey = jsonObject["pubkey"]?.lenientText() ?: "",
             createdAt = jsonObject["created_at"]?.lenientLong() ?: TimeUtils.now(),
             kind = jsonObject.getValue("kind").lenientLong().toInt(),
             tags = (jsonObject["tags"] as? JsonArray)?.map { tag ->
-                (tag as? JsonArray)?.map { value -> if (value is JsonNull) "" else value.lenientText().intern() }?.toTypedArray() ?: emptyArray()
+                (tag as? JsonArray)?.map { value -> if (value is JsonNull) "" else value.lenientText() }?.toTypedArray() ?: emptyArray()
             }?.toTypedArray() ?: emptyArray(),
             content = jsonObject.getValue("content").lenientText(),
             sig = jsonObject["sig"]?.lenientText() ?: "",

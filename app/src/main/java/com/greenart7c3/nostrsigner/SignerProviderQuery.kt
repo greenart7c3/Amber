@@ -54,12 +54,26 @@ class SignerProviderQuery(
 
     private fun rejectedCursor(): Cursor = MatrixCursor(arrayOf("rejected")).also { it.addRow(arrayOf("true")) }
 
-    private fun cursorFor(payload: SignerCursorPayload): Cursor = MatrixCursor(payload.columns).also { it.addRow(payload.values) }
+    private fun cursorFor(caller: Caller, payload: SignerCursorPayload): Cursor? {
+        val maxBytes = caller.response.maxCursorRowBytes
+        if (maxBytes != null) {
+            val rowBytes = payload.estimatedRowBytes()
+            if (rowBytes > maxBytes.toLong()) {
+                AmberLog.w(
+                    Amber.TAG,
+                    "Refusing oversized inline cursor ($rowBytes bytes) for ${caller.requesterId} ${caller.operation}",
+                )
+                return null
+            }
+        }
+        return MatrixCursor(payload.columns).also { it.addRow(payload.values) }
+    }
 
     private fun singleValueCursor(
         caller: Caller,
         result: String,
-    ): Cursor = cursorFor(
+    ): Cursor? = cursorFor(
+        caller,
         buildSingleValueCursorPayload(
             result = result,
             acceptResultUri = caller.response.acceptResultUri,
@@ -110,6 +124,7 @@ class SignerProviderQuery(
         returnType: String? = null,
         inlineThresholdBytes: Int = EphemeralPayloadStore.INLINE_THRESHOLD_BYTES,
         spillResponse: ((ByteArray) -> String)? = null,
+        maxCursorRowBytes: Int? = null,
     ): Cursor? {
         AmberLog.d(Amber.TAG, "Querying $operationUri")
 
@@ -128,6 +143,7 @@ class SignerProviderQuery(
                 returnType = returnType ?: options.returnType,
                 inlineThresholdBytes = inlineThresholdBytes,
                 spillResponse = spillResponse,
+                maxCursorRowBytes = maxCursorRowBytes,
             ),
         )
         return try {
@@ -149,6 +165,9 @@ class SignerProviderQuery(
 
                 else -> null
             }
+        } catch (e: OutOfMemoryError) {
+            AmberLog.e(Amber.TAG, "Out of memory answering $operationUri for $requesterId", e)
+            null
         } catch (e: Exception) {
             scope.launch {
                 SavedAccounts.all(context).forEach { accInfo ->
@@ -173,6 +192,7 @@ class SignerProviderQuery(
         val returnType: String?,
         val inlineThresholdBytes: Int,
         val spillResponse: ((ByteArray) -> String)?,
+        val maxCursorRowBytes: Int?,
     )
 
     private class Caller(
@@ -267,10 +287,10 @@ class SignerProviderQuery(
 
         val signedEvent = account.signSync<Event>(event.createdAt, event.kind, event.tags, event.content)
         val signedEventJson = signedEvent.toJson()
-        recordHistory(account, history(caller, event.kind, accepted = true, content = signedEventJson))
         val isAnonZap = event.isAnonymousZapRequest()
         val resultValue = if (!isAnonZap) signedEvent.sig else signedEventJson
-        return cursorFor(
+        val cursor = cursorFor(
+            caller,
             buildSignEventCursorPayload(
                 result = resultValue,
                 signedEventJson = signedEventJson,
@@ -280,7 +300,9 @@ class SignerProviderQuery(
                 inlineThresholdBytes = caller.response.inlineThresholdBytes,
                 spillResponse = caller.response.spillResponse,
             ),
-        )
+        ) ?: return null
+        recordHistory(account, history(caller, event.kind, accepted = true, content = signedEventJson))
+        return cursor
     }
 
     private fun Event.isAnonymousZapRequest(): Boolean = kind == ZapRequestEvent.KIND && tags.any { tag -> tag.any { it == "anon" } }
@@ -357,8 +379,9 @@ class SignerProviderQuery(
         val allowed = rememberedCryptoDecision(caller, account, request, plaintext = request.content, isEncrypt = true) ?: return null
         if (!allowed) return rejected(account, cryptoHistory(caller, request, accepted = false, ciphertext = NO_CIPHERTEXT_WAS_MADE))
         val ciphertext = runCrypto(caller, account, request) ?: COULD_NOT_DECRYPT
+        val cursor = singleValueCursor(caller, ciphertext) ?: return null
         recordHistory(account, cryptoHistory(caller, request, accepted = true, ciphertext = ciphertext))
-        return singleValueCursor(caller, ciphertext)
+        return cursor
     }
 
     private fun decrypt(
@@ -371,8 +394,9 @@ class SignerProviderQuery(
         val allowed = rememberedCryptoDecision(caller, account, request, plaintext, isEncrypt = false) ?: return null
         val entry = cryptoHistory(caller, request, accepted = allowed, ciphertext = request.content)
         return if (allowed) {
+            val cursor = singleValueCursor(caller, plaintext) ?: return null
             recordHistory(account, entry)
-            singleValueCursor(caller, plaintext)
+            cursor
         } else {
             rejected(account, entry)
         }
@@ -492,8 +516,9 @@ class SignerProviderQuery(
             logFailure(account, caller, e.message ?: "Could not sign the psbt")
             return null
         }
+        val cursor = singleValueCursor(caller, result) ?: return null
         recordHistory(account, history(caller, null, accepted = true, content = psbtHex))
-        return singleValueCursor(caller, result)
+        return cursor
     }
 
     private fun ping(

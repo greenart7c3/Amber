@@ -1207,4 +1207,7 @@ Android 向け Nostr アプリをすべて見つけるには</string>
     <string name="offline_previous_install_title">アカウントは以前のアプリにあります</string>
     <string name="offline_previous_install_body">Amber Offline は別のアプリになったため、空の状態で起動しました。アカウントは以前にインストールした Amber アプリに残っています。そのアプリを開いてバックアップをエクスポートし、ここで「バックアップから復元」を使ってください。その後、古いアプリはアンインストールできます。</string>
     <string name="offline_previous_install_open">以前のアプリを開く</string>
+    <string name="response_too_large_for_intent">応答が大きすぎてアプリに返送できません。アプリが NIP-55 の大容量ペイロードに対応している必要があります。</string>
+    <string name="response_too_large_for_clipboard">結果が大きすぎてクリップボードにコピーできません。</string>
+    <string name="response_delivery_failed">応答をアプリに返送できませんでした。</string>
 </resources>

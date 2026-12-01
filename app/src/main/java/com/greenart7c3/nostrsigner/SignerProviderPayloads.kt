@@ -3,6 +3,10 @@ package com.greenart7c3.nostrsigner
 import com.greenart7c3.nostrsigner.common.decodeQueryParamValue
 import com.greenart7c3.nostrsigner.service.EphemeralPayloadStore
 
+internal const val MAX_INLINE_CURSOR_BYTES = 1_536 * 1024
+private const val CURSOR_FIELD_SLOT_OVERHEAD_BYTES = 16L
+private const val CURSOR_DEFAULT_FIELD_BYTES = 32L
+
 internal data class SignerQueryOptions(
     val baseUri: String,
     val payloadInUri: Boolean,
@@ -15,6 +19,36 @@ internal class SignerCursorPayload(
     val columns: Array<String>,
     val values: Array<Any>,
 )
+
+internal fun utf8ByteLength(text: String): Long {
+    var bytes = 0L
+    var i = 0
+    val len = text.length
+    while (i < len) {
+        val code = text[i].code
+        when {
+            code < 0x80 -> bytes += 1L
+            code < 0x800 -> bytes += 2L
+            code in 0xD800..0xDBFF && i + 1 < len && text[i + 1].code in 0xDC00..0xDFFF -> {
+                bytes += 4L
+                i++
+            }
+            else -> bytes += 3L
+        }
+        i++
+    }
+    return bytes
+}
+
+internal fun SignerCursorPayload.estimatedRowBytes(): Long = values.sumOf { value ->
+    when (value) {
+        is String -> utf8ByteLength(value) + CURSOR_FIELD_SLOT_OVERHEAD_BYTES
+        is ByteArray -> value.size.toLong() + CURSOR_FIELD_SLOT_OVERHEAD_BYTES
+        else -> CURSOR_DEFAULT_FIELD_BYTES
+    }
+}
+
+internal fun SignerCursorPayload.fitsInCursorWindow(maxBytes: Int = MAX_INLINE_CURSOR_BYTES): Boolean = estimatedRowBytes() <= maxBytes.toLong()
 
 internal fun parseSignerQueryOptions(uriString: String): SignerQueryOptions {
     val baseUri = uriString.substringBefore('?')

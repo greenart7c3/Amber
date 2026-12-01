@@ -9,7 +9,11 @@ import org.jetbrains.compose.resources.StringResource
 open class ToastMsg
 
 @Immutable
-class StringToastMsg(val title: String, val msg: String) : ToastMsg()
+class StringToastMsg(
+    val title: String,
+    val msg: String,
+    val onDismiss: () -> Unit = {},
+) : ToastMsg()
 
 @Immutable
 class AcceptRejectToastMsg(
@@ -40,8 +44,9 @@ object ToastManager {
     fun toast(
         title: String,
         message: String,
+        onDismiss: () -> Unit = {},
     ) {
-        toasts.tryEmit(StringToastMsg(title, message))
+        toasts.tryEmit(StringToastMsg(title, message, onDismiss))
     }
 
     fun toast(

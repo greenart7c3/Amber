@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenart7c3.nostrsigner.common.psbt.DecodedPsbt
 import com.greenart7c3.nostrsigner.common.psbt.DecodedPsbtOutput
+import com.greenart7c3.nostrsigner.common.psbt.PsbtDecoder
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.psbt_change
 import com.greenart7c3.nostrsigner.commonsui.psbt_decode_error
@@ -41,6 +42,14 @@ import com.greenart7c3.nostrsigner.ui.theme.AmberPreview
 import com.greenart7c3.nostrsigner.ui.theme.PreviewsLightDark
 import com.greenart7c3.nostrsigner.ui.theme.amoledBorder
 import org.jetbrains.compose.resources.stringResource
+
+internal fun decodePsbtSafely(psbtHex: String, pubKey: ByteArray): DecodedPsbt = try {
+    PsbtDecoder.decode(psbtHex, pubKey)
+} catch (e: Exception) {
+    DecodedPsbt(emptyList(), 0L, 0L, null, e.message ?: "Failed to decode PSBT")
+} catch (_: OutOfMemoryError) {
+    DecodedPsbt(emptyList(), 0L, 0L, null, "PSBT is too large to decode")
+}
 
 @Composable
 fun SignPsbt(

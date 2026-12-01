@@ -10,8 +10,13 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.greenart7c3.nostrsigner.AccountStorage
+import com.greenart7c3.nostrsigner.Amber
+import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.common.AmberJson
 import com.greenart7c3.nostrsigner.common.SignerType
+import com.greenart7c3.nostrsigner.commonsui.Res
+import com.greenart7c3.nostrsigner.commonsui.response_delivery_failed
+import com.greenart7c3.nostrsigner.commonsui.response_too_large_for_intent
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.database.ApplicationEntity
@@ -23,16 +28,21 @@ import com.greenart7c3.nostrsigner.models.IntentResultType
 import com.greenart7c3.nostrsigner.models.Result
 import com.greenart7c3.nostrsigner.service.AmberUtils
 import com.greenart7c3.nostrsigner.service.EphemeralPayloadStore
+import com.greenart7c3.nostrsigner.service.IntentDeliveryPlan
 import com.greenart7c3.nostrsigner.service.MultiEventScreenIntents
 import com.greenart7c3.nostrsigner.service.RelayUrlUtils
-import com.greenart7c3.nostrsigner.service.buildBatchResultExtras
+import com.greenart7c3.nostrsigner.service.closeActivity
 import com.greenart7c3.nostrsigner.service.createResponseSpiller
+import com.greenart7c3.nostrsigner.service.finishActivitySafely
 import com.greenart7c3.nostrsigner.service.isBlockedByAuthWhitelist
 import com.greenart7c3.nostrsigner.service.model.AmberEvent
+import com.greenart7c3.nostrsigner.service.planBatchResultExtras
+import com.greenart7c3.nostrsigner.service.showResponseErrorDialog
 import com.greenart7c3.nostrsigner.service.signRememberType
 import com.greenart7c3.nostrsigner.ui.RememberType
 import com.vitorpamplona.quartz.nip57Zaps.ZapRequestEvent
 import com.vitorpamplona.quartz.utils.TimeUtils
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -75,36 +85,57 @@ class IntentMultiEventViewModel(
         onLoading: (Boolean) -> Unit,
     ) {
         onLoading(true)
+        val activityRef = WeakReference(activity)
         appScope.launch(Dispatchers.IO) {
+            var closeApp = true
             try {
                 onRemoveIntentData(intents, IntentResultType.REMOVE)
                 val localKey = packageName ?: return@launch
-                val results = mutableListOf<Result>()
-                var closeApp = true
-                for ((npub, accountIntents) in intents.groupBy { batchAccountNpub(it.currentAccount, account.npub) }) {
-                    val thisAccount = if (npub == account.npub) account else AccountStorage.load(appContext, npub)
-                    if (thisAccount != null && !confirmForAccount(thisAccount, localKey, accountIntents, results)) {
-                        closeApp = false
-                    }
-                }
-                if (results.isNotEmpty()) {
+                val results = collectBatchResults(intents)
+                val delivered = if (results.isNotEmpty()) {
                     sendResultIntent(
                         appContext = appContext,
                         packageName = localKey,
-                        activity = activity,
+                        activityRef = activityRef,
                         results = results,
                         acceptResultUri = intents.any { it.acceptResultUri },
                         payloadStore = payloadStore,
+                        closeOnDismiss = { if (closeApp) closeActivity(activityRef.get()) },
                     )
+                } else {
+                    true
                 }
-                finishActivity(activity, closeApp)
+                if (!delivered) return@launch
+                for ((npub, accountIntents) in intents.groupBy { batchAccountNpub(it.currentAccount, account.npub) }) {
+                    val thisAccount = if (npub == account.npub) account else AccountStorage.load(appContext, npub)
+                    if (thisAccount != null && !confirmForAccount(thisAccount, localKey, accountIntents)) {
+                        closeApp = false
+                    }
+                }
+                finishActivitySafely(
+                    activity = activityRef.get(),
+                    closeApp = closeApp,
+                    onCloseRequested = { if (closeApp) closeActivity(activityRef.get()) },
+                )
+            } catch (e: OutOfMemoryError) {
+                AmberLog.e(Amber.TAG, "Out of memory sending batch intent results", e)
+                activityRef.get()?.setResult(Activity.RESULT_CANCELED)
+                showResponseErrorDialog(Res.string.response_delivery_failed) {
+                    if (closeApp) closeActivity(activityRef.get())
+                }
             } finally {
                 onLoading(false)
             }
         }
     }
 
-    private suspend fun confirmForAccount(account: Account, localKey: String, intents: List<IntentData>, results: MutableList<Result>): Boolean {
+    private fun collectBatchResults(intents: List<IntentData>): List<Result> = intents.mapNotNull { intentData ->
+        val blocked = isBlocked(intentData)
+        val approved = !blocked && (MultiEventScreenIntents.checkedStates[intentData.queueKey] ?: true)
+        batchResult(intentData, approved)
+    }
+
+    private suspend fun confirmForAccount(account: Account, localKey: String, intents: List<IntentData>): Boolean {
         val daos = accountRepository.daos(account.npub)
         val application = daos.applicationDao.getByKey(localKey) ?: newApplication(localKey, account)
         var permissionsChanged = false
@@ -117,7 +148,6 @@ class IntentMultiEventViewModel(
                 rememberChoice(application, localKey, intentData, groupKey, approved, rememberType)
                 permissionsChanged = true
             }
-            batchResult(intentData, approved)?.let(results::add)
             batchHistoryEntry(localKey, intentData, approved)
         }
         if (permissionsChanged || application.application.key.isBlank()) {
@@ -258,35 +288,46 @@ private fun newApplication(localKey: String, account: Account) = ApplicationWith
     permissions = mutableListOf(),
 )
 
-private fun finishActivity(activity: Activity?, closeApp: Boolean) {
-    activity?.intent = null
-    if (closeApp) {
-        activity?.finishAndRemoveTask()
-    }
-}
-
 private fun sendResultIntent(
     appContext: Context,
     packageName: String,
-    activity: Activity?,
+    activityRef: WeakReference<Activity?>,
     results: List<Result>,
     acceptResultUri: Boolean,
     payloadStore: EphemeralPayloadStore,
-) {
+    closeOnDismiss: () -> Unit,
+): Boolean {
     val json = AmberJson.encode(results)
     val spillResponse = if (acceptResultUri) {
         createResponseSpiller(appContext, packageName, payloadStore)
     } else {
         null
     }
-    val intent = Intent()
-    buildBatchResultExtras(
-        resultsJson = json,
-        acceptResultUri = acceptResultUri,
-        inlineThresholdBytes = payloadStore.inlineThresholdBytes,
-        spillResponse = spillResponse,
-    ).forEach { (key, value) ->
-        intent.putExtra(key, value)
+    return when (
+        val plan = planBatchResultExtras(
+            resultsJson = json,
+            acceptResultUri = acceptResultUri,
+            inlineThresholdBytes = payloadStore.inlineThresholdBytes,
+            spillResponse = spillResponse,
+        )
+    ) {
+        is IntentDeliveryPlan.Ready -> {
+            val intent = Intent()
+            plan.extras.forEach { (key, value) -> intent.putExtra(key, value) }
+            activityRef.get()?.setResult(Activity.RESULT_OK, intent)
+            true
+        }
+        is IntentDeliveryPlan.TooLarge -> {
+            AmberLog.w(Amber.TAG, "Refusing oversized inline batch reply (${plan.estimatedBytes} bytes) for $packageName")
+            activityRef.get()?.setResult(Activity.RESULT_CANCELED)
+            showResponseErrorDialog(Res.string.response_too_large_for_intent, closeOnDismiss)
+            false
+        }
+        is IntentDeliveryPlan.Failed -> {
+            AmberLog.e(Amber.TAG, "Failed to prepare batch reply for $packageName: ${plan.message}", plan.cause)
+            activityRef.get()?.setResult(Activity.RESULT_CANCELED)
+            showResponseErrorDialog(Res.string.response_delivery_failed, closeOnDismiss)
+            false
+        }
     }
-    activity?.setResult(Activity.RESULT_OK, intent)
 }

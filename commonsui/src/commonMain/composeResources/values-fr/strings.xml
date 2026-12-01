@@ -1185,4 +1185,7 @@ Ce que vous pouvez faire :
     <string name="offline_previous_install_title">Vos comptes sont dans l'application précédente</string>
     <string name="offline_previous_install_body">Amber Offline est désormais une application distincte, elle démarre donc vide. Vos comptes sont toujours dans l'application Amber installée auparavant : ouvrez-la, exportez-y une sauvegarde, puis utilisez « Récupérer depuis une sauvegarde » ici. Vous pouvez ensuite désinstaller l'ancienne application.</string>
     <string name="offline_previous_install_open">Ouvrir l'application précédente</string>
+    <string name="response_too_large_for_intent">La réponse est trop volumineuse pour être renvoyée à l'application. L'application doit prendre en charge les charges utiles volumineuses NIP-55.</string>
+    <string name="response_too_large_for_clipboard">Le résultat est trop volumineux pour être copié dans le presse-papiers.</string>
+    <string name="response_delivery_failed">Impossible de renvoyer la réponse à l'application.</string>
 </resources>

@@ -3,6 +3,7 @@ package com.greenart7c3.nostrsigner.ui.components
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -10,10 +11,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -30,7 +33,7 @@ import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.nip44v3Kind
 import com.greenart7c3.nostrsigner.common.nip44v3Scope
 import com.greenart7c3.nostrsigner.common.parseRequestedPermissions
-import com.greenart7c3.nostrsigner.common.psbt.PsbtDecoder
+import com.greenart7c3.nostrsigner.common.psbt.DecodedPsbt
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.cancel
@@ -75,6 +78,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 
 private const val RELAY_AUTH_KIND = 22242
@@ -389,12 +393,23 @@ private fun SignPsbtRequest(
     val appScope = LocalAppScope.current
     val coroutineScope = rememberCoroutineScope()
     val psbtHex = request.bunkerRequest.request.params.first()
-    val decoded = remember(psbtHex) { PsbtDecoder.decode(psbtHex, request.account.signer.keyPair.pubKey) }
+    val decoded by produceState<DecodedPsbt?>(initialValue = null, psbtHex, request.account) {
+        value = withContext(Dispatchers.Default) {
+            decodePsbtSafely(psbtHex, request.account.signer.keyPair.pubKey)
+        }
+    }
+    val decodedPsbt = decoded
+    if (decodedPsbt == null) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
 
     BunkerSignPsbt(
         modifier = modifier,
         psbtHex = psbtHex,
-        decoded = decoded,
+        decoded = decodedPsbt,
         shouldRunOnAccept = request.decision(),
         appName = request.appName,
         iconUrl = request.appIcon,

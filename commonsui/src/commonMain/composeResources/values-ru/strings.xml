@@ -1186,4 +1186,7 @@
     <string name="offline_previous_install_title">Ваши аккаунты в прежнем приложении</string>
     <string name="offline_previous_install_body">Amber Offline теперь отдельное приложение, поэтому оно запустилось пустым. Ваши аккаунты остались в приложении Amber, установленном раньше: откройте его, экспортируйте там резервную копию и воспользуйтесь пунктом «Восстановить из резервной копии» здесь. После этого старое приложение можно удалить.</string>
     <string name="offline_previous_install_open">Открыть прежнее приложение</string>
+    <string name="response_too_large_for_intent">Ответ слишком большой, чтобы вернуть его в приложение. Приложение должно поддерживать большие полезные нагрузки NIP-55.</string>
+    <string name="response_too_large_for_clipboard">Результат слишком большой для копирования в буфер обмена.</string>
+    <string name="response_delivery_failed">Не удалось вернуть ответ в приложение.</string>
 </resources>

@@ -1207,4 +1207,7 @@ Bạn có thể làm:
     <string name="offline_previous_install_title">Tài khoản của bạn nằm trong ứng dụng trước đây</string>
     <string name="offline_previous_install_body">Amber Offline giờ là một ứng dụng riêng nên khởi động trống. Tài khoản của bạn vẫn nằm trong ứng dụng Amber bạn đã cài trước đó: hãy mở ứng dụng ấy, xuất bản sao lưu tại đó, rồi dùng Khôi phục từ bản sao lưu ở đây. Sau đó bạn có thể gỡ cài đặt ứng dụng cũ.</string>
     <string name="offline_previous_install_open">Mở ứng dụng trước đây</string>
+    <string name="response_too_large_for_intent">Phản hồi quá lớn để gửi lại cho ứng dụng. Ứng dụng cần hỗ trợ payload lớn của NIP-55.</string>
+    <string name="response_too_large_for_clipboard">Kết quả quá lớn để sao chép vào khay nhớ tạm.</string>
+    <string name="response_delivery_failed">Không thể gửi phản hồi lại cho ứng dụng.</string>
 </resources>

@@ -9,6 +9,7 @@ import android.os.Binder
 import android.os.ParcelFileDescriptor
 import androidx.core.net.toUri
 import com.greenart7c3.nostrsigner.service.EphemeralPayloadStore
+import com.greenart7c3.nostrsigner.service.consumeUploadBlocking
 import java.io.FileNotFoundException
 import java.io.IOException
 
@@ -88,22 +89,28 @@ class SignerProvider : ContentProvider() {
         } else {
             projection
         }
-        val cursor = SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope).query(
-            context = ctx,
-            requesterId = binderCallingPackage,
-            callerPackageName = binderCallingPackage,
-            operationUri = uri,
-            arguments = resolvedArguments,
-            acceptResultUri = options.acceptResultUri,
-            returnType = options.returnType,
-            inlineThresholdBytes = amber.payloadStore.inlineThresholdBytes,
-            spillResponse = { bytes ->
-                EphemeralPayloadStore.buildPayloadUri(
-                    BuildConfig.APPLICATION_ID,
-                    amber.payloadStore.putResponse(callingUid, binderCallingPackage, bytes),
-                )
-            },
-        )
+        val cursor = try {
+            SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope).query(
+                context = ctx,
+                requesterId = binderCallingPackage,
+                callerPackageName = binderCallingPackage,
+                operationUri = uri,
+                arguments = resolvedArguments,
+                acceptResultUri = options.acceptResultUri,
+                returnType = options.returnType,
+                inlineThresholdBytes = amber.payloadStore.inlineThresholdBytes,
+                spillResponse = { bytes ->
+                    EphemeralPayloadStore.buildPayloadUri(
+                        BuildConfig.APPLICATION_ID,
+                        amber.payloadStore.putResponse(callingUid, binderCallingPackage, bytes),
+                    )
+                },
+                maxCursorRowBytes = MAX_INLINE_CURSOR_BYTES,
+            )
+        } catch (e: OutOfMemoryError) {
+            AmberLog.e(Amber.TAG, "Out of memory answering provider query for $binderCallingPackage", e)
+            return null
+        }
         if (cursor != null || !options.payloadInUri || !options.retainPayload) return cursor
         val payload = resolvedArguments?.firstOrNull() ?: return null
         return retainForIntent(amber.payloadStore, callingUid, binderCallingPackage, payload)
@@ -121,6 +128,9 @@ class SignerProvider : ContentProvider() {
         }
     } catch (e: IOException) {
         AmberLog.d(Amber.TAG, "Could not retain the staged payload for $callingPackage", e)
+        null
+    } catch (e: OutOfMemoryError) {
+        AmberLog.e(Amber.TAG, "Out of memory retaining staged payload for $callingPackage", e)
         null
     }
 
@@ -155,6 +165,9 @@ class SignerProvider : ContentProvider() {
             payloadStore.consumeUploadBlocking(token, callingUid, callingPackage).toString(Charsets.UTF_8)
         } catch (e: SecurityException) {
             throw e
+        } catch (e: OutOfMemoryError) {
+            AmberLog.e(Amber.TAG, "Out of memory consuming staged payload for $callingPackage", e)
+            return null
         } catch (e: Exception) {
             AmberLog.d(Amber.TAG, "Failed to consume staged payload for $callingPackage", e)
             return null

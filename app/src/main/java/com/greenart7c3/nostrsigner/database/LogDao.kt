@@ -9,6 +9,13 @@ import androidx.room.Transaction
 abstract class LogDao(private val database: LogDatabase) {
     companion object {
         const val COLLAPSE_WINDOW_MILLIS = 60 * 60 * 1000L
+        internal const val MAX_LOG_MESSAGE_LENGTH = 8 * 1024
+
+        internal fun truncateMessage(message: String): String = if (message.length > MAX_LOG_MESSAGE_LENGTH) {
+            "${message.take(MAX_LOG_MESSAGE_LENGTH)}…"
+        } else {
+            message
+        }
     }
 
     @Insert
@@ -16,7 +23,7 @@ abstract class LogDao(private val database: LogDatabase) {
 
     @Insert
     @Transaction
-    abstract suspend fun insertLog(logEntity: LogEntity)
+    protected abstract suspend fun insertLog(logEntity: LogEntity)
 
     /**
      * Inserts a log entry unless privacy mode is on, in which case the write is
@@ -37,16 +44,18 @@ abstract class LogDao(private val database: LogDatabase) {
      */
     @Transaction
     open suspend fun insertOrCollapse(logEntity: LogEntity) {
+        val boundedMessage = truncateMessage(logEntity.message)
+        val boundedEntity = if (boundedMessage === logEntity.message) logEntity else logEntity.copy(message = boundedMessage)
         val existingId = findRecentDuplicate(
-            url = logEntity.url,
-            type = logEntity.type,
-            message = logEntity.message,
-            since = logEntity.time - COLLAPSE_WINDOW_MILLIS,
+            url = boundedEntity.url,
+            type = boundedEntity.type,
+            message = boundedEntity.message,
+            since = boundedEntity.time - COLLAPSE_WINDOW_MILLIS,
         )
         if (existingId != null) {
-            incrementRepeat(existingId, logEntity.time)
+            incrementRepeat(existingId, boundedEntity.time)
         } else {
-            insertLog(logEntity)
+            insertLog(boundedEntity)
         }
     }
 

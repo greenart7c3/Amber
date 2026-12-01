@@ -10,6 +10,33 @@ import com.vitorpamplona.quartz.nip19Bech32.toNpub
 import com.vitorpamplona.quartz.utils.Hex
 import java.net.URLDecoder
 
+internal fun Intent.hasValidExtras(probeKey: String = "id"): Boolean = try {
+    extras?.getString(probeKey)
+    true
+} catch (_: RuntimeException) {
+    false
+} catch (_: OutOfMemoryError) {
+    false
+}
+
+internal fun Intent.safeBundleString(key: String): String? = try {
+    extras?.getString(key)
+} catch (_: RuntimeException) {
+    null
+}
+
+internal fun Intent.safeStringExtra(key: String): String? = try {
+    getStringExtra(key)
+} catch (_: RuntimeException) {
+    null
+}
+
+internal fun Intent.safeBooleanExtra(key: String, default: Boolean): Boolean = try {
+    getBooleanExtra(key, default)
+} catch (_: RuntimeException) {
+    default
+}
+
 private val URL_ENCODED_REGEX = Regex("%[0-9a-fA-F]{2}")
 
 /** [data] without its `nostrsigner:` prefix, URL-decoded when [decodeData]; [replace] keeps a literal '+' instead of letting URLDecoder turn it into a space. */

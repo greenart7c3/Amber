@@ -99,20 +99,27 @@ class IntentRateLimiter(
  * intent cannot be classified — unclassifiable intents will be rejected downstream anyway.
  */
 object IntentRateLimitInspector {
+    internal const val MAX_INSPECT_CHARS = 64 * 1024
+
     fun inspect(intent: Intent, callingPackage: String?): IntentRateLimiter.BucketKey? {
+        if (!intent.hasValidExtras("type")) return null
         val pkg = callingPackage?.takeIf { it.isNotBlank() } ?: IntentRateLimiter.UNKNOWN_PACKAGE
 
-        val typeStr = intent.extras?.getString("type") ?: extractTypeFromUrl(intent)
+        val typeStr = intent.safeBundleString("type") ?: extractTypeFromUrl(intent)
         val type = NostrSignerRequestParser.parseSignerType(typeStr).takeIf { it != SignerType.INVALID } ?: return null
 
-        val hasStagedPayload = !intent.extras?.getString(EphemeralPayloadStore.EXTRA_PAYLOAD_URI).isNullOrBlank()
+        val hasStagedPayload = !intent.safeBundleString(EphemeralPayloadStore.EXTRA_PAYLOAD_URI).isNullOrBlank()
         val kind = if (type == SignerType.SIGN_EVENT && !hasStagedPayload) extractEventKind(intent) else null
         return IntentRateLimiter.BucketKey(pkg, type.name, kind)
     }
 
     private fun extractTypeFromUrl(intent: Intent): String? {
-        val decoded = decodeDataSafely(intent) ?: return null
-        val query = decoded.substringAfter('?', "")
+        val raw = intent.data?.toString() ?: return null
+        val query = if (raw.length > MAX_INSPECT_CHARS) {
+            decodeFragmentSafely(raw.substringAfter('?', ""))
+        } else {
+            decodeDataSafely(raw).substringAfter('?', "")
+        }
         if (query.isEmpty()) return null
         for (pair in query.split('&')) {
             val idx = pair.indexOf('=')
@@ -126,7 +133,9 @@ object IntentRateLimitInspector {
     }
 
     private fun extractEventKind(intent: Intent): Int? {
-        val decoded = decodeDataSafely(intent) ?: return null
+        val raw = intent.data?.toString() ?: return null
+        if (raw.length > MAX_INSPECT_CHARS) return null
+        val decoded = decodeDataSafely(raw)
         val json = decoded.substringBefore('?')
         if (json.isBlank() || !json.trimStart().startsWith('{')) return null
         return try {
@@ -136,13 +145,11 @@ object IntentRateLimitInspector {
         }
     }
 
-    private fun decodeDataSafely(intent: Intent): String? {
-        val raw = intent.data?.toString() ?: return null
-        val stripped = raw.removePrefix("nostrsigner:")
-        return try {
-            URLDecoder.decode(stripped.replace("+", "%2b"), "utf-8")
-        } catch (_: Throwable) {
-            stripped
-        }
+    private fun decodeDataSafely(raw: String): String = decodeFragmentSafely(raw.removePrefix("nostrsigner:"))
+
+    private fun decodeFragmentSafely(fragment: String): String = try {
+        URLDecoder.decode(fragment.replace("+", "%2b"), "utf-8")
+    } catch (_: Throwable) {
+        fragment
     }
 }

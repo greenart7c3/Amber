@@ -1183,4 +1183,7 @@ Android용 모든 Nostr 앱 보기:</string>
     <string name="offline_previous_install_title">계정은 이전 앱에 있습니다</string>
     <string name="offline_previous_install_body">Amber Offline은 이제 별도의 앱이라 빈 상태로 시작합니다. 계정은 이전에 설치한 Amber 앱에 그대로 남아 있습니다. 그 앱을 열어 백업을 내보낸 뒤, 여기에서 백업에서 복구를 사용하세요. 그 후에는 이전 앱을 삭제할 수 있습니다.</string>
     <string name="offline_previous_install_open">이전 앱 열기</string>
+    <string name="response_too_large_for_intent">응답이 너무 커서 앱으로 다시 보낼 수 없습니다. 앱이 NIP-55 대용량 페이로드를 지원해야 합니다.</string>
+    <string name="response_too_large_for_clipboard">결과가 너무 커서 클립보드에 복사할 수 없습니다.</string>
+    <string name="response_delivery_failed">응답을 앱으로 다시 보낼 수 없습니다.</string>
 </resources>

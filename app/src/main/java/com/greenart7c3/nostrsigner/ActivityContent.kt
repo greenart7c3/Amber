@@ -19,6 +19,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.greenart7c3.nostrsigner.common.sanitizeAppName
 import com.greenart7c3.nostrsigner.models.AmberBunkerRequest
+import com.greenart7c3.nostrsigner.service.safeStringExtra
 import com.greenart7c3.nostrsigner.ui.AccountStateViewModel
 import com.greenart7c3.nostrsigner.ui.LocalAccountRepository
 import com.greenart7c3.nostrsigner.ui.LocalAppScope
@@ -74,7 +75,7 @@ internal fun RouteNavigationEffect(mainViewModel: MainViewModel, navController: 
     }
 }
 
-internal fun MainViewModel.requestedAccount(intent: Intent?): String? = getAccount(intent?.getStringExtra("current_user"))
+internal fun MainViewModel.requestedAccount(intent: Intent?): String? = getAccount(intent?.safeStringExtra("current_user"))
 
 @Composable
 internal fun SwitchToRequestedAccountEffect(

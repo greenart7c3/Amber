@@ -1,7 +1,6 @@
 package com.greenart7c3.nostrsigner.service
 
 import android.os.ParcelFileDescriptor
-import java.io.ByteArrayOutputStream
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
@@ -85,21 +84,45 @@ class EphemeralPayloadStore(
         ownerPackage: String,
         input: InputStream,
     ) {
+        val chunks = ArrayList<ByteArray>()
         try {
             val buffer = ByteArray(PIPE_CHUNK_BYTES)
-            val output = ByteArrayOutputStream()
+            var totalRead = 0L
             while (true) {
                 val read = input.read(buffer)
                 if (read < 0) break
-                if (output.size().toLong() + read.toLong() > maxSinglePayloadBytes.toLong()) {
+                totalRead += read.toLong()
+                if (totalRead > maxSinglePayloadBytes.toLong()) {
                     throw IOException("Payload exceeds limit of $maxSinglePayloadBytes bytes")
                 }
-                output.write(buffer, 0, read)
+                chunks.add(buffer.copyOf(read))
             }
-            completeUpload(token, ownerUid, ownerPackage, output.toByteArray())
+            val assembled = assembleAndWipeChunks(chunks, totalRead.toInt())
+            completeUpload(token, ownerUid, ownerPackage, assembled)
         } catch (t: Throwable) {
+            chunks.forEach { it.fill(0) }
+            chunks.clear()
             failUpload(token, ownerUid, ownerPackage, t)
             throw t
+        }
+    }
+
+    private fun assembleAndWipeChunks(chunks: MutableList<ByteArray>, totalSize: Int): ByteArray {
+        val assembled = ByteArray(totalSize)
+        var offset = 0
+        for (chunk in chunks) {
+            chunk.copyInto(assembled, destinationOffset = offset)
+            offset += chunk.size
+            chunk.fill(0)
+        }
+        chunks.clear()
+        return assembled
+    }
+
+    /** Evicts and wipes any expired upload or response handles to reclaim memory. */
+    fun evictExpired() {
+        synchronized(lock) {
+            evictExpiredLocked()
         }
     }
 
@@ -176,15 +199,6 @@ class EphemeralPayloadStore(
             throw t
         }
         return token
-    }
-
-    @Suppress("RunBlocking")
-    fun consumeUploadBlocking(
-        token: String,
-        callerUid: Int,
-        callerPackage: String,
-    ): ByteArray = runBlocking {
-        consumeUpload(token, callerUid, callerPackage)
     }
 
     fun putResponse(
@@ -480,4 +494,13 @@ class EphemeralPayloadStore(
             return candidate.takeIf { TOKEN_REGEX.matches(it) }
         }
     }
+}
+
+@Suppress("RunBlocking")
+fun EphemeralPayloadStore.consumeUploadBlocking(
+    token: String,
+    callerUid: Int,
+    callerPackage: String,
+): ByteArray = runBlocking {
+    consumeUpload(token, callerUid, callerPackage)
 }

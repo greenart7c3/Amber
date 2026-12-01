@@ -371,6 +371,7 @@ class Amber :
         } else if (level >= TRIM_MEMORY_BACKGROUND) {
             imageLoaderFactory.trimMemoryCache(this)
             TrustScoreService.clearCache()
+            payloadStore.evictExpired()
         }
     }
 
@@ -384,6 +385,7 @@ class Amber :
         super.onLowMemory()
         imageLoaderFactory.trimMemoryCache(this)
         TrustScoreService.clearCache()
+        payloadStore.evictExpired()
     }
 
     override fun onTerminate() {

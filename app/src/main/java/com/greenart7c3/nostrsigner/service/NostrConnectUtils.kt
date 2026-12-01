@@ -24,7 +24,11 @@ object NostrConnectUtils {
         accountRepository: AccountRepository,
         scope: CoroutineScope,
     ) {
-        if (intent.extras?.getString("id") == null) {
+        if (!intent.hasValidExtras()) {
+            AmberLog.e(Amber.TAG, "Ignoring nostrconnect intent with unreadable extras")
+            return
+        }
+        if (intent.safeBundleString("id") == null) {
             intent.putExtra("id", UUID.randomUUID().toString().substring(0, 6))
         }
 
@@ -36,7 +40,7 @@ object NostrConnectUtils {
             BunkerRequestUtils.addRequest(
                 AmberBunkerRequest(
                     BunkerRequestConnect(
-                        id = intent.extras?.getString("id") ?: UUID.randomUUID().toString().substring(0, 6),
+                        id = intent.safeBundleString("id") ?: UUID.randomUUID().toString().substring(0, 6),
                         remoteKey = uri.clientPubKey,
                         secret = "",
                         permissions = if (uri.permissions.isNotEmpty()) {
@@ -49,7 +53,7 @@ object NostrConnectUtils {
                     relays = uri.relays,
                     currentAccount = account.npub,
                     nostrConnectSecret = uri.secret,
-                    closeApplication = intent.getBooleanExtra("closeApplication", true),
+                    closeApplication = intent.safeBooleanExtra("closeApplication", true),
                     name = uri.name,
                     signedEvent = null,
                     encryptedData = null,

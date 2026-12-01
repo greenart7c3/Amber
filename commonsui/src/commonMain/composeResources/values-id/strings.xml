@@ -1183,4 +1183,7 @@ Yang dapat Anda lakukan:
     <string name="offline_previous_install_title">Akun Anda ada di aplikasi sebelumnya</string>
     <string name="offline_previous_install_body">Amber Offline sekarang aplikasi terpisah, jadi aplikasi ini dimulai kosong. Akun Anda masih ada di aplikasi Amber yang Anda pasang sebelumnya: buka aplikasi itu, ekspor cadangan di sana, lalu gunakan Pulihkan dari cadangan di sini. Setelah itu aplikasi lama bisa Anda hapus.</string>
     <string name="offline_previous_install_open">Buka aplikasi sebelumnya</string>
+    <string name="response_too_large_for_intent">Respons terlalu besar untuk dikirim kembali ke aplikasi. Aplikasi perlu mendukung payload besar NIP-55.</string>
+    <string name="response_too_large_for_clipboard">Hasil terlalu besar untuk disalin ke papan klip.</string>
+    <string name="response_delivery_failed">Tidak dapat mengirim respons kembali ke aplikasi.</string>
 </resources>

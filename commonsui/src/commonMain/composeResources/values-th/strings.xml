@@ -1207,4 +1207,7 @@
     <string name="offline_previous_install_title">บัญชีของคุณอยู่ในแอปก่อนหน้า</string>
     <string name="offline_previous_install_body">Amber Offline เป็นแยกต่างหากแล้ว จึงเริ่มต้นแบบว่างเปล่า บัญชีของคุณยังอยู่ในแอป Amber ที่คุณติดตั้งไว้ก่อนหน้านี้ เปิดแอปนั้น ส่งออกข้อมูลสำรองที่นั่น แล้วใช้กู้คืนจากข้อมูลสำรองที่นี่ หลังจากนั้นจึงถอนการติดตั้งแอปเก่าได้</string>
     <string name="offline_previous_install_open">เปิดแอปก่อนหน้า</string>
+    <string name="response_too_large_for_intent">ข้อมูลตอบกลับมีขนาดใหญ่เกินกว่าจะส่งกลับไปยังแอปได้ แอปต้องรองรับเพย์โหลดขนาดใหญ่ของ NIP-55</string>
+    <string name="response_too_large_for_clipboard">ผลลัพธ์มีขนาดใหญ่เกินกว่าจะคัดลอกไปยังคลิปบอร์ดได้</string>
+    <string name="response_delivery_failed">ไม่สามารถส่งข้อมูลตอบกลับไปยังแอปได้</string>
 </resources>

@@ -25,6 +25,10 @@ import com.greenart7c3.nostrsigner.commonsui.enable_kill_switch
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.of_connected_relays
 import com.greenart7c3.nostrsigner.commonsui.reconnect
+import com.greenart7c3.nostrsigner.commonsui.relay_stat_errors
+import com.greenart7c3.nostrsigner.commonsui.relay_stat_failed
+import com.greenart7c3.nostrsigner.commonsui.relay_stat_sent
+import com.greenart7c3.nostrsigner.commonsui.relay_stats_more
 import com.greenart7c3.nostrsigner.commonsui.service
 import com.greenart7c3.nostrsigner.commonsui.service_description
 import com.greenart7c3.nostrsigner.commonsui.status
@@ -223,23 +227,32 @@ class AmberRelayStats(
     private fun statusMessage(
         connected: Set<NormalizedRelayUrl>,
         available: Set<NormalizedRelayUrl>,
-    ): String = available.joinToString("\n") { relay ->
-        val stats = relayStats.get(relay)
-        val session = get(relay)
+    ): String {
+        val rows = available.map { relay ->
+            val session = get(relay)
+            RelayStatusRow(
+                name = relay.displayUrl(),
+                connected = relay in connected,
+                sent = session.sent,
+                failed = session.failed,
+                errors = relayStats.get(relay).errorCounter.toLong(),
+            )
+        }
+        val summary = summarizeRelayStatus(rows)
+        val totals = (listOf(getStringBlocking(Res.string.relay_stat_sent, summary.sent)) + problemCounters(summary.failed, summary.errors))
+            .joinToString(" · ")
+        val relayLines = summary.listed.map { row ->
+            val mark = if (row.connected) "⚠" else "✗"
+            (listOf("$mark ${row.name}") + problemCounters(row.failed, row.errors)).joinToString(" · ")
+        }
+        val more = if (summary.notListed > 0) listOf(getStringBlocking(Res.string.relay_stats_more, summary.notListed)) else emptyList()
+        return (listOf(totals) + relayLines + more).joinToString("\n")
+    }
 
-        val status = if (relay in connected) "✓" else "✗"
-        val ping = "${stats.pingInMs}ms"
-
-        val details = mutableListOf<String>()
-        if (session.sent > 0) details.add("S:${session.sent}")
-        if (session.received > 0) details.add("R:${session.received}")
-        if (session.failed > 0) details.add("F:${session.failed}")
-        if (stats.errorCounter > 0) details.add("E:${stats.errorCounter}")
-
-        val detailsStr = if (details.isNotEmpty()) " | ${details.joinToString(" ")}" else ""
-
-        "${relay.displayUrl()} $status $ping$detailsStr"
-    }.trim()
+    private fun problemCounters(failed: Long, errors: Long): List<String> = buildList {
+        if (failed > 0) add(getStringBlocking(Res.string.relay_stat_failed, failed))
+        if (errors > 0) add(getStringBlocking(Res.string.relay_stat_errors, errors))
+    }
 
     private fun buildStatusNotification(
         connected: Set<NormalizedRelayUrl>,
@@ -276,6 +289,7 @@ class AmberRelayStats(
             NotificationCompat.Builder(appContext, statusChannel.id)
                 .setGroup(statusGroup.id)
                 .setContentTitle(getStringBlocking(Res.string.of_connected_relays, connected.size, available.size))
+                .setContentText(message.lineSequence().first())
                 .setStyle(
                     NotificationCompat.BigTextStyle()
                         .bigText(message.trim())
@@ -326,7 +340,6 @@ class AmberRelayStats(
 
 class AmberRelayStat(
     var sent: Long = 0L,
-    var received: Long = 0L,
     var failed: Long = 0L,
 ) {
     fun addSent() {

@@ -760,6 +760,12 @@ Descubre todas las aplicaciones Nostr para Android en</string>
     <string name="network_permission_message">Error al conectarse al relay/proxy. Comprueba si has activado el permiso de red para Amber</string>
     <string name="reconnect">Reconectar</string>
     <string name="of_connected_relays">%1$d de %2$d relays conectados</string>
+    <string name="relay_stat_sent">Enviados: %1$d</string>
+    <string name="relay_stat_failed">Fallidos: %1$d</string>
+    <string name="relay_stat_errors">Errores: %1$d</string>
+    <string name="relay_stats_more">+%1$d más</string>
+    <string name="relay_ping">Ping: %1$d ms</string>
+    <string name="relay_unavailable">No disponible</string>
     <string name="proxy">Proxy</string>
     <string name="default_relay_text">Predeterminado</string>
     <string name="enable_kill_switch">Activar kill switch</string>

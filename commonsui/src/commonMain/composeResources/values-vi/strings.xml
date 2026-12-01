@@ -782,6 +782,12 @@ Khám phá tất cả ứng dụng Nostr cho Android tại</string>
     <string name="network_permission_message">Không thể kết nối với relay/proxy. Kiểm tra xem bạn đã bật quyền mạng cho Amber chưa</string>
     <string name="reconnect">Kết nối lại</string>
     <string name="of_connected_relays">%1$d trong %2$d relay đã kết nối</string>
+    <string name="relay_stat_sent">Đã gửi: %1$d</string>
+    <string name="relay_stat_failed">Thất bại: %1$d</string>
+    <string name="relay_stat_errors">Lỗi: %1$d</string>
+    <string name="relay_stats_more">+%1$d khác</string>
+    <string name="relay_ping">Ping: %1$d ms</string>
+    <string name="relay_unavailable">Không khả dụng</string>
     <string name="proxy">Proxy</string>
     <string name="default_relay_text">Mặc định</string>
     <string name="enable_kill_switch">Bật kill switch</string>

@@ -776,6 +776,12 @@
     <string name="network_permission_message">无法连接到中继或代理，请检查是否授予了 Amber 网络权限。</string>
     <string name="reconnect">重新连接</string>
     <string name="of_connected_relays">已连接中继：%1$d/%2$d</string>
+    <string name="relay_stat_sent">已发送：%1$d</string>
+    <string name="relay_stat_failed">失败：%1$d</string>
+    <string name="relay_stat_errors">错误：%1$d</string>
+    <string name="relay_stats_more">还有 %1$d 个</string>
+    <string name="relay_ping">Ping：%1$d 毫秒</string>
+    <string name="relay_unavailable">不可用</string>
     <string name="proxy">代理</string>
     <string name="default_relay_text">默认</string>
     <string name="enable_kill_switch">启用 Kill Switch</string>

@@ -759,6 +759,12 @@ Android için tüm Nostr uygulamalarını şurada keşfedin:</string>
     <string name="network_permission_message">Relay/proxy'ye bağlanılamadı. Amber için ağ iznini etkinleştirip etkinleştirmediğinizi kontrol edin</string>
     <string name="reconnect">Yeniden Bağlan</string>
     <string name="of_connected_relays">%1$d / %2$d bağlı röle</string>
+    <string name="relay_stat_sent">Gönderilen: %1$d</string>
+    <string name="relay_stat_failed">Başarısız: %1$d</string>
+    <string name="relay_stat_errors">Hata: %1$d</string>
+    <string name="relay_stats_more">+%1$d tane daha</string>
+    <string name="relay_ping">Ping: %1$d ms</string>
+    <string name="relay_unavailable">Kullanılamıyor</string>
     <string name="proxy">Proxy</string>
     <string name="default_relay_text">Varsayılan</string>
     <string name="enable_kill_switch">Acil anahtarını (Kill switch) etkinleştir</string>

@@ -758,6 +758,12 @@ Android용 모든 Nostr 앱 보기:</string>
     <string name="network_permission_message">relay/프록시에 연결하지 못했습니다. Amber의 네트워크 권한을 활성화했는지 확인하세요</string>
     <string name="reconnect">재연결</string>
     <string name="of_connected_relays">%2$d개 relay 중 %1$d개 연결됨</string>
+    <string name="relay_stat_sent">전송: %1$d</string>
+    <string name="relay_stat_failed">실패: %1$d</string>
+    <string name="relay_stat_errors">오류: %1$d</string>
+    <string name="relay_stats_more">외 %1$d개</string>
+    <string name="relay_ping">Ping: %1$dms</string>
+    <string name="relay_unavailable">사용할 수 없음</string>
     <string name="proxy">프록시</string>
     <string name="default_relay_text">기본값</string>
     <string name="enable_kill_switch">킬 스위치 활성화</string>

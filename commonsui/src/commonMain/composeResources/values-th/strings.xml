@@ -782,6 +782,12 @@
     <string name="network_permission_message">ไม่สามารถเชื่อมต่อกับ relay/proxy ตรวจสอบว่าคุณได้เปิดใช้งานสิทธิ์เครือข่ายสำหรับ Amber หรือไม่</string>
     <string name="reconnect">เชื่อมต่อใหม่</string>
     <string name="of_connected_relays">%1$d จาก %2$d relay ที่เชื่อมต่อ</string>
+    <string name="relay_stat_sent">ส่งแล้ว: %1$d</string>
+    <string name="relay_stat_failed">ล้มเหลว: %1$d</string>
+    <string name="relay_stat_errors">ข้อผิดพลาด: %1$d</string>
+    <string name="relay_stats_more">อีก %1$d รายการ</string>
+    <string name="relay_ping">Ping: %1$d มิลลิวินาที</string>
+    <string name="relay_unavailable">ไม่พร้อมใช้งาน</string>
     <string name="proxy">Proxy</string>
     <string name="default_relay_text">ค่าเริ่มต้น</string>
     <string name="enable_kill_switch">เปิดใช้งาน kill switch</string>

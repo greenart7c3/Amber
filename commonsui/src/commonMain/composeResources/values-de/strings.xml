@@ -759,6 +759,12 @@ Entdecke alle Nostr-Apps für Android unter</string>
     <string name="network_permission_message">Verbindung zu Relay/Proxy fehlgeschlagen. Überprüfe, ob du die Netzwerkberechtigung für Amber aktiviert hast</string>
     <string name="reconnect">Erneut verbinden</string>
     <string name="of_connected_relays">%1$d von %2$d verbundenen Relays</string>
+    <string name="relay_stat_sent">Gesendet: %1$d</string>
+    <string name="relay_stat_failed">Fehlgeschlagen: %1$d</string>
+    <string name="relay_stat_errors">Fehler: %1$d</string>
+    <string name="relay_stats_more">+%1$d weitere</string>
+    <string name="relay_ping">Ping: %1$d ms</string>
+    <string name="relay_unavailable">Nicht verfügbar</string>
     <string name="proxy">Proxy</string>
     <string name="default_relay_text">Standard</string>
     <string name="enable_kill_switch">Kill-Switch aktivieren</string>

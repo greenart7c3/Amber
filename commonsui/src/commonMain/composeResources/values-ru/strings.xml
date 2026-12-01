@@ -761,6 +761,12 @@
     <string name="network_permission_message">Не удалось подключиться к relay/прокси. Проверьте, включено ли разрешение на доступ к сети для Amber</string>
     <string name="reconnect">Переподключиться</string>
     <string name="of_connected_relays">%1$d из %2$d подключённых relay-серверов</string>
+    <string name="relay_stat_sent">Отправлено: %1$d</string>
+    <string name="relay_stat_failed">Не отправлено: %1$d</string>
+    <string name="relay_stat_errors">Ошибки: %1$d</string>
+    <string name="relay_stats_more">ещё %1$d</string>
+    <string name="relay_ping">Ping: %1$d мс</string>
+    <string name="relay_unavailable">Недоступен</string>
     <string name="proxy">Прокси</string>
     <string name="default_relay_text">По умолчанию</string>
     <string name="enable_kill_switch">Включить аварийный выключатель</string>

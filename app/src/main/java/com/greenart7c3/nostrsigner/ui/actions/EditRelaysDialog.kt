@@ -73,6 +73,11 @@ import com.greenart7c3.nostrsigner.commonsui.manage_the_relays_used_for_communic
 import com.greenart7c3.nostrsigner.commonsui.paste_from_clipboard
 import com.greenart7c3.nostrsigner.commonsui.relay
 import com.greenart7c3.nostrsigner.commonsui.relay_filter_failed
+import com.greenart7c3.nostrsigner.commonsui.relay_ping
+import com.greenart7c3.nostrsigner.commonsui.relay_stat_errors
+import com.greenart7c3.nostrsigner.commonsui.relay_stat_failed
+import com.greenart7c3.nostrsigner.commonsui.relay_stat_sent
+import com.greenart7c3.nostrsigner.commonsui.relay_unavailable
 import com.greenart7c3.nostrsigner.commonsui.relays_used_by_connections
 import com.greenart7c3.nostrsigner.commonsui.testing_relay
 import com.greenart7c3.nostrsigner.commonsui.wss
@@ -753,8 +758,20 @@ private fun ActiveRelayRow(
                     .fillMaxWidth()
                     .padding(top = 16.dp),
             )
+            val session = relayClient.stats.get(relay)
+            val errors = relayClient.relayStats.get(relay).errorCounter
+            val counters = buildList {
+                if (session.sent > 0) add(stringResource(Res.string.relay_stat_sent, session.sent))
+                if (session.failed > 0) add(stringResource(Res.string.relay_stat_failed, session.failed))
+                if (errors > 0) add(stringResource(Res.string.relay_stat_errors, errors))
+            }
+            val connection = if (isConnected) {
+                stringResource(Res.string.relay_ping, relayClient.relayStats.get(relay).pingInMs)
+            } else {
+                stringResource(Res.string.relay_unavailable)
+            }
             ActiveRelayStatusRow(
-                status = if (isConnected) "${relayClient.relayStats.get(relay).pingInMs}ms ping" else "Unavailable",
+                status = (listOf(connection) + counters).joinToString(" · "),
                 isConnected = isConnected,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -811,7 +828,7 @@ private fun ActiveRelayStatusRow(
             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
             text = status,
             fontSize = 16.sp,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             color = if (isConnected) Color.Unspecified else Color.Gray,
         )

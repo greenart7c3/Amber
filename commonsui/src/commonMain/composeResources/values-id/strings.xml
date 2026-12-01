@@ -758,6 +758,12 @@ Temukan semua aplikasi Nostr untuk android di</string>
     <string name="network_permission_message">Gagal terhubung ke relay/proxy. Periksa apakah Anda telah mengaktifkan izin jaringan untuk Amber</string>
     <string name="reconnect">Hubungkan kembali</string>
     <string name="of_connected_relays">%1$d dari %2$d relay terhubung</string>
+    <string name="relay_stat_sent">Terkirim: %1$d</string>
+    <string name="relay_stat_failed">Gagal: %1$d</string>
+    <string name="relay_stat_errors">Kesalahan: %1$d</string>
+    <string name="relay_stats_more">+%1$d lainnya</string>
+    <string name="relay_ping">Ping: %1$d md</string>
+    <string name="relay_unavailable">Tidak tersedia</string>
     <string name="proxy">Proxy</string>
     <string name="default_relay_text">Default</string>
     <string name="enable_kill_switch">Aktifkan kill switch</string>

@@ -64,22 +64,26 @@ class StaleRequestAfterDeleteTest {
 
     @Test
     fun rejectingAStaleCardDoesNotRecreateTheApp() = runBlocking {
-        val fullyTrustSoARecreatedAppWouldAutoSign = 2
-        val (card, npub, clientHex) = queueSignEventCardThenDeleteItsApp(accountPolicy = fullyTrustSoARecreatedAppWouldAutoSign, name = "stale-reject")
+        withReplyPublishResult(delivered = false) {
+            val fullyTrustSoARecreatedAppWouldAutoSign = 2
+            val (card, npub, clientHex) = queueSignEventCardThenDeleteItsApp(accountPolicy = fullyTrustSoARecreatedAppWouldAutoSign, name = "stale-reject")
 
-        withTimeoutOrNull(20.seconds) { AmberDesktop.engine.reject(card, RememberType.NEVER).join() }
+            withTimeoutOrNull(20.seconds) { AmberDesktop.engine.reject(card, RememberType.NEVER).join() }
 
-        assertNull(AmberDesktop.store(npub).lookup.getByKey(clientHex))
+            assertNull(AmberDesktop.store(npub).lookup.getByKey(clientHex))
+        }
     }
 
     @Test
     fun approvingAStaleCardDoesNotRecreateTheApp() = runBlocking {
-        val (card, npub, clientHex) = queueSignEventCardThenDeleteItsApp(accountPolicy = 1, name = "stale-approve")
+        withReplyPublishResult(delivered = false) {
+            val (card, npub, clientHex) = queueSignEventCardThenDeleteItsApp(accountPolicy = 1, name = "stale-approve")
 
-        withTimeoutOrNull(20.seconds) { AmberDesktop.engine.approve(card, RememberType.ALWAYS).join() }
+            withTimeoutOrNull(20.seconds) { AmberDesktop.engine.approve(card, RememberType.ALWAYS).join() }
 
-        val store = AmberDesktop.store(npub)
-        assertNull(store.lookup.getByKey(clientHex))
-        assertFalse(store.history.value.any { it.appKey == clientHex && it.accepted })
+            val store = AmberDesktop.store(npub)
+            assertNull(store.lookup.getByKey(clientHex))
+            assertFalse(store.history.value.any { it.appKey == clientHex && it.accepted })
+        }
     }
 }

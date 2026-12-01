@@ -32,35 +32,37 @@ import org.junit.Test
 class NostrConnectReplaceTest {
     @Test
     fun approvingASameKeyNostrConnectReplacesTheSavedConnection() = runBlocking {
-        val account = AccountManager.addAccount(KeyPair(), name = "nc-replace", signPolicy = 1)
-        val store = AmberDesktop.store(account.npub)
-        val clientHex = KeyPair().pubKey.toHexKey()
-        store.upsert(
-            AppWithPermissions(
-                AppRecord(key = clientHex, name = "old-app", relays = listOf("wss://old.invalid/"), pubKey = account.hexKey, isConnected = true, signPolicy = 2),
-                mutableListOf(AppPermissionRecord("SIGN_EVENT", 1, true, RememberType.ALWAYS.screenCode, Long.MAX_VALUE / 1000, 0)),
-            ),
-        )
+        withReplyPublishResult(delivered = true) {
+            val account = AccountManager.addAccount(KeyPair(), name = "nc-replace", signPolicy = 1)
+            val store = AmberDesktop.store(account.npub)
+            val clientHex = KeyPair().pubKey.toHexKey()
+            store.upsert(
+                AppWithPermissions(
+                    AppRecord(key = clientHex, name = "old-app", relays = listOf("wss://old.invalid/"), pubKey = account.hexKey, isConnected = true, signPolicy = 2),
+                    mutableListOf(AppPermissionRecord("SIGN_EVENT", 1, true, RememberType.ALWAYS.screenCode, Long.MAX_VALUE / 1000, 0)),
+                ),
+            )
 
-        val error = AmberDesktop.engine.addNostrConnect("nostrconnect://$clientHex?relay=wss%3A%2F%2Fnew.invalid&name=new-app", account)
-        assertNull(error)
-        val card = withTimeout(20.seconds) {
-            while (AmberDesktop.engine.pending.value.none { it.localKey == clientHex }) delay(50.milliseconds)
-            AmberDesktop.engine.pending.value.first { it.localKey == clientHex }
+            val error = AmberDesktop.engine.addNostrConnect("nostrconnect://$clientHex?relay=wss%3A%2F%2Fnew.invalid&name=new-app", account)
+            assertNull(error)
+            val card = withTimeout(20.seconds) {
+                while (AmberDesktop.engine.pending.value.none { it.localKey == clientHex }) delay(50.milliseconds)
+                AmberDesktop.engine.pending.value.first { it.localKey == clientHex }
+            }
+
+            assertEquals("the card names the connection it will replace", "old-app", connectionToReplace(card, account.npub)?.app?.name)
+            assertNull("a bunker URI reconnect under the same key is not a replacement", connectionToReplace(card.copy(isNostrConnectUri = false), account.npub))
+
+            withTimeoutOrNull(20.seconds) { AmberDesktop.engine.approve(card, RememberType.NEVER, signPolicy = 1).join() }
+
+            val app = store.lookup.getByKey(clientHex)
+            assertNotNull(app)
+            app!!
+            assertEquals("new-app", app.app.name)
+            assertEquals(listOf("wss://new.invalid/"), app.app.relays)
+            assertEquals(1, app.app.signPolicy)
+            assertFalse(app.permissions.any { it.type == "SIGN_EVENT" && it.kind == 1 })
         }
-
-        assertEquals("the card names the connection it will replace", "old-app", connectionToReplace(card, account.npub)?.app?.name)
-        assertNull("a bunker URI reconnect under the same key is not a replacement", connectionToReplace(card.copy(isNostrConnectUri = false), account.npub))
-
-        withTimeoutOrNull(20.seconds) { AmberDesktop.engine.approve(card, RememberType.NEVER, signPolicy = 1).join() }
-
-        val app = store.lookup.getByKey(clientHex)
-        assertNotNull(app)
-        app!!
-        assertEquals("new-app", app.app.name)
-        assertEquals(listOf("wss://new.invalid/"), app.app.relays)
-        assertEquals(1, app.app.signPolicy)
-        assertFalse(app.permissions.any { it.type == "SIGN_EVENT" && it.kind == 1 })
     }
 
     @Test

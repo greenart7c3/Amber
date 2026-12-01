@@ -33,37 +33,39 @@ class InvalidParamsTest {
 
     @Test
     fun malformedRequestsAreRefused() = runBlocking {
-        val account = AccountManager.addAccount(KeyPair(), name = "invalid-params", signPolicy = 1)
-        val client = NostrSignerInternal(KeyPair())
-        val clientHex = client.pubKey
-        val localKey = generateBunkerPrivKey()
-        AmberDesktop.store(account.npub).upsert(
-            AppWithPermissions(AppRecord(key = clientHex, name = "invalid-params", relays = listOf(relay.url), pubKey = account.hexKey, isConnected = true, signPolicy = 2, localKey = localKey)),
-        )
-        AmberDesktop.engine.updateFilter()
-        val store = AmberDesktop.store(account.npub)
-        val connectionHex = localPubKeyFromPrivKey(localKey)
+        withReplyPublishResult(delivered = false) {
+            val account = AccountManager.addAccount(KeyPair(), name = "invalid-params", signPolicy = 1)
+            val client = NostrSignerInternal(KeyPair())
+            val clientHex = client.pubKey
+            val localKey = generateBunkerPrivKey()
+            AmberDesktop.store(account.npub).upsert(
+                AppWithPermissions(AppRecord(key = clientHex, name = "invalid-params", relays = listOf(relay.url), pubKey = account.hexKey, isConnected = true, signPolicy = 2, localKey = localKey)),
+            )
+            AmberDesktop.engine.updateFilter()
+            val store = AmberDesktop.store(account.npub)
+            val connectionHex = localPubKeyFromPrivKey(localKey)
 
-        val requests = listOf(
-            """{"id":"bad-sign","method":"sign_event","params":["not an event"]}""",
-            """{"id":"empty-sign","method":"sign_event","params":[]}""",
-            """{"id":"empty-nip44","method":"nip44_encrypt","params":[]}""",
-            """{"id":"no-v3-kind","method":"nip44v3_encrypt","params":["${KeyPair().pubKey.toHexKey()}"]}""",
-        )
-        requests.forEach { json ->
-            val content = client.nip44Encrypt(json, connectionHex)
-            AmberDesktop.engine.consume(client.signerSync.sign(TimeUtils.now(), 24133, arrayOf(arrayOf("p", connectionHex)), content), relay)
-        }
+            val requests = listOf(
+                """{"id":"bad-sign","method":"sign_event","params":["not an event"]}""",
+                """{"id":"empty-sign","method":"sign_event","params":[]}""",
+                """{"id":"empty-nip44","method":"nip44_encrypt","params":[]}""",
+                """{"id":"no-v3-kind","method":"nip44v3_encrypt","params":["${KeyPair().pubKey.toHexKey()}"]}""",
+            )
+            requests.forEach { json ->
+                val content = client.nip44Encrypt(json, connectionHex)
+                AmberDesktop.engine.consume(client.signerSync.sign(TimeUtils.now(), 24133, arrayOf(arrayOf("p", connectionHex)), content), relay)
+            }
 
-        fun missingParamsRefusedBeforeAdmission() = store.logs.value.count { it.message.endsWith(": $NIP46_INVALID_PARAMS") }
-        fun v3WithoutKindRefusedAfterAdmissionBeforeAnyStep() = store.logs.value.count { it.message == "Rejecting invalid NIP-44 v3 request: $NIP44V3_KIND_REQUIRED" }
-        withTimeout(20.seconds) {
-            while (missingParamsRefusedBeforeAdmission() < 3 || v3WithoutKindRefusedAfterAdmissionBeforeAnyStep() < 1) delay(50.milliseconds)
+            fun missingParamsRefusedBeforeAdmission() = store.logs.value.count { it.message.endsWith(": $NIP46_INVALID_PARAMS") }
+            fun v3WithoutKindRefusedAfterAdmissionBeforeAnyStep() = store.logs.value.count { it.message == "Rejecting invalid NIP-44 v3 request: $NIP44V3_KIND_REQUIRED" }
+            withTimeout(20.seconds) {
+                while (missingParamsRefusedBeforeAdmission() < 3 || v3WithoutKindRefusedAfterAdmissionBeforeAnyStep() < 1) delay(50.milliseconds)
+            }
+            assertEquals(3, missingParamsRefusedBeforeAdmission())
+            assertEquals(1, v3WithoutKindRefusedAfterAdmissionBeforeAnyStep())
+            assertEquals(0, store.logs.value.count { it.message.startsWith("Rejecting request that cannot be fulfilled") })
+            assertFalse(store.history.value.any { it.appKey == clientHex && it.accepted })
+            assertFalse(AmberDesktop.engine.pending.value.any { it.account.npub == account.npub })
         }
-        assertEquals(3, missingParamsRefusedBeforeAdmission())
-        assertEquals(1, v3WithoutKindRefusedAfterAdmissionBeforeAnyStep())
-        assertEquals(0, store.logs.value.count { it.message.startsWith("Rejecting request that cannot be fulfilled") })
-        assertFalse(store.history.value.any { it.appKey == clientHex && it.accepted })
-        assertFalse(AmberDesktop.engine.pending.value.any { it.account.npub == account.npub })
     }
 }

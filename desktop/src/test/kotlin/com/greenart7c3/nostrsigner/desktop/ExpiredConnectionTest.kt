@@ -52,25 +52,31 @@ class ExpiredConnectionTest {
 
     @Test
     fun anExpiredConnectionIsNotSignedFor() = runBlocking {
-        val (npub, client, clientHex) = fullyTrustedApp("expired", deleteAfter = TimeUtils.now() - 10)
-        val store = AmberDesktop.store(npub)
+        withReplyPublishResult(delivered = false) {
+            val (npub, client, clientHex) = fullyTrustedApp("expired", deleteAfter = TimeUtils.now() - 10)
+            val store = AmberDesktop.store(npub)
 
-        AmberDesktop.engine.consume(signRequest(client, connectionHex(npub, clientHex), "expired-1"), relay)
-        delay(1.seconds)
+            AmberDesktop.engine.consume(signRequest(client, connectionHex(npub, clientHex), "expired-1"), relay)
+            withTimeout(5.seconds) {
+                while (store.logs.value.none { it.message == "Connection expired for $clientHex" }) delay(20.milliseconds)
+            }
 
-        assertFalse(store.history.value.any { it.appKey == clientHex && it.accepted })
-        assertTrue(store.logs.value.any { it.message == "Connection expired for $clientHex" })
+            assertFalse(store.history.value.any { it.appKey == clientHex && it.accepted })
+            assertTrue(store.logs.value.any { it.message == "Connection expired for $clientHex" })
+        }
     }
 
     @Test
     fun aConnectionThatHasNotExpiredStillSigns() = runBlocking {
-        val (npub, client, clientHex) = fullyTrustedApp("not-expired", deleteAfter = TimeUtils.now() + 3_600)
-        val store = AmberDesktop.store(npub)
+        withReplyPublishResult(delivered = true) {
+            val (npub, client, clientHex) = fullyTrustedApp("not-expired", deleteAfter = TimeUtils.now() + 3_600)
+            val store = AmberDesktop.store(npub)
 
-        AmberDesktop.engine.consume(signRequest(client, connectionHex(npub, clientHex), "live-1"), relay)
+            AmberDesktop.engine.consume(signRequest(client, connectionHex(npub, clientHex), "live-1"), relay)
 
-        withTimeout(20.seconds) {
-            while (store.history.value.none { it.appKey == clientHex && it.accepted }) delay(50.milliseconds)
+            withTimeout(20.seconds) {
+                while (store.history.value.none { it.appKey == clientHex && it.accepted }) delay(50.milliseconds)
+            }
         }
     }
 }

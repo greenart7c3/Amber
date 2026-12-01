@@ -67,7 +67,8 @@ class IntentSingleEventViewModelTest {
         val second = mockk<IntentData>()
         viewModel.load(second, "npub1", packageName = "com.example.app")
 
-        coVerify(timeout = 5_000, exactly = 2) { dao.getByKey("com.example.app") }
+        coVerify(timeout = 5_000, atLeast = 2) { dao.getByKey("com.example.app") }
+        coVerify(exactly = 2) { dao.getByKey("com.example.app") }
         Thread.sleep(100)
         assertEquals(LoadedIntentApplication(second, null), viewModel.loaded.value)
     }

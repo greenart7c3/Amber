@@ -133,13 +133,18 @@ object SkikoNatives {
     }
 }
 
-val skikoRuntimeJars = configurations.runtimeClasspath.get().filter { SkikoNatives.runtimeJar.matches(it.name) }
+val skikoRuntimeJars = files(
+    configurations.runtimeClasspath.map { cp ->
+        cp.filter { SkikoNatives.runtimeJar.matches(it.name) }
+    },
+)
 val skikoNatives = tasks.register("skikoNatives") {
     description = "Extracts skiko's native library from the runtime jar so it ships as plain files."
     val jars = skikoRuntimeJars
     val out = layout.buildDirectory.dir("skiko-natives")
     inputs.files(jars)
     outputs.dir(out)
+    outputs.cacheIf { true }
     doLast { SkikoNatives.extract(jars.files, out.get().asFile) }
 }
 
@@ -234,13 +239,18 @@ compose.desktop {
         // plain files instead of skiko-awt-runtime-*.jar (see SkikoNatives).
         disableDefaultConfiguration()
         val jar = tasks.named<Jar>("jar")
+        val nonSkikoRuntimeJars = files(
+            configurations.runtimeClasspath.map { cp ->
+                cp.filter { !SkikoNatives.runtimeJar.matches(it.name) }
+            },
+        )
         mainJar.set(jar.flatMap { it.archiveFile })
         fromFiles(
             jar.flatMap { it.archiveFile },
-            configurations.runtimeClasspath.get().filter { !SkikoNatives.runtimeJar.matches(it.name) },
+            nonSkikoRuntimeJars,
             files(skikoNatives).asFileTree,
         )
-        dependsOn(jar.get(), skikoNatives.get())
+        dependsOn("jar", "skikoNatives")
         // Lets Main.kt set the X11 WM_CLASS so Linux docks match the desktop entry.
         jvmArgs += "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED"
         // Keep decrypted keys out of files other tools can read: no jcmd/jmap

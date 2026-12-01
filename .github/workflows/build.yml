@@ -41,7 +41,7 @@ jobs:
         run: ./gradlew ktlintCheck detektAll --no-daemon
 
       - name: Test (gradle)
-        run: ./gradlew test --no-daemon
+        run: ./gradlew test -PenableKover=true --no-daemon
 
       - name: Coverage (gradle)
         run: ./gradlew koverXmlReport koverHtmlReport :app:koverXmlReport :cli:koverXmlReport :common:koverXmlReport :commonsui:koverXmlReport :desktop:koverXmlReport :app:koverVerify :cli:koverVerify :common:koverVerify :commonsui:koverVerify :desktop:koverVerify --no-daemon

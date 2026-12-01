@@ -86,6 +86,7 @@ val unusedCode = tasks.register<JavaExec>("unusedCode") {
     description = "Fails on non-private declarations nothing references and on unused catch parameters."
     classpath = unusedCodeTool
     mainClass.set("com.greenart7c3.nostrsigner.tools.unused.MainKt")
+    maxHeapSize = "512m"
     val root = rootDir
     args(listOf(root.absolutePath) + unusedCodeModules + "--" + unusedCodeTokenDirs)
     inputs.files(
@@ -100,6 +101,7 @@ val unusedCode = tasks.register<JavaExec>("unusedCode") {
     ).withPropertyName("sources").withPathSensitivity(PathSensitivity.RELATIVE)
     val marker = layout.buildDirectory.file("unused-code/ok")
     outputs.file(marker).withPropertyName("marker")
+    outputs.cacheIf { true }
     doLast {
         marker.get().asFile.writeText("")
     }
@@ -285,24 +287,43 @@ subprojects {
             // Deprecations, needless null checks, unused expressions and the like
             // fail the build; suppress one at its site when it is deliberate.
             allWarningsAsErrors.set(true)
-            val buildDirPath = project.layout.buildDirectory.get().asFile.absolutePath
-            if (project.findProperty("composeCompilerReports") == "true") {
-                freeCompilerArgs.addAll(
-                    "-P",
-                    "plugin:androidx.compose.compiler.plugins.kotlin:reportsDestination=" +
-                        buildDirPath + "/compose_compiler",
-                )
-            }
-            if (project.findProperty("composeCompilerMetrics") == "true") {
-                freeCompilerArgs.addAll(
-                    "-P",
-                    "plugin:androidx.compose.compiler.plugins.kotlin:metricsDestination=" +
-                        buildDirPath + "/compose_compiler",
-                )
+            val composeReports = providers.gradleProperty("composeCompilerReports").orNull == "true"
+            val composeMetrics = providers.gradleProperty("composeCompilerMetrics").orNull == "true"
+            if (composeReports || composeMetrics) {
+                val buildDirPath = project.layout.buildDirectory.get().asFile.absolutePath
+                if (composeReports) {
+                    freeCompilerArgs.addAll(
+                        "-P",
+                        "plugin:androidx.compose.compiler.plugins.kotlin:reportsDestination=" +
+                            buildDirPath + "/compose_compiler",
+                    )
+                }
+                if (composeMetrics) {
+                    freeCompilerArgs.addAll(
+                        "-P",
+                        "plugin:androidx.compose.compiler.plugins.kotlin:metricsDestination=" +
+                            buildDirPath + "/compose_compiler",
+                    )
+                }
             }
         }
     }
+
+    tasks.withType<Test>().configureEach {
+        maxHeapSize = "512m"
+        jvmArgs("-XX:+EnableDynamicAgentLoading")
+        if (project.path == ":app") {
+            maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 2)
+        }
+    }
 }
+
+// Only attach the Kover coverage JVM agent when coverage is actually requested
+// (any kover* task or -PenableKover=true): skipping instrumentation on regular
+// `./gradlew test` runs avoids agent memory overhead and slow MockK/ByteBuddy
+// class retransformations.
+val koverRequested = gradle.startParameter.taskNames.any { it.contains("kover", ignoreCase = true) } ||
+    providers.gradleProperty("enableKover").map { it.toBoolean() }.getOrElse(false)
 
 // Coverage: one merged report for every module (see the kover(project(...))
 // dependencies above). Generated code is excluded, in the merged report and in
@@ -330,6 +351,13 @@ fun KoverReportFiltersConfig.excludeGeneratedCode() {
 subprojects {
     pluginManager.withPlugin("org.jetbrains.kotlinx.kover") {
         extensions.configure<KoverProjectExtension> {
+            if (!koverRequested) {
+                currentProject {
+                    instrumentation {
+                        disabledForAll = true
+                    }
+                }
+            }
             reports {
                 filters {
                     excludeGeneratedCode()

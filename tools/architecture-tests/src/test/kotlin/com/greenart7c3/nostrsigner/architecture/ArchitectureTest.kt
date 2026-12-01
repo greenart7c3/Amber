@@ -15,8 +15,6 @@ import org.junit.Test
  * The target layering is described in docs/architecture.md.
  */
 class ArchitectureTest {
-    private val scope = Konsist.scopeFromProject()
-
     private fun KoFileDeclaration.relativePath(): String {
         val normalized = path.replace('\\', '/')
         return normalized.substringAfter("/com/greenart7c3/nostrsigner/", normalized)
@@ -229,19 +227,6 @@ class ArchitectureTest {
         )
     }
 
-    private val appSources by lazy {
-        scope.files.filter { file ->
-            val path = file.path.replace('\\', '/')
-            val sourceSet = path.substringAfter("/src/", "").substringBefore('/')
-            file.moduleName == "app" &&
-                sourceSet.isNotEmpty() &&
-                !sourceSet.startsWith("test") &&
-                !sourceSet.startsWith("androidTest")
-        }
-    }
-
-    private val appSourcePaths by lazy { appSources.map { it.path }.toSet() }
-
     private fun writeInterfaces() = writeDaoNames.map { name ->
         val writeDao = scope.interfaces().singleOrNull { it.name == name && it.containingFile.path in appSourcePaths }
         val cachingDao = scope.classes().singleOrNull { it.name == "Caching$name" && it.containingFile.path in appSourcePaths }
@@ -323,6 +308,21 @@ class ArchitectureTest {
     }
 
     private companion object {
+        val scope by lazy { Konsist.scopeFromProject() }
+
+        val appSources by lazy {
+            scope.files.filter { file ->
+                val path = file.path.replace('\\', '/')
+                val sourceSet = path.substringAfter("/src/", "").substringBefore('/')
+                file.moduleName == "app" &&
+                    sourceSet.isNotEmpty() &&
+                    !sourceSet.startsWith("test") &&
+                    !sourceSet.startsWith("androidTest")
+            }
+        }
+
+        val appSourcePaths by lazy { appSources.map { it.path }.toSet() }
+
         val databaseOrDaoCallEvenWithoutImport = Regex("""\.(\w*D|d)aos?\(|\bget(History|Log)?Database\(""")
 
         val databaseInUi = emptySet<String>()

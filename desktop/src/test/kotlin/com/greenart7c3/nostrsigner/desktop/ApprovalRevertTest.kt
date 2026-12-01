@@ -79,10 +79,12 @@ class ApprovalRevertTest {
 
     @Test
     fun aGrantIsTakenBackWhenTheReplyFails() = runBlocking {
-        val app = approveAndRememberSignEventFrom(relayNothingListensOn(), "revert-failed")
+        withReplyPublishResult(delivered = false) {
+            val app = approveAndRememberSignEventFrom(relayNothingListensOn(), "revert-failed")
 
-        assertTrue(!app.signsKind1())
-        assertEquals("what the connection was granted before stays", listOf(nip44Grant), app?.permissions)
+            assertTrue(!app.signsKind1())
+            assertEquals("what the connection was granted before stays", listOf(nip44Grant), app?.permissions)
+        }
     }
 
     @Test
@@ -100,17 +102,19 @@ class ApprovalRevertTest {
 
     @Test
     fun aNostrConnectConnectionIsDroppedWhenTheReplyFails() = runBlocking {
-        val account = AccountManager.addAccount(KeyPair(), name = "revert-connect", signPolicy = 1)
-        val clientHex = KeyPair().pubKey.toHexKey()
-        val relay = URLEncoder.encode(relayNothingListensOn().url, "utf-8")
-        assertNull(AmberDesktop.engine.addNostrConnect("nostrconnect://$clientHex?relay=$relay&name=revert-app", account))
-        val card = withTimeout(20.seconds) {
-            while (AmberDesktop.engine.pending.value.none { it.localKey == clientHex }) delay(50.milliseconds)
-            AmberDesktop.engine.pending.value.first { it.localKey == clientHex }
+        withReplyPublishResult(delivered = false) {
+            val account = AccountManager.addAccount(KeyPair(), name = "revert-connect", signPolicy = 1)
+            val clientHex = KeyPair().pubKey.toHexKey()
+            val relay = URLEncoder.encode(relayNothingListensOn().url, "utf-8")
+            assertNull(AmberDesktop.engine.addNostrConnect("nostrconnect://$clientHex?relay=$relay&name=revert-app", account))
+            val card = withTimeout(20.seconds) {
+                while (AmberDesktop.engine.pending.value.none { it.localKey == clientHex }) delay(50.milliseconds)
+                AmberDesktop.engine.pending.value.first { it.localKey == clientHex }
+            }
+
+            withTimeout(90.seconds) { AmberDesktop.engine.approve(card, RememberType.ALWAYS, signPolicy = 1).join() }
+
+            assertNull(AmberDesktop.store(account.npub).lookup.getByKey(clientHex))
         }
-
-        withTimeout(90.seconds) { AmberDesktop.engine.approve(card, RememberType.ALWAYS, signPolicy = 1).join() }
-
-        assertNull(AmberDesktop.store(account.npub).lookup.getByKey(clientHex))
     }
 }

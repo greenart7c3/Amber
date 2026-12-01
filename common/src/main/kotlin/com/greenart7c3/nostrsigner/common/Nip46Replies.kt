@@ -8,6 +8,8 @@ import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerResponse
 import com.vitorpamplona.quartz.nip46RemoteSigner.NostrConnectEvent
 import com.vitorpamplona.quartz.utils.TimeUtils
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The key a NIP-46 reply is encrypted and signed with: the connection's own key
@@ -60,8 +62,9 @@ suspend fun publishNip46Reply(
     encryptionType: EncryptionType,
     key: Nip46ReplyKey,
     attempts: Int,
+    initialDelay: Duration = 200.milliseconds,
     publish: suspend (Event) -> Boolean,
-): Boolean = retryWithBackoff(maxRetries = attempts) {
+): Boolean = retryWithBackoff(maxRetries = attempts, initialDelay = initialDelay) {
     publish(nip46ReplyEvent(response, clientPubKey, encryptionType, key))
 }
 

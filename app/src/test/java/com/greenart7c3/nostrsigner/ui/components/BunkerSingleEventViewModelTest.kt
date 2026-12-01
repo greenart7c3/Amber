@@ -88,7 +88,8 @@ class BunkerSingleEventViewModelTest {
         val second = connect(isNostrConnectUri = false)
         viewModel.load(second, "npub1")
 
-        coVerify(timeout = 5_000, exactly = 2) { dao.getByKey(clientKey) }
+        coVerify(timeout = 5_000, atLeast = 2) { dao.getByKey(clientKey) }
+        coVerify(exactly = 2) { dao.getByKey(clientKey) }
         Thread.sleep(100)
         assertSame(second, viewModel.loaded.value?.request)
         assertNull(viewModel.loaded.value?.application)

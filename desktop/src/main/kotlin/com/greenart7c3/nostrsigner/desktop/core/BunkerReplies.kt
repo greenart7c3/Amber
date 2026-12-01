@@ -7,7 +7,6 @@ import com.greenart7c3.nostrsigner.common.Nip46ReplyKey
 import com.greenart7c3.nostrsigner.common.nip46ReplyLog
 import com.greenart7c3.nostrsigner.common.publishNip46Reply
 import com.vitorpamplona.quartz.nip01Core.core.Event
-import com.vitorpamplona.quartz.nip01Core.relay.client.accessories.publishAndConfirm
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerResponse
 
@@ -27,8 +26,9 @@ internal suspend fun BunkerEngine.sendResponse(
     }
 
     val key = if (signerPrivKey.isNotEmpty()) ConnectionReplyKey(signerPrivKey) else account.legacyAccountReplyKey()
-    val success = publishNip46Reply(bunkerResponse, localKey, encryptionType, key, attempts) { event ->
-        client.publishAndConfirm(event = event, relayList = relays.toSet(), timeoutInSeconds = 5, untilFirstAccept = true)
+    val relaySet = relays.toSet()
+    val success = publishNip46Reply(bunkerResponse, localKey, encryptionType, key, attempts, replyRetryInitialDelay) { event ->
+        publishReplyEvent(event, relaySet)
     }
 
     val logLine = "${nip46ReplyLog(bunkerResponse)} sent=$success"

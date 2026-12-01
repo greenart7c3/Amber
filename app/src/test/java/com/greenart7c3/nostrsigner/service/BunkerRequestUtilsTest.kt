@@ -463,8 +463,10 @@ class BunkerRequestUtilsTest {
                 onLoading = {},
             )
 
-            coVerify(timeout = 5_000, exactly = 1) { daos.permissionWriteDao.insertApplicationWithPermissions(any()) }
-            coVerify(timeout = 5_000, exactly = 1) { AmberUtils.sendBunkerError(any(), any(), any(), any(), any(), any()) }
+            coVerify(timeout = 5_000, atLeast = 1) { daos.permissionWriteDao.insertApplicationWithPermissions(any()) }
+            coVerify(timeout = 5_000, atLeast = 1) { AmberUtils.sendBunkerError(any(), any(), any(), any(), any(), any()) }
+            coVerify(exactly = 1) { daos.permissionWriteDao.insertApplicationWithPermissions(any()) }
+            coVerify(exactly = 1) { AmberUtils.sendBunkerError(any(), any(), any(), any(), any(), any()) }
         } finally {
             unmockkObject(AmberUtils)
         }

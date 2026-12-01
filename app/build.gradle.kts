@@ -244,6 +244,22 @@ android {
 // launcher name. The offline flavors get their own name the same way, so an offline
 // install is not mistaken for the online one.
 androidComponents {
+    // benchmark is only built as a release APK (benchmark-apk.yml) and compiles the
+    // exact same sources as `free`; offlinezapstore compiles the exact same sources
+    // as `offline` (only adding an applicationId suffix, with its debug manifest
+    // checked by check-offline-permissions.yml). Skip their duplicate debug/test
+    // variants so `./gradlew test` and `./gradlew assembleDebug` do not repeat work.
+    beforeVariants(selector().withFlavor("version" to "benchmark")) { variantBuilder ->
+        if (variantBuilder.buildType == "debug") {
+            variantBuilder.enable = false
+        }
+        variantBuilder.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = false
+        variantBuilder.deviceTests[com.android.build.api.variant.DeviceTestBuilder.ANDROID_TEST_TYPE]?.enable = false
+    }
+    beforeVariants(selector().withFlavor("version" to "offlinezapstore")) { variantBuilder ->
+        variantBuilder.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = false
+        variantBuilder.deviceTests[com.android.build.api.variant.DeviceTestBuilder.ANDROID_TEST_TYPE]?.enable = false
+    }
     onVariants(selector().withFlavor("version" to "benchmark")) { variant ->
         variant.resValues.put(
             variant.makeResValueKey("string", "app_name"),
@@ -284,10 +300,6 @@ tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
 }
 tasks.withType<dev.detekt.gradle.DetektCreateBaselineTask>().configureEach {
     detektVariantClasspath(name)?.let { classpath.setFrom(it) }
-}
-
-composeCompiler {
-    reportsDestination.set(layout.buildDirectory.dir("compose_compiler"))
 }
 
 ksp {
@@ -388,19 +400,12 @@ dependencies {
 }
 
 kover {
-    currentProject {
-        instrumentation {
-            // The benchmark flavor compiles the free flavor's sources and runs the
-            // same tests, so measuring it would only duplicate the coverage.
-            disabledForTestTasks.add("testBenchmarkDebugUnitTest")
-        }
-    }
     reports {
         total {
             verify {
                 rule {
                     // Just below the line coverage the app's unit tests reach (16.0%,
-                    // free, offline and offlinezapstore debug). A ratchet: raise it
+                    // free and offline debug). A ratchet: raise it
                     // when coverage improves, never lower it to make a change pass.
                     minBound(15)
                 }

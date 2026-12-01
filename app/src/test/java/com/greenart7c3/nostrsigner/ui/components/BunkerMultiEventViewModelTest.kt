@@ -211,7 +211,7 @@ class BunkerMultiEventViewModelTest {
         viewModel.confirm(listOf(request), activity, {})
 
         assertEquals("user rejected", response("id-3").error)
-        coVerify(timeout = 5_000, exactly = 0) { permissionWriteDao.insertApplicationWithPermissions(any()) }
+        coVerify(exactly = 0) { permissionWriteDao.insertApplicationWithPermissions(any()) }
         coVerify(exactly = 0) { historyDao.addHistory(any(), any()) }
     }
 
@@ -244,13 +244,17 @@ class BunkerMultiEventViewModelTest {
 
         viewModel.confirm(listOf(withRelay, withoutRelay), activity, {})
 
-        coVerify(timeout = 5_000, exactly = 2) {
+        coVerify(timeout = 5_000, atLeast = 2) {
+            bunkerResponder.sendBunkerResponse(any(), any(), any(), any(), any(), any(), any())
+        }
+        coVerify(exactly = 2) {
             bunkerResponder.sendBunkerResponse(any(), any(), any(), any(), any(), any(), any())
         }
         val replies = repliesCapturedAfterTheWait()
         assertEquals(listOf("id-5", "id-6"), replies.map { it.id })
         val appRowThenGrantForEachOfTwoRequests = 4
-        coVerify(timeout = 5_000, exactly = appRowThenGrantForEachOfTwoRequests) { permissionWriteDao.insertApplicationWithPermissions(savedApplication) }
+        coVerify(timeout = 5_000, atLeast = appRowThenGrantForEachOfTwoRequests) { permissionWriteDao.insertApplicationWithPermissions(savedApplication) }
+        coVerify(exactly = appRowThenGrantForEachOfTwoRequests) { permissionWriteDao.insertApplicationWithPermissions(savedApplication) }
         val remembered = savedApplication.permissions.single { it.relay == "relay.example.com" }
         assertEquals(RememberType.ALWAYS.screenCode, remembered.rememberType)
         val downgraded = savedApplication.permissions.single { it.kind == 22242 && it.relay.isEmpty() }

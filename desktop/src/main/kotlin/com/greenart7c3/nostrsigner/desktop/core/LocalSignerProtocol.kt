@@ -1,15 +1,16 @@
 package com.greenart7c3.nostrsigner.desktop.core
 
 import com.greenart7c3.nostrsigner.common.AmberJson
+import com.greenart7c3.nostrsigner.common.RequestedPermission
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.asJsonObjectOrNull
+import com.greenart7c3.nostrsigner.common.grantingPermissions
 import com.greenart7c3.nostrsigner.common.nip44v3SignerTypes
 import com.greenart7c3.nostrsigner.common.relays.LocalRelayServer
 import com.greenart7c3.nostrsigner.common.stringValueOrNull
+import com.greenart7c3.nostrsigner.commonsui.Permission
+import com.greenart7c3.nostrsigner.commonsui.containsNip
 import com.vitorpamplona.quartz.nip01Core.core.OptimizedJsonMapper
-import com.vitorpamplona.quartz.nip01Core.core.hexToByteArray
-import com.vitorpamplona.quartz.nip19Bech32.bech32.bechToBytes
-import com.vitorpamplona.quartz.nip19Bech32.toNpub
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -18,24 +19,22 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * Wire format of the NIP-5F local signer (nostr-protocol/nips#1862): one
- * JSON object per line. The signer greets with
- * `{"name", "supported_methods"}`, the client answers `{"client": name}`
- * (plus the `secret` it was given when approved), then sends `{id, method, params}` and
- * gets `{id, result, error}` back.
+ * Wire format of the NIP-5F local signer (nostr-protocol/nips#1862, revised
+ * with NIP-55's account model): one JSON object per line. The signer greets
+ * with `{"name", "supported_methods"}`, the client answers with a hello
+ * (`client`, `url` and `image` to show, plus the `secret` it was given at its
+ * first login), then sends `{id, method, params}` and gets `{id, result, error}` back.
  *
- * Amber follows NIP-55 rather than the draft's `list_public_keys`: a tool
- * learns its key from `get_public_key`, answered with the account the user
- * picks when approving it, and may name an account (hex or npub) as an
- * optional trailing param on any method. It also adds the NIP-04/NIP-44 and
- * zap methods and NIP-44 v3. Like NIP-55, `get_public_key` is the only call that gets a
- * new tool approved; anything else from an unknown tool is refused.
+ * `get_public_key [permissions?]` is the login and always asks the user to pick
+ * an account. Every other method names the account it acts as in its last
+ * param, a 64-character lowercase hex pubkey: required, except for `ping`.
+ * Amber also offers the NIP-44 v3 and zap methods.
  */
 object LocalSignerProtocol {
     const val INVALID_REQUEST = 1
     const val METHOD_NOT_SUPPORTED = 2
     const val INVALID_PARAMS = 3
-    const val KEY_NOT_FOUND = 4
+    const val NOT_LOGGED_IN = 4
     const val USER_DECLINED = 5
     const val INTERNAL_ERROR = 10
 
@@ -45,10 +44,15 @@ object LocalSignerProtocol {
     /** Error text the engine answers a rejection with (see doReject in BunkerApproval.kt). */
     const val USER_REJECTED = "user rejected"
 
-    private data class MethodShape(val type: SignerType, val paramsBeforeAccount: Int)
+    /** Error text for a request naming an account the client is not logged in to, or that does not exist. */
+    const val NOT_LOGGED_IN_MESSAGE = "not logged in to that account"
+
+    private enum class AccountParam { NONE, OPTIONAL, REQUIRED }
+
+    private data class MethodShape(val type: SignerType, val paramsBeforeAccount: Int, val accountParam: AccountParam = AccountParam.REQUIRED)
 
     private val methods: Map<String, MethodShape> = linkedMapOf(
-        "get_public_key" to MethodShape(SignerType.GET_PUBLIC_KEY, 0),
+        "get_public_key" to MethodShape(SignerType.GET_PUBLIC_KEY, 0, AccountParam.NONE),
         "sign_event" to MethodShape(SignerType.SIGN_EVENT, 1),
         "nip04_encrypt" to MethodShape(SignerType.NIP04_ENCRYPT, 2),
         "nip04_decrypt" to MethodShape(SignerType.NIP04_DECRYPT, 2),
@@ -57,19 +61,45 @@ object LocalSignerProtocol {
         "nip44v3_encrypt" to MethodShape(SignerType.NIP44_V3_ENCRYPT, 4),
         "nip44v3_decrypt" to MethodShape(SignerType.NIP44_V3_DECRYPT, 4),
         "decrypt_zap_event" to MethodShape(SignerType.DECRYPT_ZAP_EVENT, 1),
-        "ping" to MethodShape(SignerType.PING, 0),
+        "ping" to MethodShape(SignerType.PING, 0, AccountParam.OPTIONAL),
+        "disconnect" to MethodShape(SignerType.LOGOUT, 0),
     )
 
     val supportedMethods: List<String> = methods.keys.toList()
+
+    private val HEX_PUBKEY = Regex("[0-9a-f]{64}")
+
+    private val SIGN_EVENT_TEMPLATE_FIELDS = setOf("kind", "content", "tags", "created_at")
+
+    private val peerPubKeyTypes = setOf(
+        SignerType.NIP04_ENCRYPT,
+        SignerType.NIP04_DECRYPT,
+        SignerType.NIP44_ENCRYPT,
+        SignerType.NIP44_DECRYPT,
+        SignerType.NIP44_V3_ENCRYPT,
+        SignerType.NIP44_V3_DECRYPT,
+    )
+
+    private val eventObjectTypes = setOf(SignerType.SIGN_EVENT, SignerType.DECRYPT_ZAP_EVENT)
 
     class RpcException(val code: Int, message: String) : Exception(message)
 
     data class Rpc(val id: String, val method: String, val params: List<JsonElement>)
 
-    data class ClientHello(val name: String, val secret: String?)
+    /** The client's hello: [name], [url] and [image] are only shown to the user; [secret] identifies it. */
+    data class ClientHello(val name: String, val secret: String?, val url: String = "", val image: String = "")
 
-    /** A request mapped onto the NIP-46 shape the engine already understands. */
-    data class Call(val type: SignerType, val method: String, val params: List<String>, val account: String?)
+    /**
+     * A request mapped onto the NIP-46 shape the engine already understands. [account] is the
+     * hex pubkey it acts as; [permissions] are what a `get_public_key` login asks for.
+     */
+    data class Call(
+        val type: SignerType,
+        val method: String,
+        val params: List<String>,
+        val account: String?,
+        val permissions: List<Permission> = emptyList(),
+    )
 
     fun handshake(): String = JsonObject(
         linkedMapOf(
@@ -91,9 +121,12 @@ object LocalSignerProtocol {
     fun parseHello(line: String): ClientHello? {
         val node = readObject(line)
         if ("method" in node) return null
-        val name = node["client"].stringValueOrNull()?.trim().orEmpty()
-        val secret = node["secret"].stringValueOrNull()?.takeIf { it.isNotBlank() }
-        return ClientHello(name, secret)
+        return ClientHello(
+            name = node["client"].stringValueOrNull()?.trim().orEmpty(),
+            secret = node["secret"].stringValueOrNull()?.takeIf { it.isNotBlank() },
+            url = node["url"].stringValueOrNull()?.trim().orEmpty(),
+            image = node["image"].stringValueOrNull()?.trim().orEmpty(),
+        )
     }
 
     fun parseRequest(line: String): Rpc {
@@ -128,37 +161,64 @@ object LocalSignerProtocol {
 
     private fun JsonElement.isIntegralNumber(): Boolean = isNumber() && (this as JsonPrimitive).content.toBigIntegerOrNull() != null
 
+    /** Whether [value] is a pubkey as NIP-5F writes them: 64 lowercase hex characters. */
+    fun isHexPubKey(value: String): Boolean = HEX_PUBKEY.matches(value)
+
     fun toCall(rpc: Rpc): Call {
-        val (type, arity) = methods[rpc.method] ?: throw RpcException(METHOD_NOT_SUPPORTED, "method not supported: ${rpc.method}")
-        if (rpc.params.size < arity || rpc.params.size > arity + 1) {
-            throw RpcException(INVALID_PARAMS, "${rpc.method} takes $arity param(s) plus an optional account")
-        }
-        val params = rpc.params.take(arity).map { param ->
-            when {
-                param.stringValueOrNull() != null -> param.stringValueOrNull()!!
-                param.isIntegralNumber() && type in nip44v3SignerTypes -> (param as JsonPrimitive).content
-                param is JsonObject && type in eventObjectTypes -> param.toString()
-                else -> throw RpcException(INVALID_PARAMS, "invalid params for ${rpc.method}")
-            }
-        }
-        val account = rpc.params.getOrNull(arity)?.let { node ->
-            val text = node.stringValueOrNull()
-            if (text.isNullOrBlank()) throw RpcException(INVALID_PARAMS, "account must be a hex pubkey or npub")
-            text.trim()
-        }
-        return Call(type, rpc.method, params, account)
+        val shape = methods[rpc.method] ?: throw RpcException(METHOD_NOT_SUPPORTED, "method not supported: ${rpc.method}")
+        if (shape.type == SignerType.GET_PUBLIC_KEY) return loginCall(rpc)
+        val arity = shape.paramsBeforeAccount
+        val accountSlots = if (shape.accountParam == AccountParam.OPTIONAL) 0..1 else 1..1
+        invalidParamsUnless(rpc.params.size - arity in accountSlots) { "${rpc.method} takes $arity param(s) plus the account's pubkey" }
+        val params = rpc.params.take(arity).map { param -> paramText(shape.type, rpc.method, param) }
+        invalidParamsUnless(shape.type !in peerPubKeyTypes || isHexPubKey(params.first())) { "the peer's pubkey must be 64 lowercase hex characters" }
+        val account = rpc.params.getOrNull(arity)?.let(::accountParam)
+        return Call(shape.type, rpc.method, params, account)
     }
 
-    private val eventObjectTypes = setOf(SignerType.SIGN_EVENT, SignerType.DECRYPT_ZAP_EVENT)
+    private inline fun invalidParamsUnless(valid: Boolean, message: () -> String) {
+        if (!valid) throw RpcException(INVALID_PARAMS, message())
+    }
 
-    /** The account [value] (hex pubkey or npub) refers to, as an npub; null when it is neither. */
-    fun npubOf(value: String): String? = runCatching {
-        when {
-            value.startsWith("npub1") -> value.bechToBytes().toNpub()
-            value.length == 64 -> value.hexToByteArray().toNpub()
-            else -> null
+    private fun accountParam(node: JsonElement): String = node.stringValueOrNull()?.takeIf(::isHexPubKey)
+        ?: throw RpcException(INVALID_PARAMS, "the account must be a pubkey of 64 lowercase hex characters")
+
+    private fun paramText(type: SignerType, method: String, param: JsonElement): String = when {
+        type == SignerType.SIGN_EVENT -> eventTemplate(param).toString()
+        param.stringValueOrNull() != null -> param.stringValueOrNull()!!
+        param.isIntegralNumber() && type in nip44v3SignerTypes -> (param as JsonPrimitive).content
+        param is JsonObject && type == SignerType.DECRYPT_ZAP_EVENT -> param.toString()
+        else -> throw RpcException(INVALID_PARAMS, "invalid params for $method")
+    }
+
+    private fun eventTemplate(param: JsonElement): JsonObject {
+        val template = param as? JsonObject ?: throw RpcException(INVALID_PARAMS, "sign_event takes the event template as an object")
+        if (template.keys != SIGN_EVENT_TEMPLATE_FIELDS) {
+            throw RpcException(INVALID_PARAMS, "the event template has exactly kind, content, tags and created_at")
         }
-    }.getOrNull()
+        return template
+    }
+
+    private fun loginCall(rpc: Rpc): Call {
+        if (rpc.params.size > 1) throw RpcException(INVALID_PARAMS, "get_public_key takes only the permissions it asks for")
+        val permissions = rpc.params.firstOrNull()?.let(::requestedPermissions).orEmpty()
+        return Call(SignerType.GET_PUBLIC_KEY, rpc.method, emptyList(), account = null, permissions = permissions)
+    }
+
+    private fun requestedPermissions(node: JsonElement): List<Permission> {
+        val array = node as? JsonArray ?: throw RpcException(INVALID_PARAMS, "permissions must be an array")
+        val entries = array.map { entry ->
+            val obj = entry as? JsonObject
+            val type = obj?.get("type")?.stringValueOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+            val kindNode = obj?.get("kind")?.takeUnless { it is JsonNull }
+            val kind = kindNode?.takeIf { it.isIntegralNumber() }?.let { (it as JsonPrimitive).content.toIntOrNull() }
+            if (type == null || (kindNode != null && kind == null)) {
+                throw RpcException(INVALID_PARAMS, "permissions are objects with a type and an optional numeric kind")
+            }
+            RequestedPermission(type, kind)
+        }
+        return grantingPermissions(entries) { it.containsNip() }.map { Permission(it.type, it.kind) }
+    }
 
     /**
      * The call as a NIP-46 request (`sign_event` gets its typed subclass), under [internalId].
@@ -189,9 +249,9 @@ object LocalSignerProtocol {
     }
 
     /**
-     * [secret] is set only on the `get_public_key` answer that approved the
-     * tool: the tool keeps it and sends it in later hellos to prove it is the
-     * approved app. It sits beside `result`, which stays the plain pubkey.
+     * [secret] is set only on the `get_public_key` login that issued it: the
+     * tool keeps it and sends it in later hellos to prove it is the logged-in
+     * app. It sits beside `result`, which stays the plain pubkey.
      */
     fun success(id: String, result: JsonElement, secret: String? = null): String = JsonObject(
         buildMap {
@@ -210,6 +270,14 @@ object LocalSignerProtocol {
         ),
     ).toString()
 
-    /** Code for an engine-side error answer (rejection, lock, expiry, ...). */
-    fun codeFor(engineError: String): Int = if (engineError == USER_REJECTED) USER_DECLINED else INTERNAL_ERROR
+    /**
+     * Code for an engine-side error answer: declined for a rejection or a prompt left to
+     * expire; not logged in when the login went away while the request waited (the app or
+     * the account was removed, or the client disconnected); internal for the rest (lock, ...).
+     */
+    fun codeFor(engineError: String): Int = when (engineError) {
+        USER_REJECTED, PendingErrors.REQUEST_EXPIRED -> USER_DECLINED
+        NOT_LOGGED_IN_MESSAGE, PendingErrors.APPLICATION_REMOVED, PendingErrors.ACCOUNT_REMOVED, PendingErrors.CONNECTION_REVOKED -> NOT_LOGGED_IN
+        else -> INTERNAL_ERROR
+    }
 }

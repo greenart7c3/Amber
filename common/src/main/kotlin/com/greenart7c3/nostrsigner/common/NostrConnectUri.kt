@@ -43,7 +43,7 @@ data class NostrConnectUri(
                 url = query.fields["url"].orEmpty(),
                 image = query.fields["image"].orEmpty(),
                 secret = query.fields["secret"].orEmpty(),
-                permissions = query.permissions.filter { it.grantsSomething(isKnownNip) },
+                permissions = grantingPermissions(query.permissions, isKnownNip),
             )
         }
 
@@ -88,7 +88,14 @@ data class NostrConnectUri(
  * ([isKnownNip]), and an entry whose kind is not a number (read as kind-less it would ask for
  * every kind of a NIP-44 v3 type).
  */
-fun parseRequestedPermissions(value: String, isKnownNip: (Int) -> Boolean): List<RequestedPermission> = parsePermissionEntries(value).filter { it.grantsSomething(isKnownNip) }
+fun parseRequestedPermissions(value: String, isKnownNip: (Int) -> Boolean): List<RequestedPermission> = grantingPermissions(parsePermissionEntries(value), isKnownNip)
+
+/**
+ * The requested [permissions] that grant something, dropped as [parseRequestedPermissions]
+ * drops them: a `sign_event` or `nip` without a kind, and a `nip` Amber does not know
+ * ([isKnownNip]). For lists that arrive already split, such as NIP-55's JSON form.
+ */
+fun grantingPermissions(permissions: List<RequestedPermission>, isKnownNip: (Int) -> Boolean): List<RequestedPermission> = permissions.filter { it.grantsSomething(isKnownNip) }
 
 private fun parsePermissionEntries(value: String): List<RequestedPermission> = value.split(",").mapNotNull { entry ->
     val type = entry.substringBefore(":").trim()

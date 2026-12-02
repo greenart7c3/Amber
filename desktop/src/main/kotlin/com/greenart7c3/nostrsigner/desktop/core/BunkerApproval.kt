@@ -63,14 +63,13 @@ private suspend fun BunkerEngine.doApprove(
     removePending(req)
     val acc = approvingAccount(req, accountNpub)
     val store = AmberDesktop.store(acc.npub)
-    val key = req.localKey
-    val savedApplication = savedConnection(req, acc, store)
+    val savedApplication = if (req.isLocalSocket) store.socketAppToUpdateOnLogin(req) else savedConnection(req, acc, store)
     val grantsBefore = savedApplication?.permissions?.toList().orEmpty()
     val relays = approvalRelays(req, savedApplication)
 
     val connectionRevokedWhileQueued = savedApplication == null && !req.isConnect
     if (connectionRevokedWhileQueued) {
-        answer(req, acc, req.signerPrivKey, BunkerResponse(req.request.id, "", "no permission"), relays)
+        answer(req, acc, req.signerPrivKey, BunkerResponse(req.request.id, "", PendingErrors.CONNECTION_REVOKED), relays)
         return
     }
 
@@ -85,9 +84,9 @@ private suspend fun BunkerEngine.doApprove(
 
     store.upsert(application)
     val grantsAfter = application.permissions.toList()
-    store.addHistory(HistoryRecord(key, req.type.toString(), req.kind, TimeUtils.now(), true))
+    store.addHistory(HistoryRecord(application.app.key, req.type.toString(), req.kind, TimeUtils.now(), true))
 
-    val response = if (req.type == SignerType.CONNECT) req.nostrConnectSecret.ifBlank { req.result } else req.result
+    val response = approvedResult(req, acc)
     if (req.responder == null) checkForNewRelaysAndUpdateAllFilters()
     val delivered = answer(
         req,
@@ -97,6 +96,12 @@ private suspend fun BunkerEngine.doApprove(
         application.app.normalizedRelays().ifEmpty { relays },
     )
     if (!delivered && rememberType != RememberType.NEVER) revertApproval(req, store, application.app, grantsBefore, grantsAfter)
+}
+
+private fun approvedResult(req: PendingBunkerRequest, acc: DesktopAccount): String = when {
+    req.type != SignerType.CONNECT -> req.result
+    req.isLocalSocket -> acc.hexKey
+    else -> req.nostrConnectSecret.ifBlank { req.result }
 }
 
 private fun BunkerEngine.revertApproval(req: PendingBunkerRequest, store: AccountStore, approved: AppRecord, grantsBefore: List<AppPermissionRecord>, grantsAfter: List<AppPermissionRecord>) {
@@ -144,6 +149,11 @@ private fun savedConnection(req: PendingBunkerRequest, acc: DesktopAccount, stor
     }
     return savedApplication
 }
+
+private fun AccountStore.socketAppToUpdateOnLogin(req: PendingBunkerRequest): AppWithPermissions? = unexpiredConnection(req.localKey)
+    ?: req.socketSecretHash.takeIf { req.isConnect && it.isNotEmpty() }?.let { hash ->
+        apps.value.firstOrNull { it.app.isLocalSocket && !it.app.isExpired() && constantTimeEquals(it.app.socketSecretHash, hash) }
+    }
 
 private fun approvalRelays(req: PendingBunkerRequest, savedApplication: AppWithPermissions?): List<NormalizedRelayUrl> {
     if (req.isLocalSocket) return emptyList()

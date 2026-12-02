@@ -95,6 +95,7 @@ import com.greenart7c3.nostrsigner.desktop.core.AppWithPermissions
 import com.greenart7c3.nostrsigner.desktop.core.DateTimes
 import com.greenart7c3.nostrsigner.desktop.core.DesktopAccount
 import com.greenart7c3.nostrsigner.desktop.core.HistoryRecord
+import com.greenart7c3.nostrsigner.desktop.core.PendingErrors
 import com.greenart7c3.nostrsigner.desktop.core.RememberType
 import com.greenart7c3.nostrsigner.desktop.core.dropPending
 import com.greenart7c3.nostrsigner.desktop.core.isLocalSocket
@@ -333,7 +334,7 @@ private fun deleteApplication(
 ) {
     AmberDesktop.applicationIOScope.launch {
         store.delete(appKey)
-        AmberDesktop.engine.dropPending("application removed") { it.account.npub == account.npub && it.localKey == appKey }
+        AmberDesktop.engine.dropPending(PendingErrors.APPLICATION_REMOVED) { it.account.npub == account.npub && it.localKey == appKey }
         AmberDesktop.engine.checkForNewRelaysAndUpdateAllFilters()
         Toaster.toast(getStringBlocking(Res.string.d_application_removed))
     }

@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.greenart7c3.nostrsigner.Amber
 import com.greenart7c3.nostrsigner.AmberLog
+import com.greenart7c3.nostrsigner.BuildFlavorChecker
 import com.greenart7c3.nostrsigner.DataRetentionSettings
 import com.greenart7c3.nostrsigner.KeystorePolicy
 import com.greenart7c3.nostrsigner.LocalPreferences
@@ -52,6 +53,8 @@ import com.greenart7c3.nostrsigner.commonsui.enable_biometrics
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.history_retention
 import com.greenart7c3.nostrsigner.commonsui.history_retention_description
+import com.greenart7c3.nostrsigner.commonsui.load_app_icons
+import com.greenart7c3.nostrsigner.commonsui.load_app_icons_description
 import com.greenart7c3.nostrsigner.commonsui.log_retention
 import com.greenart7c3.nostrsigner.commonsui.log_retention_description
 import com.greenart7c3.nostrsigner.commonsui.privacy_mode
@@ -125,6 +128,7 @@ private class SecurityState(settings: AmberSettings, requireUnlockedDevice: Bool
     var enableBiometrics by mutableStateOf(settings.useAuth)
     val setupPin = settings.usePin
     var privacyMode by mutableStateOf(settings.privacyMode)
+    var loadAppIcons by mutableStateOf(settings.loadAppIcons)
     var logRetention by mutableStateOf(settings.logRetention)
     var historyRetention by mutableStateOf(settings.historyRetention)
     var requireUnlockedDevice by mutableStateOf(requireUnlockedDevice)
@@ -164,6 +168,14 @@ private class SecurityActions(
         state.privacyMode = enabled
         scope.launch(Dispatchers.IO) {
             DataRetentionSettings.updatePrivacyMode(context, enabled)
+        }
+    }
+
+    fun setLoadAppIcons(settingsStore: SettingsStore, enabled: Boolean) {
+        state.loadAppIcons = enabled
+        appScope.launch(Dispatchers.IO) {
+            settingsStore.settings = settingsStore.settings.copy(loadAppIcons = enabled)
+            LocalPreferences.saveSettingsToEncryptedStorage(context, settingsStore.settings)
         }
     }
 
@@ -272,6 +284,10 @@ private fun SecuritySettings(
             )
         }
 
+        if (!BuildFlavorChecker.isOfflineFlavor()) {
+            LoadAppIconsRow(state.loadAppIcons, actions::setLoadAppIcons)
+        }
+
         DescribedSwitchRow(
             title = Res.string.require_unlocked_device,
             description = Res.string.require_unlocked_device_description,
@@ -292,6 +308,19 @@ private fun SecuritySettings(
             },
         )
     }
+}
+
+@Composable
+private fun LoadAppIconsRow(checked: Boolean, onChange: (SettingsStore, Boolean) -> Unit) {
+    val settingsStore = LocalSettingsStore.current
+    DescribedSwitchRow(
+        title = Res.string.load_app_icons,
+        description = Res.string.load_app_icons_description,
+        checked = checked,
+        enabled = true,
+        onClick = { onChange(settingsStore, !checked) },
+        onCheckedChange = { onChange(settingsStore, it) },
+    ) {}
 }
 
 @Composable

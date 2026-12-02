@@ -45,6 +45,7 @@ data class AmberSettings(
     val logRetention: RetentionPeriod = RetentionPeriod.SEVEN_DAYS,
     val historyRetention: RetentionPeriod = RetentionPeriod.THIRTY_DAYS,
     val sortApplicationsAlphabetically: Boolean = false,
+    val loadAppIcons: Boolean = true,
     /**
      * Serve a local WebSocket relay for bunker (NIP-46) connections on the
      * loopback interface (`LocalBunkerRelayServer`); new bunker connections

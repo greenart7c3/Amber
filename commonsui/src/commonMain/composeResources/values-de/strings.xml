@@ -354,6 +354,8 @@ Wenn du dein Passwort verlierst, wirst du deinen Schlüssel nicht wiederherstell
     <string name="enable_biometrics">Biometrische Daten aktivieren</string>
     <string name="privacy_mode">Datenschutzmodus</string>
     <string name="privacy_mode_description">Deaktiviert die Protokollierung und Aktivitätsstatistiken. Beim Einschalten werden vorhandene Protokolle und Aktivitätsverläufe gelöscht.</string>
+    <string name="load_app_icons">App-Symbole laden</string>
+    <string name="load_app_icons_description">Lädt die Symbole verbundener Apps aus dem Internet. Wenn ausgeschaltet, zeigt Amber stattdessen den ersten Buchstaben des App-Namens an und lädt keine Symbole herunter.</string>
     <string name="log_retention">Protokolle behalten für</string>
     <string name="log_retention_description">Ältere Relay- und Anfrageprotokolle werden gelöscht</string>
     <string name="history_retention">Aktivität behalten für</string>

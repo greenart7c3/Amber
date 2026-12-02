@@ -378,6 +378,8 @@
     <string name="enable_biometrics">生体認証を有効にする</string>
     <string name="privacy_mode">プライバシーモード</string>
     <string name="privacy_mode_description">ログ記録とアクティビティ統計を無効にします。オンにすると既存のログとアクティビティ履歴が削除されます。</string>
+    <string name="load_app_icons">アプリのアイコンを読み込む</string>
+    <string name="load_app_icons_description">接続済みアプリのアイコンをインターネットからダウンロードします。オフにすると、Amber は代わりにアプリ名の頭文字を表示し、アイコンを一切ダウンロードしません。</string>
     <string name="log_retention">ログの保持期間</string>
     <string name="log_retention_description">これより古いリレーとリクエストのログは削除されます</string>
     <string name="history_retention">アクティビティの保持期間</string>

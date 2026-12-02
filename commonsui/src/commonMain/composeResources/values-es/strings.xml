@@ -354,6 +354,8 @@ Si pierdes tu contraseña, no podrás recuperar tu clave.</string>
     <string name="enable_biometrics">Activar biometría</string>
     <string name="privacy_mode">Modo de privacidad</string>
     <string name="privacy_mode_description">Desactiva el registro de logs y las estadísticas de actividad. Los logs y el historial de actividad existentes se eliminan al activarse.</string>
+    <string name="load_app_icons">Cargar iconos de las apps</string>
+    <string name="load_app_icons_description">Descarga de internet los iconos de las apps conectadas. Si está desactivado, Amber muestra en su lugar la primera letra del nombre de la app y no descarga ningún icono.</string>
     <string name="log_retention">Conservar registros durante</string>
     <string name="log_retention_description">Los registros de relés y solicitudes más antiguos se eliminan</string>
     <string name="history_retention">Conservar actividad durante</string>

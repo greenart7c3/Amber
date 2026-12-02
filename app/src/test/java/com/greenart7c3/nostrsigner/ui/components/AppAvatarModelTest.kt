@@ -26,18 +26,18 @@ class AppAvatarModelTest {
     }
 
     @Test
-    fun remoteIconsLoadOnlyOverHttpsAndOnlineOnly() {
-        assertEquals("https://client.example/icon.png", avatarModel("https://client.example/icon.png", offline = false, isStored))
-        assertEquals("HTTPS://client.example/icon.png", avatarModel("HTTPS://client.example/icon.png", offline = false, isStored))
-        assertNull(avatarModel("https://client.example/icon.png", offline = true, isStored))
-        assertNull("plain http", avatarModel("http://client.example/icon.png", offline = false, isStored))
-        assertNull("plain http to the LAN", avatarModel("http://192.168.1.1/icon.png", offline = false, isStored))
+    fun remoteIconsLoadOnlyOverHttpsAndWhenAllowed() {
+        assertEquals("https://client.example/icon.png", avatarModel("https://client.example/icon.png", loadRemoteIcons = true, isStored))
+        assertEquals("HTTPS://client.example/icon.png", avatarModel("HTTPS://client.example/icon.png", loadRemoteIcons = true, isStored))
+        assertNull(avatarModel("https://client.example/icon.png", loadRemoteIcons = false, isStored))
+        assertNull("plain http", avatarModel("http://client.example/icon.png", loadRemoteIcons = true, isStored))
+        assertNull("plain http to the LAN", avatarModel("http://192.168.1.1/icon.png", loadRemoteIcons = true, isStored))
     }
 
     @Test
     fun ownStoredIconLoadsAsAFile() {
-        assertEquals(storedIcon, avatarModel(storedIcon.absolutePath, offline = false, isStored))
-        assertEquals(storedIcon, avatarModel(storedIcon.absolutePath, offline = true, isStored))
+        assertEquals(storedIcon, avatarModel(storedIcon.absolutePath, loadRemoteIcons = true, isStored))
+        assertEquals(storedIcon, avatarModel(storedIcon.absolutePath, loadRemoteIcons = false, isStored))
     }
 
     @Test
@@ -54,7 +54,7 @@ class AppAvatarModelTest {
             "content://com.example.provider/secret",
             "app_icons/com.example.app.png",
             "httpfoo",
-        ).forEach { assertNull(it, avatarModel(it, offline = false, isStored)) }
+        ).forEach { assertNull(it, avatarModel(it, loadRemoteIcons = true, isStored)) }
     }
 
     @Test

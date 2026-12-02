@@ -25,6 +25,7 @@ import androidx.core.graphics.drawable.toBitmap
 import coil3.compose.AsyncImage
 import com.greenart7c3.nostrsigner.BuildFlavorChecker
 import com.greenart7c3.nostrsigner.service.AppIconStore
+import com.greenart7c3.nostrsigner.ui.LocalSettingsStore
 import com.greenart7c3.nostrsigner.ui.theme.AmberPreview
 import com.greenart7c3.nostrsigner.ui.theme.PreviewsLightDark
 import java.io.File
@@ -32,7 +33,8 @@ import java.io.File
 /**
  * App avatar resolved in priority order:
  *   1. [iconUrl] — a remote NIP-46 client icon (skipped on the offline flavor,
- *      which has no network image loading).
+ *      which has no network image loading, and when the user turned off
+ *      loading app icons), or a native app's icon Amber stored itself.
  *   2. [packageName] — a native Android app's launcher icon, via PackageManager.
  *   3. A letter placeholder built from [name] for apps without any icon.
  */
@@ -49,8 +51,9 @@ fun AppAvatar(
         .clip(CircleShape)
 
     val context = LocalContext.current
-    val model: Any? = remember(iconUrl) {
-        avatarModel(iconUrl, BuildFlavorChecker.isOfflineFlavor()) { AppIconStore.isStoredIcon(context, it) }
+    val loadRemoteIcons = !BuildFlavorChecker.isOfflineFlavor() && LocalSettingsStore.current.settings.loadAppIcons
+    val model: Any? = remember(iconUrl, loadRemoteIcons) {
+        avatarModel(iconUrl, loadRemoteIcons) { AppIconStore.isStoredIcon(context, it) }
     }
 
     val systemIcon = if (model == null) rememberAppIcon(packageName) else null
@@ -93,14 +96,14 @@ fun AppAvatar(
  * The image model for a stored icon string, or null when it must not be loaded.
  * A native app's launcher icon is a file Amber wrote to its own icon store;
  * a remote client icon is never stored, only fetched over https. Local files
- * load on every flavor (no network); remote URLs are skipped on the offline
- * flavor. Remote clients choose the icon string, so anything that is neither
+ * always load (no network); remote URLs only when [loadRemoteIcons]. Remote
+ * clients choose the icon string, so anything that is neither
  * (another local path, plain http, other schemes) is ignored.
  */
 @Suppress("NoComments")
-internal fun avatarModel(iconUrl: String?, offline: Boolean, isStoredIcon: (String) -> Boolean): Any? = when {
+internal fun avatarModel(iconUrl: String?, loadRemoteIcons: Boolean, isStoredIcon: (String) -> Boolean): Any? = when {
     iconUrl.isNullOrBlank() -> null
-    isRemoteIconUrl(iconUrl) -> if (offline) null else iconUrl
+    isRemoteIconUrl(iconUrl) -> if (loadRemoteIcons) iconUrl else null
     isStoredIcon(iconUrl) -> File(iconUrl)
     else -> null
 }

@@ -354,6 +354,8 @@ Si vous perdez votre mot de passe, vous ne pourrez pas récupérer votre clé.</
     <string name="enable_biometrics">Activer la biométrie</string>
     <string name="privacy_mode">Mode de confidentialité</string>
     <string name="privacy_mode_description">Désactive la journalisation et les statistiques d'activité. Les journaux et l'historique d'activité existants sont supprimés lors de l'activation.</string>
+    <string name="load_app_icons">Charger les icônes des applis</string>
+    <string name="load_app_icons_description">Télécharge depuis Internet les icônes des applis connectées. Si désactivé, Amber affiche à la place la première lettre du nom de l'appli et ne télécharge aucune icône.</string>
     <string name="log_retention">Conserver les journaux pendant</string>
     <string name="log_retention_description">Les journaux de relais et de requêtes plus anciens sont supprimés</string>
     <string name="history_retention">Conserver l'activité pendant</string>

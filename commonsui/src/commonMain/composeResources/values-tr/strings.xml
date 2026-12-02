@@ -354,6 +354,8 @@ Hesabınız gizli bir anahtarla güvence altına alınmıştır. Bu anahtar **ns
     <string name="enable_biometrics">Biyometrik doğrulamayı etkinleştir</string>
     <string name="privacy_mode">Gizlilik modu</string>
     <string name="privacy_mode_description">Günlük kaydını ve etkinlik istatistiklerini devre dışı bırakır. Açıldığında mevcut günlükler ve etkinlik geçmişi silinir.</string>
+    <string name="load_app_icons">Uygulama simgelerini yükle</string>
+    <string name="load_app_icons_description">Bağlı uygulamaların simgelerini internetten indirir. Kapalıyken Amber bunun yerine uygulama adının ilk harfini gösterir ve hiçbir simge indirmez.</string>
     <string name="log_retention">Kayıtları sakla</string>
     <string name="log_retention_description">Bundan eski aktarıcı ve istek kayıtları silinir</string>
     <string name="history_retention">Etkinliği sakla</string>

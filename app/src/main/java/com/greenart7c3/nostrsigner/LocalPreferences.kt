@@ -52,6 +52,7 @@ internal enum class SettingsKeys(val key: String) {
     SORT_APPLICATIONS_ALPHABETICALLY("sort_applications_alphabetically"),
     LOCAL_BUNKER_SERVER("local_bunker_server"),
     LOCAL_BUNKER_PORT("local_bunker_port"),
+    LOAD_APP_ICONS("load_app_icons"),
 }
 
 internal inline fun <reified T : Enum<T>> SharedPreferences.enumOr(key: SettingsKeys, default: T): T = try {
@@ -99,6 +100,7 @@ object LocalPreferences {
                 putInt(SettingsKeys.RATE_LIMIT_WINDOW_SECONDS.key, settings.rateLimitWindowSeconds)
                 putBoolean(SettingsKeys.TRUST_SCORE_ENABLED.key, settings.trustScoreEnabled)
                 putBoolean(SettingsKeys.SORT_APPLICATIONS_ALPHABETICALLY.key, settings.sortApplicationsAlphabetically)
+                putBoolean(SettingsKeys.LOAD_APP_ICONS.key, settings.loadAppIcons)
                 putBoolean(SettingsKeys.LOCAL_BUNKER_SERVER.key, settings.localBunkerServer)
                 val localBunkerPort = settings.localBunkerPort
                 if (localBunkerPort != null) putInt(SettingsKeys.LOCAL_BUNKER_PORT.key, localBunkerPort) else remove(SettingsKeys.LOCAL_BUNKER_PORT.key)
@@ -173,6 +175,7 @@ object LocalPreferences {
                 logRetention = DataRetentionSettings.getLogRetention(context),
                 historyRetention = DataRetentionSettings.getHistoryRetention(context),
                 sortApplicationsAlphabetically = getBoolean(SettingsKeys.SORT_APPLICATIONS_ALPHABETICALLY.key, false),
+                loadAppIcons = getBoolean(SettingsKeys.LOAD_APP_ICONS.key, true),
                 localBunkerServer = getBoolean(SettingsKeys.LOCAL_BUNKER_SERVER.key, false),
                 localBunkerPort = if (contains(SettingsKeys.LOCAL_BUNKER_PORT.key)) getInt(SettingsKeys.LOCAL_BUNKER_PORT.key, 0) else null,
             )

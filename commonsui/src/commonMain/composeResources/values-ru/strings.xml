@@ -354,6 +354,8 @@
     <string name="enable_biometrics">Включить биометрию</string>
     <string name="privacy_mode">Конфиденциальный режим</string>
     <string name="privacy_mode_description">Отключает ведение журнала и статистику активности. При включении существующие журналы и история активности удаляются.</string>
+    <string name="load_app_icons">Загружать значки приложений</string>
+    <string name="load_app_icons_description">Загружает из интернета значки подключённых приложений. Если выключено, Amber вместо значка показывает первую букву названия приложения и не загружает значки.</string>
     <string name="log_retention">Хранить журналы</string>
     <string name="log_retention_description">Журналы ретрансляторов и запросов старше этого срока удаляются</string>
     <string name="history_retention">Хранить активность</string>

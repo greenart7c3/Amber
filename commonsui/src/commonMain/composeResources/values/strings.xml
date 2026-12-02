@@ -374,6 +374,8 @@ If you lose your password, you will not be able to recover your key.</string>
     <string name="enable_biometrics">Enable biometrics</string>
     <string name="privacy_mode">Privacy mode</string>
     <string name="privacy_mode_description">Disables logging and activity statistics. Existing logs and activity history are deleted when turned on.</string>
+    <string name="load_app_icons">Load app icons</string>
+    <string name="load_app_icons_description">Download the icons of connected apps from the internet. When off, Amber shows the first letter of the app's name instead and downloads no icons.</string>
     <string name="log_retention">Keep logs for</string>
     <string name="log_retention_description">Relay and request logs older than this are deleted</string>
     <string name="history_retention">Keep activity for</string>

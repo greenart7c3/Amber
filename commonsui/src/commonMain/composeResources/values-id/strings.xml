@@ -354,6 +354,8 @@ Jika Anda lupa kata sandi, Anda tidak akan dapat memulihkan kunci Anda.</string>
     <string name="enable_biometrics">Aktifkan biometrik</string>
     <string name="privacy_mode">Mode privasi</string>
     <string name="privacy_mode_description">Menonaktifkan pencatatan log dan statistik aktivitas. Log dan riwayat aktivitas yang ada dihapus saat diaktifkan.</string>
+    <string name="load_app_icons">Muat ikon aplikasi</string>
+    <string name="load_app_icons_description">Unduh ikon aplikasi yang terhubung dari internet. Jika dinonaktifkan, Amber menampilkan huruf pertama nama aplikasi sebagai gantinya dan tidak mengunduh ikon apa pun.</string>
     <string name="log_retention">Simpan log selama</string>
     <string name="log_retention_description">Log relai dan permintaan yang lebih lama dari ini dihapus</string>
     <string name="history_retention">Simpan aktivitas selama</string>

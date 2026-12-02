@@ -372,6 +372,8 @@
     <string name="enable_biometrics">启用生物识别解锁</string>
     <string name="privacy_mode">隐私模式</string>
     <string name="privacy_mode_description">禁用日志和活动统计。开启时将删除现有日志和活动历史。</string>
+    <string name="load_app_icons">加载应用图标</string>
+    <string name="load_app_icons_description">从互联网下载已连接应用的图标。关闭后，Amber 将改为显示应用名称的首字母，不会下载任何图标。</string>
     <string name="log_retention">日志保留时间</string>
     <string name="log_retention_description">早于此时间的中继和请求日志将被删除</string>
     <string name="history_retention">活动保留时间</string>

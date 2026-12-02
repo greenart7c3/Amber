@@ -182,7 +182,7 @@ class NotificationSubscription(
     @Suppress("NoComments")
     private fun computeSince(): Long {
         val now = TimeUtils.now()
-        val latest = if (notificationCache.size() > 0) notificationCache.snapshot().maxOf { it.value } else 0L
+        val latest = synchronized(notificationCache) { notificationCache.snapshot().values.maxOrNull() ?: 0L }
         // The cache holds sender-chosen created_at values recorded before any
         // authorization; never let one push `since` past the real clock, or
         // relays would drop every legitimate request until then.

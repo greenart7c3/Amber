@@ -1,6 +1,7 @@
 package com.greenart7c3.nostrsigner.service
 
 import android.app.NotificationManager
+import androidx.collection.LruCache
 import com.greenart7c3.nostrsigner.AccountPreferences
 import com.greenart7c3.nostrsigner.AccountStorage
 import com.greenart7c3.nostrsigner.Amber
@@ -75,9 +76,11 @@ class EventNotificationConsumerRateLimitTest {
         val db = mockk<AppDatabase>(relaxed = true)
         every { db.bunkerEventDao() } returns bunkerEventDao
         coEvery { bunkerEventDao.exists(any()) } returns false
+        coEvery { bunkerEventDao.insert(any()) } returns 1L
         coEvery { appDao.getByKeyRaw(any()) } returns null
 
         every { amber.applicationIOScope } returns scope
+        every { amber.notificationCache } returns LruCache(512)
         every { amber.accountDatabases.getDatabase(any()) } returns db
         every { amber.accountDatabases.daos(any()) } returns ApplicationDaos.cached(relaxedApplicationDaos(applicationDao = appDao))
 

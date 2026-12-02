@@ -10,7 +10,7 @@ import androidx.room.Transaction
 interface BunkerEventDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     @Transaction
-    suspend fun insert(bunkerEvent: BunkerEventEntity): Long?
+    suspend fun insert(bunkerEvent: BunkerEventEntity): Long
 
     @Query("SELECT EXISTS(SELECT 1 FROM bunker_event WHERE eventId = :eventId)")
     suspend fun exists(eventId: String): Boolean
@@ -18,4 +18,8 @@ interface BunkerEventDao {
     @Query("DELETE FROM bunker_event WHERE time < :time")
     @Transaction
     suspend fun deleteOld(time: Long): Int
+
+    companion object {
+        const val INSERT_IGNORED = -1L
+    }
 }

@@ -1,6 +1,5 @@
 package com.greenart7c3.nostrsigner.service
 
-import androidx.collection.LruCache
 import com.greenart7c3.nostrsigner.common.EncryptionType
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.models.AmberBunkerRequest
@@ -17,16 +16,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 internal fun Nip46RequestServices.replyDeviceLockedWithConnectionKeyOnly(
-    notificationCache: LruCache<String, Long>,
     event: Event,
     acc: Account,
     relay: NormalizedRelayUrl,
     connectionPrivKey: String,
 ) {
     if (event.content.isEmpty()) return
-    val alreadyAnsweredFromAnotherRelay = notificationCache[event.id] != null
-    if (alreadyAnsweredFromAnotherRelay) return
-    notificationCache.put(event.id, event.createdAt)
     scope.launch {
         try {
             val connSigner = NostrSignerInternal(KeyPair(privKey = connectionPrivKey.hexToByteArray()))

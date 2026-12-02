@@ -34,6 +34,7 @@ import com.greenart7c3.nostrsigner.common.nip46StaleReason
 import com.greenart7c3.nostrsigner.common.relays.SenderRateLimiter
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.data.SettingsStore
+import com.greenart7c3.nostrsigner.database.BunkerEventDao
 import com.greenart7c3.nostrsigner.database.BunkerEventEntity
 import com.greenart7c3.nostrsigner.database.LogEntity
 import com.greenart7c3.nostrsigner.models.Account
@@ -120,7 +121,7 @@ class EventNotificationConsumer(
         // With requireUnlockedDevice on, nothing may use the account key while
         // the device is locked, and that includes opening the request.
         if (!isAccountKeyLocked(acc)) {
-            bunkerEventDao.insert(BunkerEventEntity(0, event.id, event.createdAt))
+            if (!claimEvent(bunkerEventDao, event, relay)) return
             notify(event, acc, relay, connectionPrivKey)
         } else if (connectionPrivKey.isEmpty()) {
             // Legacy client: the request and any reply are encrypted with the
@@ -128,9 +129,27 @@ class EventNotificationConsumer(
             // unrecorded so a re-delivery after unlock is processed.
             saveLog("Device locked: request ${event.id} from a legacy client can't be opened until unlock", relay.url, acc.npub)
         } else {
-            bunkerEventDao.insert(BunkerEventEntity(0, event.id, event.createdAt))
-            requestServices().replyDeviceLockedWithConnectionKeyOnly(notificationCache, event, acc, relay, connectionPrivKey)
+            if (!claimEvent(bunkerEventDao, event, relay)) return
+            requestServices().replyDeviceLockedWithConnectionKeyOnly(event, acc, relay, connectionPrivKey)
         }
+    }
+
+    private suspend fun claimEvent(
+        bunkerEventDao: BunkerEventDao,
+        event: Event,
+        relay: NormalizedRelayUrl,
+    ): Boolean {
+        if (bunkerEventDao.insert(BunkerEventEntity(0, event.id, event.createdAt)) == BunkerEventDao.INSERT_IGNORED) {
+            saveLog("Event ${event.id} already processed (persistent cache)", relay.url)
+            return false
+        }
+        return claimInNotificationCache(event)
+    }
+
+    private fun claimInNotificationCache(event: Event): Boolean = synchronized(notificationCache) {
+        if (notificationCache[event.id] != null) return false
+        notificationCache.put(event.id, event.createdAt)
+        true
     }
 
     private fun requestServices() = Nip46RequestServices(settingsStore, accountRepository, scope, bunkerResponder, ::saveLog)
@@ -244,9 +263,6 @@ class EventNotificationConsumer(
         encryptionType: EncryptionType,
         connectionPrivKey: String = "",
     ) {
-        if (notificationCache[event.id] != null) return
-        notificationCache.put(event.id, event.createdAt)
-
         val bunkerRequest = OptimizedJsonMapper.fromJsonTo<BunkerRequest>(requestStr)
 
         // Never persist the decrypted request body — it can contain plaintext

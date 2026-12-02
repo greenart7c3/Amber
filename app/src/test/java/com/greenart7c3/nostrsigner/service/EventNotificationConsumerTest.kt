@@ -1,5 +1,6 @@
 package com.greenart7c3.nostrsigner.service
 
+import androidx.collection.LruCache
 import com.greenart7c3.nostrsigner.AccountStorage
 import com.greenart7c3.nostrsigner.Amber
 import com.greenart7c3.nostrsigner.AmberLog
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
@@ -66,6 +68,7 @@ class EventNotificationConsumerTest {
     private lateinit var amber: Amber
     private lateinit var account: Account
     private lateinit var dao: ApplicationDao
+    private lateinit var notificationCache: LruCache<String, Long>
 
     @Before
     fun setUp() {
@@ -74,13 +77,16 @@ class EventNotificationConsumerTest {
         mockkStatic("com.vitorpamplona.quartz.nip40Expiration.EventExtKt")
 
         bunkerEventDao = mockk(relaxed = true)
+        coEvery { bunkerEventDao.insert(any()) } returns 1L
         dao = mockk(relaxed = true)
         val database = mockk<AppDatabase>(relaxed = true)
         every { database.bunkerEventDao() } returns bunkerEventDao
         every { database.dao() } returns dao
 
+        notificationCache = LruCache(512)
         amber = mockk(relaxed = true)
         every { amber.applicationIOScope } returns scope
+        every { amber.notificationCache } returns notificationCache
         every { amber.accountDatabases.getDatabase(any()) } returns database
         every { amber.accountDatabases.daos(any()) } returns relaxedApplicationDaos(applicationDao = dao)
 
@@ -243,7 +249,6 @@ class EventNotificationConsumerTest {
         mockkObject(BunkerRequestUtils)
         try {
             every { amber.applicationIOScope } returns CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
-            every { amber.notificationCache[any()] } returns null
             val responses = mutableListOf<BunkerResponse>()
             val attempts = mutableListOf<Int>()
             coEvery {
@@ -340,7 +345,6 @@ class EventNotificationConsumerTest {
         mockkObject(BunkerRequestUtils)
         try {
             every { amber.applicationIOScope } returns CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
-            every { amber.notificationCache[any()] } returns null
             val responses = mutableListOf<BunkerResponse>()
             coEvery {
                 bunkerResponder.sendBunkerResponse(any(), any(), any(), any(), any(), any(), any())
@@ -387,7 +391,6 @@ class EventNotificationConsumerTest {
         mockkObject(BunkerRequestUtils)
         try {
             every { amber.applicationIOScope } returns CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
-            every { amber.notificationCache[any()] } returns null
             val sent = mutableListOf<SentReply>()
             coEvery {
                 bunkerResponder.sendBunkerResponse(any(), any(), any(), any(), any(), any(), any())
@@ -434,6 +437,147 @@ class EventNotificationConsumerTest {
         assertEquals("ack", sent.response.result)
         assertEquals(listOf(NormalizedRelayUrl("wss://relay.com")), sent.relays)
         assertEquals(BUNKER_REPLY_ATTEMPTS, sent.attempts)
+    }
+
+    @Test
+    fun `consume ignores an unlocked duplicate when the database claim returns -1`() = runBlocking {
+        val kp = KeyPair()
+        val signer = mockk<NostrSignerInternal>(relaxed = true) { every { keyPair } returns kp }
+        val acc = spyk(
+            Account(
+                signer = signer,
+                name = MutableStateFlow(""),
+                picture = MutableStateFlow(""),
+                signPolicy = 2,
+                didBackup = false,
+                scope = scope,
+                keyAccessCheck = {},
+            ),
+        )
+        val crypto = spyk(acc.crypto)
+        every { acc.crypto } returns crypto
+        val event = requestEvent("claim-loser-unlocked", from = KeyPair().pubKey.toHexKey(), to = acc.hexKey)
+        coEvery { AccountStorage.loadSync(any(), any()) } returns acc
+        coEvery { AccountStorage.load(any(), any()) } returns acc
+        coEvery { bunkerEventDao.exists(event.id) } returns false
+        coEvery { bunkerEventDao.insert(any()) } returns BunkerEventDao.INSERT_IGNORED
+        every { amber.applicationIOScope } returns CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+
+        consumer.consume(event, NormalizedRelayUrl("wss://relay.com"))
+
+        coVerify(exactly = 1) { bunkerEventDao.insert(any()) }
+        coVerify(exactly = 0) { crypto.decrypt(any(), any()) }
+        coVerify(exactly = 0) { bunkerResponder.sendBunkerResponse(any(), any(), any(), any(), any(), any(), any()) }
+        assertNull(notificationCache[event.id])
+    }
+
+    @Test
+    fun `consume ignores a locked connection-key duplicate when the database claim returns -1`() = runBlocking {
+        val locked = spyk(account)
+        val lockedNpub = locked.npub
+        every { locked.requirePrivateKeyAccess() } throws SecurityException("locked")
+        val connKeyPair = KeyPair()
+        val connPubKey = connKeyPair.pubKey.toHexKey()
+        val connPrivKey = connKeyPair.privKey!!.toHexKey()
+        val clientSigner = NostrSignerInternal(KeyPair())
+        val encrypted = clientSigner.nip44Encrypt("""{"id":"locked-dup","method":"ping","params":[]}""", connPubKey)
+        val event = requestEvent("claim-loser-locked", from = clientSigner.keyPair.pubKey.toHexKey(), to = connPubKey)
+        every { event.content } returns encrypted
+        coEvery { AccountStorage.load(any(), any()) } returns null
+        coEvery { AccountStorage.load(any(), lockedNpub) } returns locked
+        coEvery { bunkerEventDao.exists(event.id) } returns false
+        coEvery { bunkerEventDao.insert(any()) } returns BunkerEventDao.INSERT_IGNORED
+        every { amber.applicationIOScope } returns CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+
+        LocalKeyAccountIndex.replaceAll(mapOf(connPubKey to LocalKeyAccountIndex.Match(lockedNpub, connPrivKey)))
+        try {
+            consumer.consume(event, NormalizedRelayUrl("wss://relay.com"))
+
+            coVerify(exactly = 1) { bunkerEventDao.insert(any()) }
+            coVerify(exactly = 0) { bunkerResponder.sendBunkerResponse(any(), any(), any(), any(), any(), any(), any()) }
+            assertNull(notificationCache[event.id])
+        } finally {
+            LocalKeyAccountIndex.replaceAll(emptyMap())
+        }
+    }
+
+    @Test
+    fun `consume sends one locked reply and populates notificationCache when the claim wins`() = runBlocking {
+        val locked = spyk(account)
+        val lockedNpub = locked.npub
+        every { locked.requirePrivateKeyAccess() } throws SecurityException("locked")
+        val connKeyPair = KeyPair()
+        val connPubKey = connKeyPair.pubKey.toHexKey()
+        val connPrivKey = connKeyPair.privKey!!.toHexKey()
+        val clientSigner = NostrSignerInternal(KeyPair())
+        val encrypted = clientSigner.nip44Encrypt("""{"id":"locked-win","method":"ping","params":[]}""", connPubKey)
+        val event = requestEvent("claim-winner-locked", from = clientSigner.keyPair.pubKey.toHexKey(), to = connPubKey)
+        every { event.content } returns encrypted
+        coEvery { AccountStorage.load(any(), any()) } returns null
+        coEvery { AccountStorage.load(any(), lockedNpub) } returns locked
+        coEvery { bunkerEventDao.exists(event.id) } returns false
+        coEvery { bunkerEventDao.insert(any()) } returns 1L
+        every { amber.applicationIOScope } returns CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+        val responses = mutableListOf<BunkerResponse>()
+        coEvery {
+            bunkerResponder.sendBunkerResponse(any(), any(), any(), any(), any(), any(), any())
+        } answers {
+            responses += arg<BunkerResponse>(2)
+        }
+
+        LocalKeyAccountIndex.replaceAll(mapOf(connPubKey to LocalKeyAccountIndex.Match(lockedNpub, connPrivKey)))
+        try {
+            consumer.consume(event, NormalizedRelayUrl("wss://relay.com"))
+            consumer.consume(event, NormalizedRelayUrl("wss://relay2.com"))
+
+            assertEquals(1, responses.size)
+            assertEquals("Amber is locked. Unlock your device and try again.", responses.single().error)
+            assertEquals(event.createdAt, notificationCache[event.id])
+        } finally {
+            LocalKeyAccountIndex.replaceAll(emptyMap())
+        }
+    }
+
+    @Test
+    fun `consume records a claimed unlocked event in notificationCache and skips an in-memory duplicate`() = runBlocking {
+        val acc = spyk(
+            Account(
+                signer = mockk<NostrSignerInternal>(relaxed = true) { every { keyPair } returns KeyPair() },
+                name = MutableStateFlow(""),
+                picture = MutableStateFlow(""),
+                signPolicy = 2,
+                didBackup = false,
+                scope = scope,
+                keyAccessCheck = {},
+            ),
+        )
+        val crypto = spyk(acc.crypto)
+        every { acc.crypto } returns crypto
+        coEvery { crypto.decrypt(any(), any()) } returns """{"id":"c3","method":"connect","params":["signer","secret"]}"""
+        val client = KeyPair().pubKey.toHexKey()
+        val event = requestEvent("claim-winner-unlocked", from = client, to = acc.hexKey)
+        coEvery { AccountStorage.loadSync(any(), any()) } returns acc
+        coEvery { AccountStorage.load(any(), any()) } returns acc
+        coEvery { bunkerEventDao.exists(any()) } returns false
+        coEvery { bunkerEventDao.insert(any()) } returns 1L
+        val row = legacyConnection(client, acc.hexKey)
+        coEvery { dao.getByKey(client) } returns mockk(relaxed = true) {
+            every { application } returns row
+        }
+        every { amber.applicationIOScope } returns CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+        val responses = mutableListOf<BunkerResponse>()
+        coEvery {
+            bunkerResponder.sendBunkerResponse(any(), any(), any(), any(), any(), any(), any())
+        } answers {
+            responses += arg<BunkerResponse>(2)
+        }
+
+        consumer.consume(event, NormalizedRelayUrl("wss://relay.com"))
+        consumer.consume(event, NormalizedRelayUrl("wss://relay2.com"))
+
+        assertEquals(1, responses.size)
+        assertEquals("ack", responses.single().result)
+        assertEquals(event.createdAt, notificationCache[event.id])
     }
 
     private fun requestEvent(id: String, from: String, to: String): Event {

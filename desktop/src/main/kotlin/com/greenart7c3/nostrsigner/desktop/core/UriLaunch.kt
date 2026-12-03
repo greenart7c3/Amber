@@ -16,23 +16,6 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/**
- * Makes `nostrconnect://` links open Amber (desktop).
- *
- * - Linux: the OS handler (see [registerSchemeHandler]) launches the Amber
- *   binary with the URI as an argument.
- * - macOS: the scheme is declared in the app bundle's Info.plist and
- *   LaunchServices delivers the URI as an Apple event, to the running app if
- *   there is one (see [installMacOpenUriHandler]).
- * - A file lock makes the app single-instance: a second launch forwards the
- *   URI over a private unix socket in the runtime dir to the running
- *   instance and exits. A launch without a URI (the app launcher) sends
- *   [SHOW_MESSAGE] instead, so the running instance shows its window: it may
- *   be hidden with no tray icon to bring it back (see [showRequests]).
- * - The running instance listens on that socket and exposes forwarded URIs
- *   as [pending]; the UI processes each one through `addNostrConnect` once
- *   an account is unlocked (a link clicked while locked waits for unlock).
- */
 object UriLaunch {
     private const val PREFIX = "nostrconnect://"
     private val SOCKET_NAME = "amber${BuildVariant.suffix}-nostrconnect.sock"
@@ -47,23 +30,16 @@ object UriLaunch {
     private var lockFile: FileChannel? = null
     private var instanceLock: java.nio.channels.FileLock? = null
 
-    /** Latest nostrconnect:// URI this process received but has not handled yet. */
     val pending = MutableStateFlow<String?>(null)
 
     internal const val SHOW_MESSAGE = "amber:show"
 
-    /** Emits when a second launch without a URI asked this instance to show its window. */
     val showRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    /** First nostrconnect:// URI among the launch arguments, if any. */
     fun extract(args: Array<String>): String? = args.firstOrNull { it.startsWith(PREFIX) }
 
     private val FORWARD_FILE_NAME = "amber${BuildVariant.suffix}-nostrconnect.forward"
 
-    /**
-     * URI dropped by the dev wrapper for this launch (see
-     * [handlerExecutable]). Read-and-delete: empty when absent or invalid.
-     */
     fun readForwardedUri(): String? = runCatching {
         val file = Path.of(xdgRuntimeDir(), FORWARD_FILE_NAME).toFile()
         val uri = if (file.exists()) file.readText().trim() else ""
@@ -71,22 +47,12 @@ object UriLaunch {
         if (uri.startsWith(PREFIX)) uri else null
     }.getOrNull()
 
-    /**
-     * Tests point this at a scratch dir: XDG_RUNTIME_DIR cannot be scrubbed
-     * from a running JVM, and a real runtime dir is exactly the live state
-     * the suite must never touch. Production leaves it null.
-     */
-    @Suppress("NoComments")
     internal var runtimeDirOverride: String? = null
 
     private fun xdgRuntimeDir(): String = runtimeDirOverride
         ?: System.getenv("XDG_RUNTIME_DIR")?.takeIf { it.isNotBlank() }
         ?: AppDirs.dataDir.absolutePath
 
-    /**
-     * Takes the single-instance lock. False means another instance is
-     * running (the OS releases the lock automatically if that instance dies).
-     */
     fun tryAcquireSingleInstance(): Boolean {
         AppDirs.dataDir.mkdirs()
         return runCatching {
@@ -108,13 +74,6 @@ object UriLaunch {
         }.getOrDefault(false)
     }
 
-    /**
-     * Receives `nostrconnect://` links on macOS. LaunchServices routes a
-     * clicked link to the running Amber (starting it if needed) as an Apple
-     * event; AWT queues that event until a handler is installed, so calling
-     * this before Compose starts also catches the link that launched the app.
-     * Call it only in the primary instance (see main).
-     */
     fun installMacOpenUriHandler() {
         if (!isMac) return
         runCatching {
@@ -130,10 +89,8 @@ object UriLaunch {
         }
     }
 
-    /** Asks the running instance to show its window (see [SHOW_MESSAGE]). */
     fun askRunningInstanceToShow(): Boolean = send(SHOW_MESSAGE)
 
-    /** Hands [uri] to the running instance over the unix socket. */
     fun forwardToRunningInstance(uri: String): Boolean = send(uri)
 
     private fun send(message: String): Boolean = runCatching {
@@ -144,18 +101,6 @@ object UriLaunch {
         }
     }.getOrDefault(false)
 
-    /**
-     * Accept loop for URIs forwarded by second launches. Removes a stale
-     * socket file first (safe: the caller holds the single-instance lock).
-     *
-     * The socket is owner-only (the runtime dir is per-user, but the socket
-     * file itself is created with the umask) and every connection is checked
-     * against the socket owner, so another OS user can neither talk to it nor
-     * connect during the window before the permissions land.
-     *
-     * The socket is bound before this returns, so a link forwarded right after
-     * startup never finds the stale file deleted and the new one not yet bound.
-     */
     fun startIpcServer() {
         if (!isLinux) return
         val server = runCatching { ServerSocketChannel.open(StandardProtocolFamily.UNIX) }.getOrNull() ?: return
@@ -192,13 +137,6 @@ object UriLaunch {
 
     private fun isSameUser(client: SocketChannel): Boolean = isSameUserPeer(client, socketPath())
 
-    /**
-     * At most one accepted URI per this many milliseconds, on top of the
-     * uncollected-pending coalescing in [forward]: a local process hammering the
-     * socket cannot churn the pending URI (and whatever UI reacts to it)
-     * faster than this, however fast it connects.
-     */
-    @Suppress("NoComments")
     private const val MIN_FORWARD_INTERVAL_MS = 500L
 
     private const val MAX_FORWARDED_MESSAGE_BYTES = 64 * 1024
@@ -231,20 +169,6 @@ object UriLaunch {
         pending.value = uri
     }
 
-    /**
-     * Registers this binary as the `nostrconnect://` handler for the current
-     * user (no root): a private desktop entry plus the xdg default. Best-
-     * effort and idempotent — re-run on every launch so the path stays fresh.
-     *
-     * For a packaged image the handler is the image binary. For a dev run
-     * (`./gradlew :desktop:run`, bare `java` on the command line) there is no
-     * stable binary, so a small wrapper script is generated instead: it
-     * always runs the current code of the project the JVM was started from.
-     *
-     * The xdg default is global, so a debug run would take links away from a
-     * release install; it only registers when asked to
-     * (`./gradlew :desktop:run -PdesktopUriHandler`).
-     */
     fun registerSchemeHandler() {
         if (!isLinux) return
         if (BuildVariant.isDebug && !System.getProperty("amber.uriHandler").toBoolean()) return
@@ -265,17 +189,6 @@ object UriLaunch {
         }
     }
 
-    /**
-     * The stable launch target for the handler: the packaged binary, or a
-     * generated `~/.local/bin/amber-desktop-dev` wrapper that re-runs Gradle
-     * in the project the dev JVM was started from.
-     *
-     * The wrapper cannot pass the URI to Gradle as an argument (it would be
-     * parsed as a task name), so it drops it into the forward file first; the
-     * second JVM picks it up via [readForwardedUri] and hands it to the
-     * running instance over the socket.
-     */
-    @Suppress("NoComments")
     internal fun handlerExecutable(): String? {
         val commandLine = currentCommandLine() ?: return null
         if (File(commandLine).name != "java") return commandLine
@@ -315,8 +228,6 @@ object UriLaunch {
         MimeType=x-scheme-handler/nostrconnect;
     """.trimIndent() + "\n"
 
-    /** The AppImage file rather than its per-launch mount; see AutoStart.currentExecutable. */
-    @Suppress("NoComments")
     private fun currentCommandLine(): String? = System.getenv("APPIMAGE")?.takeIf { it.isNotBlank() } ?: runCatching {
         String(Files.readAllBytes(Path.of("/proc/self/cmdline")), Charsets.UTF_8)
             .split('\u0000')
@@ -326,20 +237,11 @@ object UriLaunch {
     private fun socketPath(): Path = Path.of(xdgRuntimeDir(), SOCKET_NAME)
 }
 
-/** Escapes desktop-entry values (Exec arguments and plain strings) the way the Desktop Entry spec reads them back. */
 object DesktopEntryEscaping {
     private const val EXEC_CHARS_REQUIRING_QUOTES = " \t\"'\\><~|&;$*?#()`"
 
     private const val EXEC_CHARS_BACKSLASHED_IN_QUOTES = "\"`$\\"
 
-    /**
-     * One Exec argument, written as the Desktop Entry spec reads it back: a
-     * literal `%` doubled (field codes), arguments with reserved characters
-     * double-quoted with `"`, `` ` ``, `$` and `\` backslash-escaped, then the
-     * string-level escape that doubles every backslash. A line break cannot
-     * be represented and would end the key, so it is refused.
-     */
-    @Suppress("NoComments")
     internal fun quoteForDesktopEntry(value: String): String {
         val fields = value.replace("%", "%%")
         if (value.none { it in EXEC_CHARS_REQUIRING_QUOTES }) return escapeDesktopEntryString(fields)

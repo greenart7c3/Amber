@@ -201,10 +201,6 @@ private suspend fun unlockWithWindowsHelloPrompt(): HelloUnlockUiResult {
     }
 }
 
-/**
- * First-run gate: Amber refuses to start until a passphrase is set. There is
- * no way past this screen and no way back to unprotected key storage.
- */
 @Composable
 fun PassphraseSetupScreen(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()

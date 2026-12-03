@@ -2,10 +2,6 @@ package com.greenart7c3.nostrsigner.commonsui
 
 private const val BINARY_PREVIEW_BYTES = 48
 
-/**
- * How a NIP-44 v3 plaintext is shown to the user: the text itself when the bytes are readable
- * UTF-8, otherwise its size and the first bytes in hex, since v3 carries arbitrary binary.
- */
 fun nip44v3PayloadText(plaintext: ByteArray): String = plaintext.readableTextOrNull() ?: describeBinary(plaintext)
 
 internal fun ByteArray.readableTextOrNull(): String? {

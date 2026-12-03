@@ -10,11 +10,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/**
- * Private (local network) URLs skip Tor. A redirect from one to a public host
- * would be dialed on that direct client and reveal the user's IP, so the
- * client chosen for them must not follow redirects.
- */
 class LocalHttpClientTest {
     @Before
     fun setUp() {

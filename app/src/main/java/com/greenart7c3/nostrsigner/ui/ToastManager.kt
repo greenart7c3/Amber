@@ -31,10 +31,6 @@ class ResourceToastMsg(
 ) : ToastMsg()
 
 object ToastManager {
-    /**
-     * DROP_OLDEST means tryEmit always succeeds, so callers need not spawn a
-     * coroutine on the application scope just to push a message.
-     */
     val toasts = MutableSharedFlow<ToastMsg?>(0, 3, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     fun clearToasts() {

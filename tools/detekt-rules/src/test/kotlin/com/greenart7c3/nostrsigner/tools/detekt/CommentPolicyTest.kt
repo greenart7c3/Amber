@@ -37,7 +37,7 @@ class CommentPolicyTest {
     }
 
     @Test
-    fun keepsKDocOnPublicApiOnly() {
+    fun reportsKDocComments() {
         val source = """
             package probe
 
@@ -67,7 +67,7 @@ class CommentPolicyTest {
             }
         """
         assertEquals(
-            listOf("A private member.", "Internal.", "Public, in a private class.", "A local function."),
+            listOf("Public.", "A public member.", "A protected member.", "A private member.", "Internal.", "Public, in a private class.", "A local function."),
             reported(source),
         )
     }

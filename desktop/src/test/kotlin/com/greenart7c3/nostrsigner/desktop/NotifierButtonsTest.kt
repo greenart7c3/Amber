@@ -17,12 +17,6 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 
-/**
- * Approve/Reject buttons on a Linux request notification: notify() posts the
- * actions over D-Bus and runs the one the daemon reports in ActionInvoked.
- * Runs against a private dbus-daemon with a fake notification daemon, so
- * nothing reaches the real desktop; skipped where dbus-daemon is missing.
- */
 class NotifierButtonsTest {
     private var bus: Process? = null
     private var daemonConnection: DBusConnection? = null
@@ -108,11 +102,6 @@ class NotifierButtonsTest {
         assertEquals(listOf("reject"), invoked)
     }
 
-    /**
-     * Answering a request elsewhere (its card, the tray window) must take its
-     * notification down, not leave Approve/Reject buttons behind on a request
-     * that is already gone.
-     */
     @Test
     fun closingTheNotificationWithdrawsIt() {
         val daemon = FakeDaemon()

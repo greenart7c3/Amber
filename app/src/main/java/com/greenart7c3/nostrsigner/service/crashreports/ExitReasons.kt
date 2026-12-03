@@ -35,19 +35,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * Why the previous process died, when it did not die of a Java exception.
- *
- * The crash report screen is fed by [CrashReportCache], which only ever sees exceptions the
- * runtime handed to the uncaught-exception handler. ANRs, low-memory kills, native crashes and
- * initialization failures never get there, so nothing was reportable for them. Android keeps
- * those records in [ActivityManager.getHistoricalProcessExitReasons]; this object turns the ones
- * that matter into plain text that is added to the crash report (ported from Citrine).
- *
- * Records are de-duplicated with a "last seen" timestamp in plain SharedPreferences (an app-wide
- * file, not a per-account one), and the formatted records are kept in a second key so both the
- * log line written from `Amber.onCreate` and the crash report see the same text.
- */
 object ExitReasons {
     private const val PREFS = "exit_reasons"
     private const val KEY_LAST_SEEN = "last_seen_timestamp"
@@ -58,11 +45,6 @@ object ExitReasons {
     private val detectionLock = Any()
     private val timestampFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
 
-    @Suppress("NoComments")
-    // Exit reasons worth showing to a user: all of them mean the process was killed without
-    // reaching the uncaught-exception handler. The constants are compile-time ints copied into
-    // this class, so building the set is safe below API 30; it is only consulted after [detect]'s
-    // API check.
     @SuppressLint("InlinedApi")
     private val ABNORMAL_REASONS = setOf(
         ApplicationExitInfo.REASON_CRASH,
@@ -92,12 +74,6 @@ object ExitReasons {
         31 to "SIGSYS",
     )
 
-    /**
-     * True when [reason] is a death the in-app log and dialog should surface. [importance] keeps
-     * ordinary user actions (force stop, swipe away, package update) and background cache trims
-     * out of the report: Android reports those with the same reason codes. Lower is more
-     * important, so the process must have been at least as important as a foreground service.
-     */
     @SuppressLint("InlinedApi")
     fun isAbnormal(
         reason: Int,
@@ -111,10 +87,8 @@ object ExitReasons {
             (reason == ApplicationExitInfo.REASON_OTHER && description in ABNORMAL_OTHER_DESCRIPTIONS)
     }
 
-    /** Human-readable POSIX signal name and number, e.g. `SIGKILL(9)`. */
     fun signalLabel(signal: Int): String = SIGNAL_NAMES[signal]?.let { "$it($signal)" } ?: signal.toString()
 
-    /** Extra status field for exit summaries when the OS recorded a non-zero signal or exit status. */
     @SuppressLint("InlinedApi")
     fun statusField(reason: Int, status: Int): String = when {
         status == 0 -> ""
@@ -123,7 +97,6 @@ object ExitReasons {
         else -> ", status=$status"
     }
 
-    /** Short label for [reason], matching the constant names in [ApplicationExitInfo]. */
     fun reasonLabel(reason: Int): String = when (reason) {
         ApplicationExitInfo.REASON_CRASH -> "CRASH"
         ApplicationExitInfo.REASON_CRASH_NATIVE -> "CRASH_NATIVE"
@@ -138,11 +111,6 @@ object ExitReasons {
         else -> "REASON_$reason"
     }
 
-    /**
-     * Reads the exit records newer than the last one already stored, appends the abnormal ones to
-     * the pending report text, and returns them. Safe to call repeatedly: the stored timestamp
-     * only advances past the records that were read.
-     */
     fun detect(context: Context): List<String> {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
         return synchronized(detectionLock) {
@@ -174,10 +142,8 @@ object ExitReasons {
 
     private fun earlierUnreadRecordsThen(earlierUnread: String?, fresh: List<String>): String = listOfNotNull(earlierUnread?.takeIf { it.isNotBlank() }, fresh.joinToString("\n\n")).joinToString("\n\n")
 
-    /** Abnormal exit records waiting to be shown to the user, oldest first. */
     fun pending(context: Context): String? = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_PENDING, null)
 
-    /** Drops the pending records once the user has seen (or sent) the report. */
     fun clearPending(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { remove(KEY_PENDING) }
     }

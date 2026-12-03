@@ -159,10 +159,7 @@ private fun ActivityList(
             }
         }
 
-        // No item keys: history rows are inserted continuously and Room pages
-        // are independent LIMIT/OFFSET queries, so a row can transiently appear
-        // in two loaded pages. Keying by the database id then crashes with
-        // "Key X was already used". Positional keys are always unique.
+        // Room Paging LIMIT/OFFSET pages can overlap transiently; positional keys avoid duplicate-key crashes.
         items(
             count = activities.itemCount,
         ) { index ->
@@ -186,13 +183,6 @@ private fun ActivityList(
     }
 }
 
-/**
- * Recovers the readable plaintext for a history row on demand. Encrypt/decrypt
- * rows persist only the ciphertext, so the plaintext is derived here using the
- * stored counterparty key (and, for NIP-44 v3, the kind + scope). Falls back to
- * the stored content if the row is not encrypted or decryption fails (e.g. old
- * rows created before ciphertext-at-rest, or a missing counterparty key).
- */
 suspend fun decryptHistoryContent(activity: ActivityEntry, account: Account): String {
     if (activity.content.isBlank()) return ""
     return try {

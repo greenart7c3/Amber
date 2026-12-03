@@ -2,23 +2,7 @@ package com.greenart7c3.nostrsigner.desktop.core
 
 import java.io.File
 
-/**
- * Integrates a running AppImage with the desktop the way AppImageLauncher /
- * Gear Lever do: a menu entry plus icon in the user's XDG data dirs, so Amber
- * shows up in the app launcher and docks match its window (StartupWMClass) to
- * Amber's icon instead of a generic one.
- *
- * Re-run on every launch so a moved AppImage is picked up. When Amber runs
- * from anything else and the AppImage the entry points at is gone, the entry
- * and icon are removed. The entry has its own name so it never shadows the
- * .deb/.rpm amber-Amber.desktop.
- */
 object AppImageIntegration {
-    /**
-     * X11 class Main.kt gives the window: jpackage's .deb/.rpm entry is
-     * amber-Amber.desktop with no StartupWMClass, so docks match it by window
-     * class == desktop file name. The AppImage entries declare it explicitly.
-     */
     const val WINDOW_CLASS = "amber-Amber"
 
     internal const val DESKTOP_FILE = "amber-appimage.desktop"

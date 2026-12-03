@@ -5,10 +5,6 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import java.io.PrintStream
 
-/**
- * Draws [content] as a QR code with half-block characters (two pixel rows per
- * line), so a phone can scan it straight off a terminal.
- */
 fun printQrCode(
     stream: PrintStream,
     content: String,

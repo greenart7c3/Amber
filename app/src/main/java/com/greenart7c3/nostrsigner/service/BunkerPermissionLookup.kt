@@ -7,13 +7,6 @@ import com.greenart7c3.nostrsigner.database.ApplicationPermissionsEntity
 import com.greenart7c3.nostrsigner.database.ApplicationWithPermissions
 import com.greenart7c3.nostrsigner.models.AmberBunkerRequest
 
-/**
- * The saved grant of the client [key] that answers [bunkerRequest] on the single-request
- * screen, or null when none does (the user is asked). [relayUrl] is the relay host of a
- * NIP-42 auth event (kind 22242). Same order as [intentPermission], except that ping,
- * zap decryption and PSBT signing match only a grant of their own type: unlike an
- * intent's zap decryption, a bunker one never matches an encryption-type grant.
- */
 fun bunkerPermission(
     application: ApplicationWithPermissions?,
     key: String,

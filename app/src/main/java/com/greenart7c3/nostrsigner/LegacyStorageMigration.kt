@@ -14,23 +14,6 @@ import kotlinx.coroutines.withContext
 private const val LEGACY_FILE_PREFIX = "secret_keeper"
 private const val SETTINGS_FILE_NAME = "$LEGACY_FILE_PREFIX.xml"
 
-/**
- * Brings the storage Amber used up to 3.3.0 back into the app: the account
- * list and every setting lived in the `EncryptedSharedPreferences` file
- * `secret_keeper.xml`, the keys and preferences of each account in
- * `secret_keeper_<npub>.xml`. 3.4.0 moved to plain `prefs*` files plus an
- * encrypted DataStore per account, with a migration that 4.1.0 deleted while
- * the old files stayed on the device. The private key, the seed words and the
- * PIN go only to the encrypted DataStore, never to a plain preference file.
- *
- * Without this, an install that jumps from 3.3.0 or older to a current build
- * finds an empty `prefs`, reports that nobody is logged in and shows the
- * first-run onboarding as if the user had never had an account.
- *
- * The legacy files are only ever read here, and deleted once the account they
- * belong to provably opens again, so an interrupted or failed run is retried on
- * the next launch instead of losing the keys.
- */
 object LegacyStorageMigration {
     private const val TAG = "LegacyStorageMigration"
 
@@ -44,19 +27,10 @@ object LegacyStorageMigration {
 
     private val SETTINGS_KEYS_MIGRATED_ONE_BY_ONE = setOf(SAVED_ACCOUNTS, CURRENT_ACCOUNT, PIN)
 
-    /**
-     * One directory read, no Keystore access: every current install returns
-     * false and pays nothing else.
-     */
     fun needed(context: Context): Boolean = legacyDirectory(context).list()?.any {
         it.startsWith(LEGACY_FILE_PREFIX) && it.endsWith(".xml")
     } == true
 
-    /**
-     * Runs off the main thread. Failures are logged and swallowed: the legacy
-     * files stay in place, the app continues with what it has, and the next
-     * launch tries again.
-     */
     suspend fun run(context: Context) {
         withContext(Dispatchers.IO) {
             try {
@@ -127,10 +101,8 @@ object LegacyStorageMigration {
         false
     }
 
-    @Suppress("DEPRECATION", "NoComments")
+    @Suppress("DEPRECATION")
     private fun openLegacyPreferences(context: Context, npub: String?): SharedPreferences? {
-        // Opening a missing EncryptedSharedPreferences creates it, so a stale
-        // empty file would be left behind for every account that is gone.
         if (npub != null && !File(legacyDirectory(context), "${LEGACY_FILE_PREFIX}_$npub.xml").exists()) return null
 
         val masterKey = MasterKey.Builder(context, MasterKey.DEFAULT_MASTER_KEY_ALIAS)
@@ -185,12 +157,6 @@ object LegacyStorageMigration {
         }
     }
 
-    /**
-     * 3.3.0 kept the Tor switch in the settings file, and some versions after it
-     * in the account files; both are read from `prefs` now. Restoring it keeps a
-     * user who routed every connection through their Orbot off the clearnet.
-     */
-    @Suppress("NoComments")
     private fun restoreTorSettings(context: Context) {
         val settings = appPreferences(context)
         if (settings.contains(USE_PROXY)) return

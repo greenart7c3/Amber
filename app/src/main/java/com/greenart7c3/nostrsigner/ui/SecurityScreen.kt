@@ -195,14 +195,9 @@ private class SecurityActions(
         }
     }
 
-    @Suppress("NoComments")
     fun toggleRequireUnlockedDevice(enabled: Boolean) {
         state.requireUnlockedDevice = enabled
         state.requireUnlockedDeviceUpdating = true
-        // Use the application-scoped IOScope, not the
-        // composition scope: key rotation must complete
-        // even if the user leaves the screen/app, or
-        // stored secrets could be left inaccessible.
         appScope.launch(Dispatchers.IO) {
             try {
                 LockSettings.updateRequireUnlockedDevice(context, enabled)
@@ -417,11 +412,8 @@ private fun DescribedSwitchRow(
     }
 }
 
-@Suppress("NoComments")
 @Composable
 private fun ColumnScope.RequireUnlockedDeviceNotes(updating: Boolean) {
-    // setUnlockedDeviceRequired needs API 28 (SecureCryptoHelper), so
-    // on Android 8 only the software DeviceUnlockPolicy gate applies.
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
         Text(
             text = stringResource(Res.string.require_unlocked_device_legacy_note),

@@ -17,11 +17,6 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 
-/**
- * Logout promises to delete all local information. The per-account databases
- * (connections and their grants, history, logs) used to be closed but left on
- * disk, so re-importing the key silently restored every old grant.
- */
 class LogoutDeletesDatabasesTest {
     private val npub = "npub1logouttest"
     private val context = mockk<Context>(relaxed = true)

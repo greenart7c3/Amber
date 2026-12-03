@@ -3,11 +3,6 @@ package com.greenart7c3.nostrsigner.common
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * Query values of `nostrconnect://` and NIP-55 URIs: clients that encode with
- * URLSearchParams / URLEncoder.encode send a space as '+', so "My+App" must
- * show its space, while a literal '+' arrives as '%2B' and survives.
- */
 class QueryParamDecodingTest {
 
     @Test

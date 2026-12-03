@@ -33,9 +33,7 @@ import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.StringResource
 
 @Suppress("NoComments")
-// Activity result delivery crosses system_server via oneway IApplicationThread.scheduleTransaction,
-// whose Binder async buffer is half the 1 MB pool (~508 KB); 400 KB leaves headroom for
-// ClientTransaction overhead and concurrent oneway transactions.
+// Leaves headroom inside Android's ~508 KB oneway Binder async transaction buffer.
 internal const val MAX_INLINE_INTENT_PARCEL_BYTES = 400 * 1024
 private const val PARCEL_ENTRY_OVERHEAD_BYTES = 64L
 

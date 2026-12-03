@@ -11,7 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/** The relay's HTTP upgrade and WebSocket framing, spoken byte by byte over a plain socket. */
 class LocalRelayFramesTest {
     private object SilentLogger : LocalRelayServer.Logger {
         override fun d(message: String) = Unit

@@ -10,10 +10,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * A NIP-46 client chooses the icon string stored for its connection, so it
- * must never make Amber load an arbitrary local file as the avatar.
- */
 class AppAvatarModelTest {
     private val root = Files.createTempDirectory("amber-files").toFile()
     private val iconDir = File(root, "app_icons").apply { mkdirs() }

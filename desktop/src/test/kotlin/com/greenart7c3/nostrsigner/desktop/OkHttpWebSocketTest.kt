@@ -42,19 +42,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * A relay-initiated close must be answered, or OkHttp never finishes the handshake.
- *
- * OkHttp fires `onClosed` only once BOTH peers have sent a CLOSE frame, and sending ours is the
- * application's job (its `WebSocketEcho` recipe answers `onClosing` with `close(1000, null)`).
- * Before [OkHttpWebSocket] did that, a relay's CLOSE frame left the socket half-closed: no
- * `onClosed`, no `onFailure`, `send()` still accepted and discarded, and a later `cancel()` silent
- * too. The relay client kept believing it was connected, with its REQs live, until the ping path
- * failed up to two ping intervals later.
- *
- * Driven against a minimal RFC 6455 server on a loopback [ServerSocket] rather than a mock
- * server library, so the test needs no new dependency and controls the exact frames on the wire.
- */
 class OkHttpWebSocketTest {
     private class TinyRelay : AutoCloseable {
         private val server = ServerSocket(0)

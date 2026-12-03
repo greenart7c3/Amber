@@ -2,14 +2,6 @@ package com.greenart7c3.nostrsigner
 
 import android.util.Log
 
-/**
- * Thin wrapper around [android.util.Log] that only emits when running a debug
- * build. Release builds produce no logcat output, keeping potentially sensitive
- * data (npubs, relay URLs, event payloads) out of device logs.
- *
- * Mirrors the subset of the [Log] API used across the app. Prefer this over
- * [android.util.Log] everywhere so the debug gate stays in a single place.
- */
 object AmberLog {
     fun v(tag: String, message: String) {
         if (BuildConfig.DEBUG) Log.v(tag, message)

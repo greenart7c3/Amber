@@ -172,22 +172,6 @@ val MIGRATION_18_19 = object : Migration(18, 19) {
     }
 }
 
-/**
- * GHSA-5fjp-ghh8-wch8 (CWE-312): envelope-encrypt the two NIP-46 secret columns
- * of the `application` table — `secret` (bunker shared secret) and `localKey`
- * (a full Nostr private key used for the relay-side connection identity) —
- * with the existing Keystore-backed AES-256-GCM key in [SecureCryptoHelper].
- *
- * Pre-migration these columns are ciphertext-unaware plaintext TEXT, so the
- * migration reads each row, encrypts the non-empty values in place, and writes
- * them back. Empty values stay `""` (sentinel — see
- * [ApplicationEntity.encryptForStorage]) to preserve `WHERE localKey != ''`
- * enumeration in `NotificationSubscription.kt:90-96`.
- *
- * Idempotency: Room migrations run exactly once per version bump. The
- * migration is not safe to re-run on already-encrypted data (it would
- * double-encrypt), so it must only run between schema 19 and 20.
- */
 val MIGRATION_19_20 = object : Migration(19, 20) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.beginTransaction()
@@ -245,7 +229,6 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun bunkerEventDao(): BunkerEventDao
 
     companion object {
-        /** On-disk name of [npub]'s database, also used to delete it at logout. */
         fun fileName(npub: String) = "amber_db_$npub"
 
         fun getDatabase(

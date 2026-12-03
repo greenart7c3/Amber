@@ -10,11 +10,6 @@ import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 
-/**
- * The backend a store's key lives in must not change with what the session
- * happens to offer on a given run. The OS credential store is played by an
- * in-memory store that can come and go: tests never touch the real keyring.
- */
 class PinnedSecretStoreTest {
     private class FakeKeyring : SecretStore {
         var key: ByteArray? = null

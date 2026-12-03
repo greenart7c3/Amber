@@ -19,16 +19,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/**
- * Keeps the per-account log and history databases bounded.
- *
- * Rows are kept for the user's retention period ([DataRetentionSettings.getLogRetention] and
- * [DataRetentionSettings.getHistoryRetention]), but each database is also held
- * under a disk budget: an app signing thousands of events per second would otherwise fill the disk long
- * before the retention period expires. Pruning runs from [com.greenart7c3.nostrsigner.service.ClearLogsWorker]
- * and, throttled, whenever a table changes (see [watch]), so a burst is trimmed within
- * [MIN_PRUNE_INTERVAL_MILLIS] instead of at the next daily cleanup.
- */
 object LogRetentionManager {
     const val LOG_DB_MAX_BYTES = 20L * 1024 * 1024
     const val HISTORY_DB_MAX_BYTES = 50L * 1024 * 1024
@@ -45,7 +35,6 @@ object LogRetentionManager {
         pruneHistory(context, npub, accountRepository.getHistoryDatabase(npub))
     }
 
-    /** Prunes [db] in the background after writes, at most once per [MIN_PRUNE_INTERVAL_MILLIS]. */
     fun watch(context: Context, scope: CoroutineScope, npub: String, db: LogDatabase) {
         db.invalidationTracker.addObserver(
             object : InvalidationTracker.Observer("amber_log") {
@@ -70,7 +59,6 @@ object LogRetentionManager {
 
     private fun historyKey(npub: String) = "history_$npub"
 
-    @Suppress("NoComments")
     internal fun launchThrottled(scope: CoroutineScope, key: String, block: suspend () -> Unit): Job? {
         val now = System.currentTimeMillis()
         var claimed = false
@@ -84,7 +72,6 @@ object LogRetentionManager {
         }
         if (!claimed) return null
         return scope.launch {
-            // Only skip a busy prune: the block takes the lock itself, and Mutex is not reentrant.
             if (lock(key).isLocked) return@launch
             try {
                 block()
@@ -140,21 +127,11 @@ object LogRetentionManager {
         return total
     }
 
-    // Pages in use; freed pages sit on the freelist until they are vacuumed.
-    @Suppress("NoComments")
     private suspend fun liveBytes(db: RoomDatabase): Long = withContext(Dispatchers.IO) {
         val sqlite = db.openHelper.writableDatabase
         (sqlite.longPragma("page_count") - sqlite.longPragma("freelist_count")) * sqlite.longPragma("page_size")
     }
 
-    /**
-     * Makes sure deleted rows give their space back to the filesystem. Android's SQLite
-     * defaults to FULL auto-vacuum, which already truncates the file on every commit. A
-     * database without auto-vacuum would never shrink, so it is switched to incremental
-     * auto-vacuum once (a full VACUUM, which can't run inside a Room migration's transaction)
-     * and its freed pages are released on every prune after that.
-     */
-    @Suppress("NoComments")
     private suspend fun reclaimSpace(db: RoomDatabase) = withContext(Dispatchers.IO) {
         val sqlite = db.openHelper.writableDatabase
         when (sqlite.longPragma("auto_vacuum")) {
@@ -165,7 +142,6 @@ object LogRetentionManager {
             AUTO_VACUUM_INCREMENTAL -> if (sqlite.longPragma("freelist_count") > 0) {
                 sqlite.query("PRAGMA incremental_vacuum").use { cursor ->
                     while (cursor.moveToNext()) {
-                        // Stepping through the rows is what frees the pages.
                     }
                 }
             }

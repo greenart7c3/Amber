@@ -11,10 +11,6 @@ import androidx.compose.ui.unit.dp
 import com.greenart7c3.nostrsigner.ui.theme.AmberPreview
 import com.greenart7c3.nostrsigner.ui.theme.PreviewsLightDark
 
-/**
- * Centered avatar header for a request screen. Shows the remote client icon from
- * [imageUrl] when present, otherwise a letter placeholder built from [name].
- */
 @Composable
 fun RemoteAppIcon(
     imageUrl: String?,

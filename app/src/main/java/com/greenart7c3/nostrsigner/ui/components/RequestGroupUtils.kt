@@ -148,14 +148,12 @@ fun RequestGroupKey.scopeKind(): RequestGroupScopeKind = when (type) {
     else -> RequestGroupScopeKind.NONE
 }
 
-/** Mirrors the single-event defaults: EncryptDecryptData defaults to ALL, Nip44v3ApprovalData to SPECIFIC. */
 fun defaultDecryptTypeScope(type: SignerType): DecryptTypeScope = if (type == SignerType.NIP44_V3_ENCRYPT || type == SignerType.NIP44_V3_DECRYPT) {
     DecryptTypeScope.SPECIFIC
 } else {
     DecryptTypeScope.ALL
 }
 
-/** CONNECT / GET_PUBLIC_KEY approvals never persist a permission from the grouped flow. */
 fun RequestGroupKey.hasGroupOptions(): Boolean = type != SignerType.CONNECT && type != SignerType.GET_PUBLIC_KEY
 
 @Composable
@@ -289,11 +287,6 @@ fun RequestGroupHeader(
     }
 }
 
-/**
- * A batched request's approve or deny choice; a relay AUTH for a relay outside the AUTH
- * whitelist ([blockedByAuthWhitelist]) is always rejected on confirm, as on the single screen,
- * so it says that instead.
- */
 @Composable
 fun RequestApproval(
     blockedByAuthWhitelist: Boolean,

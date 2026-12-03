@@ -31,11 +31,6 @@ sealed class TorStatus {
     data class Failed(val message: String?) : TorStatus()
 }
 
-/**
- * Desktop port of the Android `TorManager` (free flavor): runs Arti (Tor in
- * Rust) in-process through [ArtiNative] and publishes its SOCKS port. Status
- * is surfaced in Settings instead of an OS notification.
- */
 object TorManager {
     private const val TAG = "TorManager"
     private const val BOOTSTRAP_POLL_MS = 500L
@@ -70,10 +65,6 @@ object TorManager {
         scope.launch(Dispatchers.IO) { startStopLock.withLock { stopLocked() } }
     }
 
-    /**
-     * Restarts from scratch: besides the SOCKS listener, the Tor client itself
-     * is rebuilt (fresh circuits), as restarting the old tor daemon did.
-     */
     fun restart(scope: CoroutineScope) {
         scope.launch(Dispatchers.IO) {
             startStopLock.withLock {
@@ -84,13 +75,11 @@ object TorManager {
         }
     }
 
-    /** Stops the SOCKS listener at application shutdown; Arti itself ends with the process. */
     fun shutdown() {
         bootstrapWatcher?.cancel()
         if (nativeLibraryLoaded) ArtiNative.stopSocksProxy()
     }
 
-    @Suppress("NoComments")
     private fun startLocked(scope: CoroutineScope) {
         if (bootstrapWatcher != null) return
         updateStatus(TorStatus.Connecting(0))
@@ -116,19 +105,11 @@ object TorManager {
             _socksPort.value = port
             bootstrapWatcher = scope.launch(Dispatchers.IO) { awaitBootstrap() }
         } catch (e: Throwable) {
-            // Throwable: a missing/broken native library surfaces as an Error
-            // (UnsatisfiedLinkError, ExceptionInInitializerError).
             AmberLogger.e(TAG, "Failed to start built-in Tor", e)
             fail(e.message)
         }
     }
 
-    /**
-     * The proxy accepts connections right away (each one waits for its
-     * circuit), but report Connected only once Arti can carry traffic, like
-     * the C tor daemon's bootstrap did.
-     */
-    @Suppress("NoComments")
     private suspend fun awaitBootstrap() {
         try {
             val bootstrapped = withTimeoutOrNull(BOOTSTRAP_TIMEOUT_MS.milliseconds) {
@@ -168,7 +149,6 @@ object TorManager {
         }
     }
 
-    @Suppress("NoComments")
     private fun bindSocksProxy(): Int? {
         TorSocksAuthenticator.install()
         repeat(SOCKS_BIND_ATTEMPTS) {
@@ -176,7 +156,6 @@ object TorManager {
             val (username, password) = TorSocksAuthenticator.newCredentials()
             val result = ArtiNative.startSocksProxy(port, username, password)
             if (result == 0) {
-                // Published before the port, so no dial can reach the listener without them.
                 TorSocksAuthenticator.set(port, username, password)
                 return port
             }

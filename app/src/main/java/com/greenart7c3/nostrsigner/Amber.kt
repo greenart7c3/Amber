@@ -67,11 +67,6 @@ class Amber :
 
     fun getMainActivity(): AppCompatActivity? = if (mainActivityRef != null) mainActivityRef!!.get() else null
 
-    /**
-     * Logs what a coroutine of [applicationIOScope] throws instead of letting it stop the
-     * scope. An [OutOfMemoryError] the process survived is saved as a crash report, since
-     * nothing else would report it.
-     */
     val exceptionHandler =
         CoroutineExceptionHandler { _, throwable ->
             AmberLog.e("AmberCoroutine", "Caught exception: ${throwable.message}", throwable)
@@ -81,7 +76,6 @@ class Amber :
 
     val applicationIOScope = CoroutineScope(Dispatchers.IO + SupervisorJob() + exceptionHandler)
 
-    /** Declared above the init block that hands it on as the AccountRepository: properties initialize in order. */
     val accountDatabases = AccountDatabases(this, this, applicationIOScope)
 
     val payloadStore = EphemeralPayloadStore(applicationIOScope)
@@ -107,17 +101,8 @@ class Amber :
         config = { IntentRateLimiter.Config(settings.rateLimitEnabled, settings.rateLimitMaxPerWindow, settings.rateLimitWindowSeconds) },
     )
 
-    /** The appearance chosen in Settings; the activities' themes follow it live. */
     override val themeMode by lazy { MutableStateFlow(DevicePreferences.getThemeMode(this)) }
 
-    /**
-     * False until [settings] holds the stored settings. [onCreate] loads them synchronously
-     * ([LocalPreferences.loadSettingsAtStartup]), so this is true before any activity,
-     * service or provider call runs. While false, [settings] is the data-class default,
-     * whose torMode (DISABLED) is a guess, not a decision — any dial in that window must
-     * route through the proxy client (preset from plain prefs in [onCreate]) instead of
-     * trusting the default and going to the clearnet.
-     */
     @Volatile var isSettingsLoaded = false
 
     private val imageLoaderFactory by lazy { ImageLoaderFactory(settingsStore = this, isSettingsLoaded = { isSettingsLoaded }, scope = applicationIOScope) }
@@ -151,17 +136,8 @@ class Amber :
         }
     }
 
-    /**
-     * Starts the built-in Tor for the relays and reconnects them when it recovers. Until
-     * [TorStartup.start] reports it ready, [runMigrations] dials no relay: every connect
-     * through a dead SOCKS proxy would fail, and the retry churn would waste battery.
-     */
     val torStartup by lazy { TorStartup(this, this, relayClient, applicationIOScope) }
 
-    /**
-     * The NIP-46 event ids seen recently, for duplicate detection. 10 entries missed recent
-     * duplicates under bursty traffic; 512 covers high-volume relays at little memory cost.
-     */
     val notificationCache = LruCache<String, Long>(512)
 
     private suspend fun signedByEveryAccountThatCan(template: EventTemplate<RelayAuthEvent>): List<RelayAuthEvent> = AccountStorage.all(this).mapNotNull { account ->
@@ -170,14 +146,8 @@ class Amber :
         }.getOrNull()
     }
 
-    /**
-     * The local WebSocket relay for bunker connections (opt in under Settings -> Relays).
-     * [runMigrations] starts it before the relays are dialed, so connections that list it
-     * subscribe at once; it is loopback only, so it never waits for Tor.
-     */
     val localBunkerRelay by lazy { LocalBunkerRelayServer(this, this, accountDatabases, relayClient) }
 
-    /** Answers bunker requests; stateless, shared by the NIP-46 consumer and the approval screens. */
     val bunkerResponder by lazy { BunkerResponder(this, this, accountDatabases, relayClient, applicationIOScope, localBunkerRelay) { getMainActivity() } }
 
     val notificationSubscription: NotificationSubscription by lazy {
@@ -193,10 +163,6 @@ class Amber :
         )
     }
 
-    /**
-     * Per-account profile metadata fetch, started and stopped by the composables that
-     * display each account (see ProfileSubscriptionEffect) rather than app-wide.
-     */
     val profileSubscription: ProfileSubscription by lazy {
         ProfileSubscription(relayClient.client, this, applicationIOScope, settingsStore = this, relayClient = relayClient)
     }
@@ -261,15 +227,6 @@ class Amber :
         zapstoreUpdater
     }
 
-    /**
-     * An install that comes from 3.3.0 or older still keeps the account list and the
-     * settings in EncryptedSharedPreferences files this version no longer reads, so it
-     * would look like a first run. Synchronous because this is the only point ahead of
-     * the three request paths and the settings load (runMigrations only runs from
-     * ConnectivityService, which the offline flavor does not have); with nothing to
-     * migrate it is a single directory read.
-     */
-    @Suppress("NoComments")
     private fun migrateLegacyStorageBeforeAnythingReadsIt() {
         if (LegacyStorageMigration.needed(this)) {
             runBlocking { LegacyStorageMigration.run(this@Amber) }
@@ -303,12 +260,6 @@ class Amber :
         )
     }
 
-    /**
-     * The startup work that may wait for storage and Tor, then [onDone] even when it failed:
-     * the caller registers the network callback, the safety-net refresh and the unlock
-     * receiver, which are what recover from a start that couldn't connect (Tor down, or a
-     * locked device under requireUnlockedDevice). startFunctions() waits for Tor on its own.
-     */
     fun runMigrations(onDone: () -> Unit) {
         applicationIOScope.launch {
             runCatching { SharedFiles.cleanUp(this@Amber) }
@@ -373,12 +324,6 @@ class Amber :
         }
     }
 
-    /**
-     * Since API 34 the system only delivers UI_HIDDEN and BACKGROUND here: the
-     * RUNNING_*, MODERATE and COMPLETE levels are deprecated and never sent. UI_HIDDEN is
-     * not pressure, but a long-lived signer process has no reason to keep UI-only caches
-     * while its UI is invisible.
-     */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (isIntentTrampolineProcess()) return
@@ -392,12 +337,6 @@ class Amber :
         }
     }
 
-    /**
-     * Pre-API-34 stand-in for foreground memory pressure (the deprecated
-     * TRIM_MEMORY_RUNNING_* levels are never delivered since API 34): the
-     * system only calls this when memory is low enough that process death is
-     * imminent.
-     */
     override fun onLowMemory() {
         super.onLowMemory()
         if (isIntentTrampolineProcess()) return
@@ -435,9 +374,4 @@ class Amber :
 
 class FailedMigrationException(msg: String) : Exception(msg)
 
-/**
- * The application container, for Android entry points (activities, services, receivers,
- * workers, the provider) that the system constructs and so cannot take it as a parameter.
- * Everything they create gets its dependencies passed in.
- */
 val Context.amber: Amber get() = applicationContext as Amber

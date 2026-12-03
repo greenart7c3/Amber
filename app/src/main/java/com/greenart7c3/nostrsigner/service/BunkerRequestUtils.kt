@@ -72,12 +72,6 @@ import kotlinx.coroutines.launch
 object BunkerRequestUtils {
     val state = MutableStateFlow<ImmutableList<AmberBunkerRequest>>(persistentListOf())
 
-    /**
-     * Queues [request] unless it is already queued. Queued requests are identified by
-     * [AmberBunkerRequest.queueKey], never by the client-chosen JSON-RPC id alone:
-     * clients using the same (e.g. sequential) ids must not drop or replace each
-     * other's requests.
-     */
     fun addRequest(request: AmberBunkerRequest) {
         state.update { current ->
             if (current.any { it.queueKey == request.queueKey }) {
@@ -98,12 +92,6 @@ object BunkerRequestUtils {
         }
     }
 
-    /**
-     * Drops every queued request from [key] (a client whose app was deleted,
-     * reset or logged out), so answering a stale card later cannot resurrect
-     * the revoked connection. Cancels the request notifications when the
-     * queue empties.
-     */
     fun removeAllForClient(context: Context, key: String) {
         state.update { current ->
             current.filter { it.localKey != key }.toPersistentList()
@@ -115,15 +103,6 @@ object BunkerRequestUtils {
 
     fun getBunkerRequests(): List<AmberBunkerRequest> = state.value
 
-    /**
-     * Relays to answer [bunkerRequest] on.
-     *
-     * A nostrconnect:// client listens only on the relays named in its URI, so those
-     * always win, merged with any relays already saved for an app with the same key.
-     * Otherwise, a saved app keeps its relays. A brand-new relay-delivered request
-     * falls back to the default relays: it carries just the single relay that
-     * delivered the event, which may be a write-restricted indexer/profile relay.
-     */
     fun responseRelays(
         bunkerRequest: AmberBunkerRequest,
         savedRelays: List<NormalizedRelayUrl>?,
@@ -135,12 +114,6 @@ object BunkerRequestUtils {
         return savedRelays?.ifEmpty { defaultRelays } ?: defaultRelays
     }
 
-    /**
-     * The data [bunkerRequest] carries. The params are client-supplied: a missing or
-     * unparsable one yields "" rather than throwing. NIP-44 v3 requests use the NIP-46
-     * layout `[pubkey, kind, scope, payload]`: for `nip44v3_encrypt` the payload is
-     * base64-encoded plaintext, for `nip44v3_decrypt` the v3 ciphertext.
-     */
     fun getDataFromBunker(bunkerRequest: BunkerRequest): String = when (bunkerRequest.method) {
         "connect" -> "ack"
         "sign_event" -> bunkerRequest.eventParam()?.let { runCatching { AmberEvent.fromJson(it).toEvent().toJson() }.getOrNull() } ?: ""
@@ -154,12 +127,6 @@ object BunkerRequestUtils {
     }
 }
 
-/**
- * Answers bunker requests: signs or refuses, saves the decision, records history and
- * logs, and publishes the reply. Built from the app dependencies; the request queue
- * itself stays in [BunkerRequestUtils].
- */
-@Suppress("LongParameterList")
 class BunkerResponder(
     private val appContext: Context,
     private val settingsStore: SettingsStore,
@@ -169,11 +136,6 @@ class BunkerResponder(
     private val localBunkerRelay: LocalBunkerRelayServer,
     private val currentActivity: () -> Activity?,
 ) {
-    /**
-     * Removes [bunkerRequest] from the queue once it has been answered. Other requests
-     * that are still waiting for approval are kept, so the notifications and the
-     * activity are only dismissed when the queue is empty.
-     */
     fun finishRequest(bunkerRequest: AmberBunkerRequest, closeApplication: Boolean) {
         BunkerRequestUtils.remove(bunkerRequest)
         if (BunkerRequestUtils.state.value.isNotEmpty()) return
@@ -393,7 +355,6 @@ class BunkerResponder(
         return relays.any { !savedRelays.contains(it) }
     }
 
-    @Suppress("LongParameterList")
     private suspend fun publishApproval(
         account: Account,
         application: ApplicationWithPermissions,
@@ -468,7 +429,7 @@ class BunkerResponder(
         )
     }
 
-    /** Client metadata on connect: https://github.com/nostr-protocol/nips/pull/2381 */
+    // Client metadata on connect: https://github.com/nostr-protocol/nips/pull/2381
     private fun withConnectDetails(
         application: ApplicationWithPermissions,
         bunkerRequest: AmberBunkerRequest,
@@ -601,7 +562,7 @@ class BunkerResponder(
             finishRequest(effectiveBunkerRequest, application.application.closeApplication)
 
             replyEvenIfBookkeepingFails(bunkerRequest) {
-                recordRejection(account, application, key, bunkerRequest, rememberType, signerType, kind, relay, decryptTypeScope)
+                recordRejection(account, application, bunkerRequest, rememberType, signerType, kind, relay, decryptTypeScope)
             }
 
             AmberUtils.sendBunkerError(
@@ -624,11 +585,9 @@ class BunkerResponder(
         }
     }
 
-    @Suppress("LongParameterList")
     private suspend fun recordRejection(
         account: Account,
         application: ApplicationWithPermissions,
-        key: String,
         bunkerRequest: AmberBunkerRequest,
         rememberType: RememberType,
         signerType: SignerType,
@@ -639,7 +598,7 @@ class BunkerResponder(
         if (rememberType != RememberType.NEVER) {
             AmberUtils.acceptOrRejectPermission(
                 application,
-                key,
+                application.application.key,
                 signerType,
                 kind,
                 false,
@@ -659,7 +618,7 @@ class BunkerResponder(
             listOf(
                 HistoryEntity(
                     0,
-                    key,
+                    application.application.key,
                     signerType.toString(),
                     if (isV3) bunkerRequest.request.nip44v3Kind() else null,
                     TimeUtils.now(),

@@ -4,11 +4,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * NV-01: NIP-42 auth events name exactly one relay. Authorization, the
- * whitelist and the consent screen decide on the first relay tag, so a
- * second relay tag would be signed without ever being granted.
- */
 class AmbiguousRelayTagsTest {
     @Test
     fun `a single relay tag is unambiguous`() {

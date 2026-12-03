@@ -20,11 +20,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * NIP-46 counterpart of IntentUtilsSealResultTest: a kind-13 seal wrapping data
- * the account encrypted to itself must not turn an encrypt or decrypt request
- * into a disclosure of that self-encrypted plaintext.
- */
 class EventNotificationConsumerSealResultTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val signer = NostrSignerInternal(KeyPair())

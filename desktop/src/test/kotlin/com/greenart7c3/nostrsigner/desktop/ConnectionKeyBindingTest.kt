@@ -23,11 +23,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * A stored app may only talk to Amber through its own connection key. A
- * request it addresses to another connection's key used to be decrypted with
- * that key and answered under that connection's identity.
- */
 class ConnectionKeyBindingTest {
     private val relay = RelayUrlNormalizer.normalizeOrNull("wss://relay.invalid/")!!
 

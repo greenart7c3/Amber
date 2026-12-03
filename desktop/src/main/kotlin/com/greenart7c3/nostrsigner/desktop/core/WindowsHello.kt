@@ -91,11 +91,6 @@ object WindowsHello {
     internal fun deleteKey(keyId: String): Boolean = client.deleteKey(keyId)
 }
 
-/**
- * Windows Hello operations over WinRT (`UserConsentVerifier` for availability
- * checks and yes/no confirmation dialogs) and Windows CNG (`WindowsHelloNgc`
- * for key wrapping under Microsoft Passport Key Storage Provider).
- */
 @Suppress("NoComments")
 internal object NativeWindowsHelloClient : WindowsHelloClient {
     internal const val RUNTIME_CLASS = "Windows.Security.Credentials.UI.UserConsentVerifier"

@@ -57,7 +57,6 @@ import com.vitorpamplona.quartz.utils.TimeUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-@Suppress("LongParameterList")
 class EventNotificationConsumer(
     private val applicationContext: Context,
     private val settingsStore: SettingsStore,
@@ -105,7 +104,6 @@ class EventNotificationConsumer(
         }
     }
 
-    @Suppress("NoComments")
     suspend fun consume(
         event: Event,
         relay: NormalizedRelayUrl,
@@ -118,15 +116,10 @@ class EventNotificationConsumer(
         NotificationUtils.getOrCreateErrorsChannel(applicationContext)
 
         val bunkerEventDao = accountRepository.getDatabase(acc.npub).bunkerEventDao()
-        // With requireUnlockedDevice on, nothing may use the account key while
-        // the device is locked, and that includes opening the request.
         if (!isAccountKeyLocked(acc)) {
             if (!claimEvent(bunkerEventDao, event, relay)) return
             notify(event, acc, relay, connectionPrivKey)
         } else if (connectionPrivKey.isEmpty()) {
-            // Legacy client: the request and any reply are encrypted with the
-            // account key, so it can't even be answered. Leave the event
-            // unrecorded so a re-delivery after unlock is processed.
             saveLog("Device locked: request ${event.id} from a legacy client can't be opened until unlock", relay.url, acc.npub)
         } else {
             if (!claimEvent(bunkerEventDao, event, relay)) return
@@ -254,7 +247,6 @@ class EventNotificationConsumer(
         }
     }
 
-    @Suppress("NoComments")
     private suspend fun notify(
         event: Event,
         acc: Account,
@@ -265,21 +257,11 @@ class EventNotificationConsumer(
     ) {
         val bunkerRequest = OptimizedJsonMapper.fromJsonTo<BunkerRequest>(requestStr)
 
-        // Never persist the decrypted request body — it can contain plaintext
-        // (e.g. the message to encrypt, or the event to sign). The encrypted event
-        // is already logged above; here we record only non-sensitive metadata.
         saveLog("Decrypted request ${bunkerRequest.id} method ${bunkerRequest.method}", relay.url, acc.npub)
 
-        // NIP-46 connect requests may carry optional client metadata as the 4th
-        // param (nostr-protocol/nips#2381) so the signer can show who is
-        // connecting over the bunker:// flow. It must be read from the raw request
-        // JSON: Quartz's BunkerRequestConnect only keeps params[0..2] and drops the
-        // metadata element when it rebuilds its params array.
+        // Read from raw JSON: Quartz's BunkerRequestConnect drops params[3] (https://github.com/nostr-protocol/nips/pull/2381).
         val clientMetadata = if (bunkerRequest is BunkerRequestConnect) BunkerClientMetadata.fromConnectRequest(requestStr) else null
 
-        // Only addresses the replies sent before authorization, so it carries no
-        // signed event or decrypted data: the account key is not used for a
-        // sender until it is known to have a connection.
         val unverified = AmberBunkerRequest(
             request = bunkerRequest,
             localKey = event.pubKey,

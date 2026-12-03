@@ -275,12 +275,6 @@ class ProfileSubscriptionTest {
         verify(exactly = 0) { AccountPreferences.setLastCheck(any(), any(), any()) }
     }
 
-    /**
-     * Regression test for the NegativeArraySizeException crash: updateFilters iterated
-     * accounts.values while the UI thread added/removed accounts on a plain LinkedHashMap.
-     * Uses a large tracked set and a throttled interval (no relay work) so the
-     * iteration-vs-mutation race window is hit thousands of times.
-     */
     @Test
     fun `updateFilters does not throw when accounts are added and removed concurrently`() {
         installInterval(ProfileFetchInterval.ONE_HOUR)
@@ -330,10 +324,6 @@ class ProfileSubscriptionTest {
         )
     }
 
-    /**
-     * EOSE and event handling look up the running batches that flush/closeSub add and
-     * remove; these run on relay I/O threads and coroutines at the same time.
-     */
     @Test
     fun `onIncomingMessage does not throw when subscriptions change concurrently`() {
         val event = mockk<Event>()

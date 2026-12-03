@@ -47,12 +47,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-/**
- * The batch NIP-55 screen: the per-group choices (how long to remember, relay and
- * decryption scope) and confirming every request at once, each under its own account.
- * The requests themselves are passed in: more can join while the screen is open.
- */
-@Suppress("LongParameterList")
 class IntentMultiEventViewModel(
     private val appContext: Context,
     private val settingsStore: SettingsStore,
@@ -64,7 +58,6 @@ class IntentMultiEventViewModel(
 ) : ViewModel() {
     val choices = RequestGroupChoices()
 
-    /** Approves every request except relays outside the auth whitelist. */
     fun initChoices(intents: List<IntentData>) {
         MultiEventScreenIntents.rememberType = RememberType.NEVER
         setCheckedOnlyForThisBatch(intents.associate { it.queueKey to !isBlocked(it) })
@@ -203,7 +196,6 @@ class IntentMultiEventViewModel(
     private fun isBlocked(intentData: IntentData) = isBlockedByAuthWhitelist(intentData.event, settingsStore.settings.authWhitelist)
 
     companion object {
-        @Suppress("LongParameterList")
         fun factory(
             appContext: Context,
             settingsStore: SettingsStore,
@@ -220,7 +212,6 @@ class IntentMultiEventViewModel(
 
 private const val RELAY_AUTH_KIND = 22242
 
-/** What the user picked above each request group; read when confirming. */
 @Stable
 class RequestGroupChoices {
     private val rememberTypes = mutableStateMapOf<RequestGroupKey, RememberType>()

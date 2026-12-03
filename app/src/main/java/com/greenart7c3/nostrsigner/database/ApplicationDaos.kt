@@ -1,6 +1,5 @@
 package com.greenart7c3.nostrsigner.database
 
-/** One account's application and permission DAOs, all on the same [AppDatabase]. */
 class ApplicationDaos(
     val applicationDao: ApplicationDao,
     val applicationListDao: ApplicationListDao,

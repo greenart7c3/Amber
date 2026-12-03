@@ -36,15 +36,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
-/**
- * A signed-in Nostr account and the operations its private key performs.
- *
- * @param scope watches name/picture to mark the account saveable, and runs the clipboard copy.
- * @param appContext the application context: key storage, the keyguard and toasts. Previews pass
- * none, so anything that needs it fails there instead of guessing.
- * @param keyAccessCheck reads the policy synchronously: the DataStore-backed settings may not be
- * loaded yet, and this gate must see the user's actual decision, not a default.
- */
 @Stable
 class Account(
     val signer: NostrSignerInternal,
@@ -58,19 +49,12 @@ class Account(
         KeystorePolicy.requireAccess(checkNotNull(appContext) { "No context to check the device lock with" })
     },
 ) {
-    /**
-     * The account's public key, read from [signer]'s key pair: a copy passed in
-     * separately could disagree with the key that actually signs.
-     */
     val hexKey: HexKey = signer.keyPair.pubKey.toHexKey()
 
-    /** [hexKey] as an npub. */
     val npub: String = signer.keyPair.pubKey.toNpub()
 
-    /** Encryption and decryption with the account key. */
     val crypto: AccountCrypto = AccountCrypto(signer) { requirePrivateKeyAccess() }
 
-    /** Exporting the account's secret key and recovery phrase. */
     val keyExport: AccountKeyExport = AccountKeyExport(this, scope, appContext)
 
     var signPolicy: Int = signPolicy
@@ -145,7 +129,6 @@ class Account(
     }
 }
 
-/** The account's secret key and recovery phrase leaving the app, each checking key access first. */
 class AccountKeyExport internal constructor(
     private val account: Account,
     private val scope: CoroutineScope,
@@ -158,19 +141,10 @@ class AccountKeyExport internal constructor(
         return Nip49().encrypt(account.signer.keyPair.privKey!!.toHexKey(), password)
     }
 
-    @Suppress("NoComments")
     suspend fun seedWords(): String {
-        // Gate before reading: the repair below swallows decrypt failures and
-        // would otherwise turn a lock refusal into an erased recovery phrase.
         account.requirePrivateKeyAccess()
         val stored = runCatching { DataStoreAccess.getEncryptedKey(requireContext(), account.npub, DataStoreAccess.SEED_WORDS) }.getOrNull() ?: ""
 
-        // Lazy repair for accounts restored by pre-fix builds, which stored the
-        // NIP-44 ciphertext in SEED_WORDS. If the stored value is not a valid
-        // mnemonic but decrypts (with this account's key) to one, rewrite it;
-        // otherwise overwrite it with an empty value so the invalid ciphertext
-        // no longer masquerades as a recovery phrase. Best-effort: a repair
-        // failure must not break the read.
         if (stored.isNotEmpty() && !Nip06().isValidMnemonic(stored)) {
             val repaired = runCatching { account.crypto.nip44Decrypt(stored, account.hexKey) }.getOrNull()
                 ?.takeIf { Nip06().isValidMnemonic(it) }

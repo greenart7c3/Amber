@@ -7,14 +7,6 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/**
- * The JSON codec for Amber's own formats (relay frames, NIP-5F socket messages, stored files,
- * backups, CLI output), the kotlinx.serialization one Quartz uses too.
- *
- * [encode] writes every field, defaults and nulls included, so what older versions read keeps
- * every key they expect. [decode] ignores unknown keys and reads a missing nullable field as
- * null, so it accepts everything the Jackson-based versions wrote or accepted.
- */
 object AmberJson {
     val json: Json = Json {
         ignoreUnknownKeys = true
@@ -35,10 +27,8 @@ object AmberJson {
     val prettyJson: Json = Json(json) { prettyPrint = true }
 }
 
-/** The text of a JSON string, or null for anything else. */
 fun JsonElement?.stringValueOrNull(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-/** The text of a JSON string or number, or null for `null`, booleans, objects and arrays. */
 fun JsonElement?.textOf(): String? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull && (it.isString || it.content.toBigDecimalOrNull() != null) }?.content
 
 fun JsonElement?.asJsonObjectOrNull(): JsonObject? = this as? JsonObject

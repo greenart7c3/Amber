@@ -3,7 +3,6 @@ package com.greenart7c3.nostrsigner.service
 import android.net.NetworkCapabilities
 import com.greenart7c3.nostrsigner.okhttp.HttpClientManager
 
-/** The network the device is on, as the last capabilities update reported it. */
 class NetworkState {
     @Volatile var isOnMobileData = false
         private set
@@ -16,7 +15,6 @@ class NetworkState {
 
     @Volatile private var isOffline = false
 
-    /** Records [networkCapabilities]; true when any transport or the internet capability changed. */
     fun update(networkCapabilities: NetworkCapabilities?): Boolean {
         val mobile = networkCapabilities?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
         val wifi = networkCapabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true

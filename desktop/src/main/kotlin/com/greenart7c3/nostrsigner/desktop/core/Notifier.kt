@@ -6,43 +6,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
-/**
- * Cross-platform desktop notifications.
- *
- * The Compose/AWT tray notification (`TrayIcon.displayMessage`) only works
- * where AWT has a usable system tray — which excludes Wayland compositors
- * such as Hyprland, Sway or GNOME/Wayland, where `SystemTray.isSupported()`
- * is false. There, and on X11 in general, the right thing is to talk to the
- * freedesktop.org notification daemon (mako, dunst, swaync, GNOME Shell, …).
- *
- * [notify] delivers through the native channel for the current OS and returns
- * a handle when it dispatched a notification. A notification with buttons or
- * a click handler (a request) goes out on every OS: freedesktop on Linux, a
- * WinRT toast on Windows ([WindowsToasts]), the notification center on macOS
- * ([MacNotifications]). It returns `null` when that failed, so the caller
- * shows the request itself, and for a plain notice on Windows and macOS, so
- * the caller falls back to the AWT tray notification:
- * - Windows: the tray balloon/toast is the native channel.
- * - macOS: AWT posts the notification as Amber's own bundle, which macOS asks
- *   the user to allow on first launch. `osascript display notification` is
- *   attributed to Script Editor instead, which a fresh macOS never authorizes
- *   and never prompts for — the notification is silently dropped while
- *   osascript still exits 0, so it cannot be detected and must not be used.
- */
 object Notifier {
-    /**
-     * A button on the notification. [key] is the action id reported back by
-     * the notification daemon; [onInvoke] runs on a background thread.
-     */
     data class Action(val key: String, val label: String, val onInvoke: () -> Unit)
 
-    /**
-     * A notification that was posted, so it can be taken down again. [close]
-     * withdraws it on a background thread (callers are UI callbacks, and the
-     * gdbus fallback blocks for a moment) and also disarms its buttons, so a
-     * banner outliving its request can never approve or reject it. Closing
-     * twice, or a notification the daemon already dropped, is a no-op.
-     */
     class Notification internal constructor(tracked: Boolean = true, private val withdraw: () -> Unit) {
         init {
             if (tracked) open += this
@@ -67,15 +33,6 @@ object Notifier {
 
     private val os = System.getProperty("os.name").lowercase()
 
-    /**
-     * Send a notification. Returns a handle to withdraw it again (see
-     * [Notification.close]), or null when no channel delivered it.
-     *
-     * [onActivate], when provided, is invoked if the user clicks the
-     * notification. [actions] are shown as buttons (on Linux only by daemons
-     * that draw them, see [nativeButtons]). Both fire
-     * on a background thread, so the callbacks must be thread-safe.
-     */
     fun notify(
         title: String,
         message: String,
@@ -93,13 +50,6 @@ object Notifier {
     private val isWindows = os.contains("win")
     private val isMac = os.contains("mac")
 
-    /**
-     * Whether a request notification can carry Approve / Reject through the
-     * OS-native channel here: a Linux daemon that draws buttons, Windows, and
-     * macOS once the user allowed Amber's notifications (the first call there
-     * makes macOS ask, see [MacNotifications.authorized]). Blocks briefly:
-     * call off the UI thread.
-     */
     fun nativeButtons(): Boolean = when {
         isLinux -> linuxDaemonShowsButtons()
         isWindows -> true
@@ -117,32 +67,17 @@ object Notifier {
         null
     }
 
-    @Suppress("NoComments")
     private fun windows(title: String, message: String, actions: List<Action>, onActivate: (() -> Unit)?): Notification? = try {
         val close = WindowsToasts.show(title, message, actions.map { it.key to it.label }) { key ->
             if (key == WindowsToasts.DEFAULT_ACTION) onActivate?.invoke() else actions.firstOrNull { it.key == key }?.onInvoke?.invoke()
         }
         Notification(withdraw = close)
     } catch (e: Throwable) {
-        // Also LinkageError: JNA or WinRT missing on this machine.
         AmberLogger.d("Notifier", "Windows toast failed: ${e.message}")
         null
     }
 
-    /**
-     * freedesktop.org notifications. Prefer libnotify's `notify-send`; if it is
-     * not installed, talk to the notification daemon directly over D-Bus with
-     * `gdbus` (part of glib, present on essentially every desktop Linux).
-     *
-     * Only an actionable notification can be taken down again — those carry the
-     * request to answer. The plain fallbacks below never report an id to close,
-     * so their handle's [Notification.close] does nothing.
-     */
-    @Suppress("NoComments")
     private fun linux(title: String, message: String, actions: List<Action>, onActivate: (() -> Unit)?): Notification? {
-        // When a click handler or buttons are wanted, try an actionable
-        // notification first: over D-Bus directly, else libnotify 0.8+
-        // --wait/--action. Falls through if neither works.
         val actionable = if (onActivate != null || actions.isNotEmpty()) {
             dbusWithActions(title, message, actions, onActivate) ?: notifySendWithActions(title, message, actions, onActivate)
         } else {
@@ -163,12 +98,6 @@ object Notifier {
         return if (shown) Notification(tracked = false) {} else null
     }
 
-    /**
-     * Show an actionable notification straight over the session D-Bus (see
-     * [DbusNotifications] for why not notify-send). Returns null when there
-     * is no session bus or notification daemon, so notify-send is tried next.
-     */
-    @Suppress("NoComments")
     private fun dbusWithActions(title: String, message: String, actions: List<Action>, onActivate: (() -> Unit)?): Notification? = try {
         val keys = buildList {
             if (onActivate != null) add("default" to "Open")
@@ -179,18 +108,10 @@ object Notifier {
         }
         Notification { withdraw(id, title) }
     } catch (e: Throwable) {
-        // Also LinkageError: a runtime image without a module dbus-java needs.
         AmberLogger.d("Notifier", "actionable D-Bus notification failed: ${e.message}")
         null
     }
 
-    /**
-     * Take down a notification posted over D-Bus: through the connection that
-     * posted it (which also forgets its buttons), else straight to the daemon
-     * with gdbus when that connection is gone. Omarchy's shell then still
-     * shows the card, so it is also dismissed there by [title].
-     */
-    @Suppress("NoComments")
     private fun withdraw(id: Long, title: String) {
         if (!DbusNotifications.close(id)) {
             run(
@@ -207,30 +128,11 @@ object Notifier {
     @Volatile
     private var omarchyShellDir: File? = null
 
-    /**
-     * Omarchy's shell keeps a card on screen after its sender closes it: a
-     * `CloseNotification` only takes the buttons off (its `watchNotification`
-     * drops the live object and leaves the visible row). Only the shell's own
-     * IPC removes the card, so ask it too. A no-op on every other daemon.
-     */
-    @Suppress("NoComments")
     private fun dismissOnOmarchy(title: String) {
         val dir = omarchyShellDir ?: return
         omarchyDismissCommands(dir, title).firstOrNull { run(*it.toTypedArray()) }
     }
 
-    /**
-     * The commands that dismiss the card titled [title] in the Omarchy shell
-     * running [shellDir], in the order to try them: Omarchy's wrapper, then
-     * quickshell's IPC client when the wrapper is not on the PATH. [title] is
-     * always one argument, never part of a shell string.
-     *
-     * The shell matches cards by summary *substring*, so a very short title
-     * would sweep unrelated cards off the screen, and one that starts with a
-     * dash could be read as an option: neither is dismissed (the card then
-     * leaves on the shell's own timer).
-     */
-    @Suppress("NoComments")
     internal fun omarchyDismissCommands(shellDir: File, title: String): List<List<String>> {
         if (title.length < OMARCHY_MIN_TITLE || title.startsWith("-")) return emptyList()
         return listOf(
@@ -243,19 +145,6 @@ object Notifier {
 
     private const val END_OF_OPTIONS = "--"
 
-    /**
-     * Show a clickable notification via `notify-send --wait --action`. With
-     * `--wait` the process stays alive until the notification is closed and
-     * prints the invoked action key ("default" when the body is clicked, else
-     * an [Action.key]), which we watch on a daemon thread to run the matching
-     * callback. `--print-id` prints the id first, which [Notification.close]
-     * hands to the daemon so an answered request's banner goes away.
-     *
-     * Returns the notification once it is showing. Returns null when the
-     * installed notify-send is too old to understand these options (it exits
-     * non-zero immediately) so the caller can fall back to a plain notification.
-     */
-    @Suppress("NoComments")
     private fun notifySendWithActions(title: String, message: String, actions: List<Action>, onActivate: (() -> Unit)?): Notification? = try {
         val command = mutableListOf(
             "notify-send",
@@ -263,8 +152,6 @@ object Notifier {
             BuildVariant.appName,
             "-u",
             "normal",
-            // Bound how long we wait so a never-expiring notification can't leak
-            // the process/thread.
             "-t",
             "20000",
             "--wait",
@@ -274,7 +161,6 @@ object Notifier {
         actions.forEach { command += "--action=${it.key}=${it.label}" }
         command += listOf(END_OF_OPTIONS, title, message)
         val process = ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start()
-        // The id (--print-id) and, once the user picks one, the action key.
         val output = process.inputStream.bufferedReader()
         val id = AtomicLong(0)
         val posted = Notification {
@@ -282,16 +168,12 @@ object Notifier {
             id.get().takeIf { it > 0 }?.let { withdraw(it, title) }
         }
 
-        // Older notify-send rejects --wait/--action and exits fast & non-zero.
         if (process.waitFor(500, TimeUnit.MILLISECONDS)) {
             if (process.exitValue() == 0) posted else null
         } else {
-            // Still running: --wait is supported and blocking for interaction.
             Thread {
                 runCatching {
                     val first = output.readLine()?.trim()
-                    // notify-send 0.7.6+ prints the id ahead of the action; an
-                    // older build that ignores --print-id prints the action only.
                     val action = if (first?.toLongOrNull() != null) {
                         id.set(first.toLong())
                         output.readLine()?.trim()
@@ -315,23 +197,8 @@ object Notifier {
         null
     }
 
-    /**
-     * Notification daemons that accept actions (and advertise the "actions"
-     * capability) but never draw them as buttons: mako and dunst only offer
-     * actions through a keybinding or menu.
-     */
-    @Suppress("NoComments")
     private val daemonsWithoutButtons = setOf("mako", "dunst")
 
-    /**
-     * Whether the running Linux notification daemon shows action buttons, so
-     * request notifications can carry Approve / Reject. False when the daemon
-     * is one of [daemonsWithoutButtons], a quickshell config not known to draw
-     * them (see [omarchyShell]), or cannot be asked, in which case
-     * the caller draws its own popup instead. Blocks briefly: call off the UI
-     * thread. The daemon's name is the first field of its
-     * `GetServerInformation` reply, such as `('gnome-shell', 'GNOME', '50.1', '1.2')`.
-     */
     fun linuxDaemonShowsButtons(): Boolean = try {
         val reply = gdbus("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications.GetServerInformation")
         val name = reply?.let { Regex("""\('([^']*)'""").find(it) }?.groupValues?.get(1)?.lowercase()
@@ -348,16 +215,6 @@ object Notifier {
         false
     }
 
-    /**
-     * quickshell is a toolkit, and every shell built on it reports the same
-     * server name, so ask the running one. Omarchy's shell (4.5+) draws every
-     * sender action except "default" as a button on the front card of a stack
-     * (the card click runs "default"); older Omarchy and other quickshell
-     * configs may not draw them, so they keep Amber's popup. Omarchy's
-     * notifications plugin is recognized by its button component. Returns that
-     * shell's config directory, or null for any other quickshell config.
-     */
-    @Suppress("NoComments")
     private fun omarchyShell(): File? {
         val reply = gdbus("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.GetConnectionUnixProcessID", "org.freedesktop.Notifications")
         val pid = reply?.let { parsePidReply(it) } ?: return null

@@ -50,10 +50,6 @@ import com.greenart7c3.nostrsigner.ui.theme.PreviewsLightDark
 import com.greenart7c3.nostrsigner.ui.theme.previewAccount
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * What a NIP-44 v3 request asks: encrypt or decrypt ([type]), under the event [kind]
- * and [scope] it authenticates, with the content prepared when it arrived.
- */
 @Immutable
 class Nip44v3Prompt(
     val type: SignerType,
@@ -62,13 +58,6 @@ class Nip44v3Prompt(
     val encryptedData: EncryptedDataKind?,
 )
 
-/**
- * Dedicated approval screen for NIP-44 v3 encrypt/decrypt requests.
- *
- * Unlike the v2/v4 [EncryptDecryptData] screen, v3 authenticates an event
- * `kind` and a `scope`, so this screen surfaces that context explicitly. The
- * scope toggle grants either a single kind or all kinds.
- */
 @Composable
 fun Nip44v3ApprovalData(
     isBunker: Boolean,
@@ -220,10 +209,6 @@ private fun Nip44v3GrantScopeBox(
     }
 }
 
-/**
- * Shows the NIP-44 v3 context (event kind + scope) being authenticated by the
- * request, so the user can see what they are granting access to.
- */
 @Composable
 fun Nip44v3ContextBox(
     kind: Int?,

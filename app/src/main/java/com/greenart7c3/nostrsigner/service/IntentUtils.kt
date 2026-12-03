@@ -23,7 +23,6 @@ import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.nip44v3PayloadText
 import com.greenart7c3.nostrsigner.commonsui.response_delivery_failed
 import com.greenart7c3.nostrsigner.data.AccountRepository
-import com.greenart7c3.nostrsigner.database.ApplicationEntity
 import com.greenart7c3.nostrsigner.database.ApplicationPermissionsEntity
 import com.greenart7c3.nostrsigner.database.ApplicationWithPermissions
 import com.greenart7c3.nostrsigner.database.LogEntity
@@ -66,11 +65,6 @@ object IntentUtils {
     private lateinit var payloadStore: EphemeralPayloadStore
     private lateinit var mainActivity: () -> Activity?
 
-    /**
-     * Installs the per-account databases, the background scope, the store staged payloads
-     * are read from and the activity a result is handed to; Amber's constructor calls it
-     * before an intent can arrive.
-     */
     fun install(
         accounts: AccountRepository,
         scope: CoroutineScope,
@@ -90,7 +84,6 @@ object IntentUtils {
 
     private val _requestsBeingParsed = MutableStateFlow(0)
 
-    /** How many incoming intents are still being read (a large staged payload takes seconds) before they reach [intents]. */
     val requestsBeingParsed = _requestsBeingParsed.asStateFlow()
 
     private val capturedNativeAppMetadata = LruCache<String, Boolean>(256)
@@ -99,17 +92,6 @@ object IntentUtils {
         capturedNativeAppMetadata.evictAll()
     }
 
-    /**
-     * Captures a native (intent/ContentProvider) app's launcher icon and label
-     * onto its saved [com.greenart7c3.nostrsigner.database.ApplicationEntity]
-     * while the app is visible to us (i.e. it just sent a request). Other,
-     * non-interactive screens (the applications list) can then show them without
-     * the broad QUERY_ALL_PACKAGES permission — Android 11+ package visibility
-     * otherwise hides installed apps that aren't currently interacting with us.
-     *
-     * Only edits an already-saved app and only fills blank name/icon, so it
-     * effectively runs once per app and never overwrites existing values.
-     */
     suspend fun persistNativeAppMetadata(
         context: Context,
         account: Account,
@@ -296,7 +278,6 @@ object IntentUtils {
         return callbackHost?.ifBlank { null } ?: request.appName
     }
 
-    @Suppress("NoComments")
     private fun signedIntentData(
         base: IntentData,
         request: NostrSignerRequest,
@@ -304,11 +285,6 @@ object IntentUtils {
         packageName: String?,
         account: Account,
     ): IntentData? {
-        // The signing key follows the account that authorizes this request.
-        // Never switch to the pubkey named inside the event: an app holding a
-        // grant on one local account could otherwise silently obtain a
-        // signature from another stored account. A current_user naming
-        // another stored account stays a mismatch for the approval guard.
         val unsignedEvent = getUnsignedEvent(request.data, account)
         if (hasAmbiguousRelayTags(unsignedEvent.kind, unsignedEvent.tags)) {
             emitInvalid(intent, packageName, "Refusing a multi-relay auth event")
@@ -327,7 +303,6 @@ object IntentUtils {
         )
     }
 
-    @Suppress("NoComments")
     private suspend fun encryptOrDecrypt(
         request: NostrSignerRequest,
         intent: Intent,
@@ -344,9 +319,6 @@ object IntentUtils {
         ) ?: "Could not decrypt the message"
     } catch (e: Exception) {
         if (e is FailedMigrationException) throw e
-        // A NIP-44 v3 failure (missing/invalid kind, context mismatch, bad
-        // MAC, corrupt payload) means the request can never succeed: reject
-        // it without showing the user an approval screen.
         if (request.type == SignerType.NIP44_V3_ENCRYPT || request.type == SignerType.NIP44_V3_DECRYPT) {
             emitInvalid(intent, packageName, "Invalid NIP-44 v3 request: ${e.message}", e)
             null
@@ -629,11 +601,6 @@ object IntentUtils {
         }
     }
 
-    /**
-     * Answers a rejected request. A web request (no calling package) shares the "null"
-     * key with every website: as on approval, nothing is remembered or saved for it, but
-     * it is still answered and its sheet closed.
-     */
     fun sendRejection(
         key: String,
         account: Account,
@@ -723,23 +690,15 @@ object IntentUtils {
     }
 }
 
-/** What [IntentUtils.sendResult] answers: the request, the app that sent it, and the result. */
 data class IntentReply(
     val intentData: IntentData,
     val packageName: String?,
-    /** The signed event (or result) for the history and the `event` extra. */
     val event: String,
-    /** The `result` extra: a signature, a public key, a ciphertext or plaintext. */
     val value: String,
 )
 
-/**
- * What the user chose on the approval screen: how long to remember it, and for a
- * first request, the app's name, sign policy and permissions.
- */
 data class IntentApproval(
     val rememberType: RememberType,
-    /** The event kind a remembered sign grant covers. */
     val kind: Int? = null,
     val signPolicy: Int? = null,
     val permissions: List<Permission>? = null,
@@ -750,13 +709,6 @@ data class IntentApproval(
     val decryptTypeScope: DecryptTypeScope = DecryptTypeScope.ALL,
 )
 
-/**
- * Safe read of the launch referrer. `Activity.getReferrer()` dereferences a null launch
- * intent on some OEM framework builds (e.g. Samsung, Android 12) and crashes when the
- * activity was delivered or left without an intent (see `sendRejection`, which nulls it).
- * Null is also the correct "unknown referrer" answer, which [isBrowserReferrer] already
- * treats as not-a-browser.
- */
 fun Activity.safeReferrer(): Uri? = try {
     referrer
 } catch (_: Exception) {

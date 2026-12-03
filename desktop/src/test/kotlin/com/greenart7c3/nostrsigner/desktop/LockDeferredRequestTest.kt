@@ -22,12 +22,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * A request the passphrase lock interrupted after consume() marked it seen
- * used to be dropped for good: the dedup set swallowed every redelivery.
- * Deferring it forgets the id and keeps `since` at or before it, so the
- * relays redeliver it after unlock, and it is handled then.
- */
 class LockDeferredRequestTest {
     private val relay = RelayUrlNormalizer.normalizeOrNull("wss://relay.invalid/")!!
 

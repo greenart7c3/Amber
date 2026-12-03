@@ -21,7 +21,6 @@ import java.util.concurrent.atomic.AtomicInteger
 internal object WinRt {
     const val IID_UNKNOWN = "{00000000-0000-0000-C000-000000000046}"
 
-    /** Marks a COM callback as free-threaded so WinRT invokes it without marshaling. */
     const val IID_AGILE_OBJECT = "{94EA2B94-E9CC-49E0-C0FF-EE64CA8F5B90}"
     const val IID_ASYNC_INFO = "{00000036-0000-0000-C000-000000000046}"
 
@@ -31,7 +30,7 @@ internal object WinRt {
     const val E_NOINTERFACE = 0x80004002.toInt()
     const val RO_INIT_MULTITHREADED = 1
 
-    /** `IInspectable` takes vtable slots 0..5; `IAsyncInfo::Cancel` sits at slot 9. */
+    // IInspectable uses vtable slots 0..5; IAsyncInfo::Cancel is slot 9.
     private const val ASYNC_INFO_CANCEL = 9
 
     @Suppress("FunctionName")

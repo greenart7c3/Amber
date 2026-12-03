@@ -19,12 +19,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * F-13: a connection whose user-chosen `deleteAfter` lifetime has passed is
- * authorization-dead immediately — not only after the daily cleanup deletes
- * its row. The caching read layer, through which every request-time lookup
- * flows, must treat the expired row as absent.
- */
 class ExpiredConnectionAuthTest {
     private val raw = relaxedApplicationDaos()
     private val daos = ApplicationDaos.cached(raw)

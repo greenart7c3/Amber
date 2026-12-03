@@ -8,10 +8,6 @@ import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequestPing
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * A connect approved from the batch screen skipped the account choice and the
- * replace-or-create-new prompt. Connects are now never part of a batch.
- */
 class BatchableBunkerRequestsTest {
     private fun request(request: BunkerRequest) = AmberBunkerRequest(
         request = request,

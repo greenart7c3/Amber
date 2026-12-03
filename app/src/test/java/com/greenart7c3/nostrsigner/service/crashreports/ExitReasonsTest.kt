@@ -7,10 +7,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Exit records are the only trace of ANRs, native crashes and low-memory kills. The filter must
- * include those and keep ordinary user actions out of the report.
- */
 class ExitReasonsTest {
     private val foregroundService = ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
     private val cached = ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED

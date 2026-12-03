@@ -30,27 +30,11 @@ object TrustScoreService {
 
     private fun JsonElement?.textOrBoolean(): String? = (this as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content
 
-    /**
-     * Whether trust scores should be fetched and displayed.
-     * False on the offline flavor or when the user disabled trust scores in the settings.
-     */
     fun isEnabled(settings: AmberSettings): Boolean = !BuildFlavorChecker.isOfflineFlavor() && settings.trustScoreEnabled
 
-    /**
-     * True when the URL policy excludes this relay from the ratings API entirely
-     * (private/anonymous endpoints, credentials, IP literals). The UI hides the
-     * score badge for these instead of showing UNKNOWN, which would read as
-     * "untrusted".
-     */
     fun isExcludedFromScoring(relayUrl: String): Boolean = !BuildFlavorChecker.isOfflineFlavor() &&
         TrustScoreUrlPolicy.publicRelayUrl(relayUrl) == null
 
-    /**
-     * Gets the trust score for a relay URL.
-     * Returns cached value if available and not expired, otherwise fetches from API.
-     * A URL [TrustScoreUrlPolicy] excludes returns null without a cache probe or a request,
-     * and the policy's canonical URL is both the cache key and the API query.
-     */
     suspend fun getScore(relayUrl: String, settings: AmberSettings): Int? {
         if (!isEnabled(settings)) {
             return null
@@ -107,11 +91,8 @@ object TrustScoreService {
         }
     }
 
-    @Suppress("UNNECESSARY_SAFE_CALL", "NoComments")
-    private fun Response.bodyStringOrNull(): String? {
-        // Safe call needed: the offline flavor compiles against OkHttp 4, where body is nullable
-        return body?.string()
-    }
+    @Suppress("UNNECESSARY_SAFE_CALL")
+    private fun Response.bodyStringOrNull(): String? = body?.string()
 
     private fun parseResponse(body: String): Int? {
         return try {
@@ -130,9 +111,6 @@ object TrustScoreService {
         cache[normalizedUrl] = CachedScore(score, System.currentTimeMillis(), isFailed)
     }
 
-    /**
-     * Clears all cached scores.
-     */
     fun clearCache() {
         cache.clear()
     }

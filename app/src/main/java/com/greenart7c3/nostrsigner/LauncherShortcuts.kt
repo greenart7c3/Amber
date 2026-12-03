@@ -11,14 +11,9 @@ import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.shortcut_add_application
 import com.greenart7c3.nostrsigner.ui.navigation.Route
 
-/** The shortcuts the launcher shows on a long press of Amber's icon. */
 object LauncherShortcuts {
     private const val ADD_APPLICATION_ID = "add_application"
 
-    /**
-     * Publishes the shortcuts in the current language, or removes them in the offline
-     * flavors, which cannot add an application. Call it again after the language changes.
-     */
     fun publish(context: Context) {
         try {
             if (BuildFlavorChecker.isOfflineFlavor()) {

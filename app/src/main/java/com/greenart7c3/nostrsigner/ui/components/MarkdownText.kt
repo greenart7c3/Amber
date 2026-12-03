@@ -23,16 +23,6 @@ import androidx.compose.ui.unit.dp
 import com.greenart7c3.nostrsigner.ui.theme.AmberPreview
 import com.greenart7c3.nostrsigner.ui.theme.PreviewsLightDark
 
-/**
- * Renders a subset of Markdown as styled Compose text.
- *
- * Supported syntax:
- *   ## Heading
- *   **bold**
- *   [link text](url)
- *   - bullet item
- *   1. numbered item
- */
 @Composable
 fun MarkdownText(
     markdown: String,

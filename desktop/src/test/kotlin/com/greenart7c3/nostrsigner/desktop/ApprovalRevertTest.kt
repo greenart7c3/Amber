@@ -33,10 +33,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Like Android, an approval whose reply never reaches the client is taken back:
- * the client did not get its answer, so nothing it never heard of stays granted.
- */
 class ApprovalRevertTest {
     private val nip44Grant = AppPermissionRecord("NIP44_ENCRYPT", null, true, RememberType.ALWAYS.screenCode, Long.MAX_VALUE / 1000, 0)
 

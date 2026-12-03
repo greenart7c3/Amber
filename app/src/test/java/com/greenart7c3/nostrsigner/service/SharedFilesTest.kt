@@ -9,10 +9,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * NIP-49 backups and exported logs used to be written to the cache root and
- * never deleted, and the FileProvider served the whole cache directory.
- */
 class SharedFilesTest {
     private val cacheDir = Files.createTempDirectory("amber-cache").toFile()
 

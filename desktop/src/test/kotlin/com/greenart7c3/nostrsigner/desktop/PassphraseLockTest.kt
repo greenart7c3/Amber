@@ -65,15 +65,6 @@ private class MemorySecretStore(var value: String? = null) : PasswordStore {
     }
 }
 
-/**
- * Exercises the full mandatory-passphrase lifecycle against a scratch data
- * dir: plain pre-setup mode, setup, database encryption at rest, lock,
- * verify, unlock, and passphrase change. This is the only test class that
- * enables the lock — [PassphraseLock] and [DesktopKeyStore] are process-wide
- * singletons, so a second class toggling them would race this one.
- * Small Argon2 parameters keep the tests fast; production defaults are only
- * a cost change, not a code path change.
- */
 class PassphraseLockTest {
     companion object {
         private const val SECRET = "super-secret-private-key"

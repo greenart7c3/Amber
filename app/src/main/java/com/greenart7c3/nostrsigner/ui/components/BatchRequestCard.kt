@@ -32,11 +32,6 @@ import com.greenart7c3.nostrsigner.ui.LocalSettingsStore
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * One request of a batch, from an app (NIP-55) or a bunker client (NIP-46): what it asks
- * for ([label]), its content in short ([preview]), the raw [event] or [encryptedData] behind
- * Show Details, the account that signs it, and approve or deny.
- */
 @Composable
 fun BatchRequestCard(
     type: SignerType,
@@ -90,10 +85,6 @@ fun BatchRequestCard(
     }
 }
 
-/**
- * What an event of [kind] is called in a batch, or its `alt` tag (NIP-31) when Amber has no
- * name for the kind and the event has one.
- */
 fun eventKindLabel(
     kind: Int,
     tags: Array<Array<String>>,

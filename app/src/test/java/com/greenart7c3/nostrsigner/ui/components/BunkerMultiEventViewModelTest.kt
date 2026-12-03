@@ -265,9 +265,7 @@ class BunkerMultiEventViewModelTest {
         )
     }
 
-    @Suppress("NoComments")
     private fun repliesCapturedAfterTheWait(): List<BunkerResponse> {
-        // MockK: a timeout verify re-captures on every poll, so capture only once the replies are in.
         val replies = mutableListOf<BunkerResponse>()
         coVerify { bunkerResponder.sendBunkerResponse(any(), any(), capture(replies), any(), any(), any(), any()) }
         return replies

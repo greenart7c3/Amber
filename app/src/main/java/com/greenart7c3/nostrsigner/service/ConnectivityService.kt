@@ -34,8 +34,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class ConnectivityService : Service() {
-    @Suppress("NoComments")
-    // The system constructs the service, so it reads the container from its own context once attached.
     private val amber: Amber get() = applicationContext.amber
 
     private val timer = Timer()
@@ -44,11 +42,6 @@ class ConnectivityService : Service() {
     private val networkChangeDetector = NetworkChangeDetector()
     private var pendingRelayReset: Job? = null
 
-    @Suppress("NoComments")
-    // With requireUnlockedDevice on, a start while the device is locked (an app
-    // update, or the system restarting the process) can't decrypt the stored
-    // accounts and connections, so the NIP-46 filter comes up empty and stays
-    // that way. Rebuild it as soon as the user unlocks.
     private val unlockReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != Intent.ACTION_USER_PRESENT) return
@@ -64,13 +57,10 @@ class ConnectivityService : Service() {
 
     private val networkCallback =
         object : ConnectivityManager.NetworkCallback() {
-            @Suppress("NoComments")
             override fun onAvailable(network: Network) {
                 super.onAvailable(network)
                 if (BuildFlavorChecker.isOfflineFlavor()) return
 
-                // onCapabilitiesChanged follows right away, but read them here too in
-                // case it does not, so a new default network is never missed.
                 val connectivityManager =
                     (getSystemService(ConnectivityManager::class.java) as ConnectivityManager)
                 connectivityManager.getNetworkCapabilities(network)?.let {
@@ -147,12 +137,6 @@ class ConnectivityService : Service() {
         }
     }
 
-    /**
-     * Network changes arrive as a burst of callbacks (the new network, then its
-     * capabilities as validation completes); wait for it to settle so the relays are
-     * rebuilt once, on the final network.
-     */
-    @Suppress("NoComments")
     @Synchronized
     private fun scheduleRelayReset(reason: String) {
         pendingRelayReset?.cancel()
@@ -245,9 +229,7 @@ class ConnectivityService : Service() {
 
     @Suppress("NoComments")
     private fun registerUnlockReceiver() {
-        // USER_PRESENT comes from SystemUI, not the system process, so a
-        // non-exported receiver never gets it. It is a protected
-        // broadcast: no other app can send it.
+        // SystemUI sends USER_PRESENT (protected broadcast), so RECEIVER_EXPORTED is required.
         ContextCompat.registerReceiver(
             this,
             unlockReceiver,
@@ -278,7 +260,6 @@ class ConnectivityService : Service() {
         super.onDestroy()
     }
 
-    @Suppress("NoComments")
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         AmberLog.d(Amber.TAG, "onStartCommand")
         val foregroundServiceType =
@@ -296,8 +277,6 @@ class ConnectivityService : Service() {
             )
             isRunning = true
         } catch (e: Exception) {
-            // Android 12+ can refuse a background FGS start with ForegroundServiceStartNotAllowedException;
-            // swallow it and let the next foreground start (startService) retry.
             AmberLog.e(Amber.TAG, "Failed to start ConnectivityService in foreground", e)
             stopSelf(startId)
             return START_NOT_STICKY
@@ -310,14 +289,6 @@ class ConnectivityService : Service() {
         var isRunning = false
             private set
 
-        /**
-         * How often the safety-net subscription refresh runs. Every real state
-         * change (login/logout, relay edits, app connect/disconnect, NIP-46
-         * CONNECT, backup restore, kill switch) already refreshes the filters
-         * explicitly, and Quartz replays subscriptions on reconnect, so this
-         * tick only covers missed paths. Kept slow: it wakes the CPU even when
-         * nothing changed, and a 30s period prevented doze 2,880 times a day.
-         */
         const val UPDATE_FILTER_PERIOD_MS = 5 * 60 * 1000L
 
         private const val NETWORK_SETTLE_MS = 1_000L

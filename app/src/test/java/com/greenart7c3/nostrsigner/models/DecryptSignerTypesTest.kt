@@ -5,11 +5,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
-/**
- * A NIP-55 result copied to the clipboard is flagged sensitive and cleared
- * when its type is in [decryptSignerTypes]: those results are the decrypted
- * plaintext itself.
- */
 class DecryptSignerTypesTest {
     @Test
     fun everyDecryptTypeIsSensitive() {

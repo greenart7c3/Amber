@@ -20,7 +20,6 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
-/** How stored settings are read back; existing installs depend on every one of these. */
 class SettingsReadTest {
     private val prefs = FakePreferences()
     private val context = mockk<Context> { every { getSharedPreferences("prefs", Context.MODE_PRIVATE) } returns prefs }

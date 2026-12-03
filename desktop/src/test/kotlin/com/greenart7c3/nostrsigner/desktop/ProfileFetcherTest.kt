@@ -125,7 +125,6 @@ class ProfileFetcherTest {
         }
     }
 
-    /** Fetches a real, long-lived profile from the indexer relays. */
     @Test
     fun fetchesNameAndPictureFromIndexers() = runBlocking {
         assumeTrue("Set AMBER_E2E=1 to run the relay round-trip test", System.getenv("AMBER_E2E") != null)

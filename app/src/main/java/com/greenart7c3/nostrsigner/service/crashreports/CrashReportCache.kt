@@ -48,12 +48,6 @@ class CrashReportCache(
         outputStream().use { it.write(report.toByteArray()) }
     }
 
-    /**
-     * Saves the report for [e] synchronously, after any report not yet shown:
-     * an error the process survived (an OOM in a background job) must not
-     * replace the report of an earlier crash. Never throws — it runs while the
-     * process may be out of memory or about to die.
-     */
     fun saveReport(e: Throwable) {
         if (CrashReports.isJunkReport(e)) return
         try {

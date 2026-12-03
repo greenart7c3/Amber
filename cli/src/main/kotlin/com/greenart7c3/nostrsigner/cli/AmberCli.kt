@@ -23,20 +23,14 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/**
- * Where the CLI reads its input and writes its output. Tests swap the streams,
- * the state directory and the OS-URL hook; the real run uses the process's.
- */
 class CliEnvironment(
     val out: PrintStream = System.out,
     val err: PrintStream = System.err,
     val stdin: InputStream = System.`in`,
     val env: (String) -> String? = { System.getenv(it) },
     val stateDir: Path = ConnectionStore.defaultDirectory(),
-    /** Where the connections file's key lives; the OS credential store by default. */
     val secretStore: SecretStore = SecretStore.default(stateDir, env),
     val openUri: (String) -> Unit = ::openInBrowser,
-    /** Called with the nostrconnect URI right after it is printed (tests pair from here). */
     val onPairingUri: (String) -> Unit = {},
 )
 
@@ -51,10 +45,6 @@ private val RELEASE_AND_DEBUG_LOCAL_RELAY_PORTS = listOf(LocalRelayServer.DEFAUL
 
 private val HEX_PUB_KEY = Regex("^[0-9a-f]{64}$")
 
-/**
- * Entry point: `amber <command> [arguments] [flags]`, exit code as documented
- * in `amber help`.
- */
 object AmberCli {
     fun run(
         arguments: List<String>,
@@ -624,7 +614,6 @@ private fun fail(
     return error.code
 }
 
-/** Hands a URI to the OS handler (`--open`), best effort. */
 fun openInBrowser(uri: String) {
     val os = System.getProperty("os.name").lowercase()
     val command = when {

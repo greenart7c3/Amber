@@ -54,12 +54,6 @@ import org.junit.Assume.assumeTrue
 import org.junit.BeforeClass
 import org.junit.Test
 
-/**
- * Full NIP-46 round-trip over a real public relay: the desktop engine plays
- * the signer role while this test plays the client app (connect via a
- * bunker:// URI, then get_public_key auto-approved by the granted
- * permissions). Network-dependent, so it only runs when AMBER_E2E is set.
- */
 class BunkerE2eTest {
     companion object {
         private val SUBSCRIPTIONS_SETTLE = 3.seconds
@@ -181,13 +175,6 @@ class BunkerE2eTest {
         client.stop()
     }
 
-    /**
-     * Regression: approving must publish the response even if the coroutine
-     * that triggered it is canceled immediately afterward — which is exactly
-     * what happens in the UI, where approving removes the request card from the
-     * list and tears down its composition scope. The engine runs the work on
-     * its own application scope, so a canceled caller must not stop delivery.
-     */
     @Test
     fun approvalSurvivesCallerCancellation() = runBlocking {
         assumeTrue("Set AMBER_E2E=1 to run the relay round-trip test", System.getenv("AMBER_E2E") != null)
@@ -226,11 +213,6 @@ class BunkerE2eTest {
         removedCardScope.cancel()
     }
 
-    /**
-     * Two logged-in accounts, each with its own bunker connection on the same
-     * relay. A request to account B's connection must be answered with B's key,
-     * and A's with A's — proving the multi-account subscription/routing works.
-     */
     @Test
     fun twoAccountsRouteToTheCorrectKey() = runBlocking {
         assumeTrue("Set AMBER_E2E=1 to run the relay round-trip test", System.getenv("AMBER_E2E") != null)
@@ -279,11 +261,6 @@ class BunkerE2eTest {
         clientB.stop()
     }
 
-    /**
-     * Switching the account on the connect card: a bunker:// connection
-     * created under account A but approved for account B moves to B, keeps
-     * its connection key, and from then on signs as B.
-     */
     @Test
     fun connectCanBeApprovedForAnotherAccount() = runBlocking {
         assumeTrue("Set AMBER_E2E=1 to run the relay round-trip test", System.getenv("AMBER_E2E") != null)
@@ -321,11 +298,6 @@ class BunkerE2eTest {
         client.stop()
     }
 
-    /**
-     * Encrypt grants are per content type, like Android: approving a text
-     * encryption "for this method only" auto-approves the next text, but a
-     * tag array still needs approval; "all methods" then covers it too.
-     */
     @Test
     fun encryptPermissionsAreScopedByContentType() = runBlocking {
         assumeTrue("Set AMBER_E2E=1 to run the relay round-trip test", System.getenv("AMBER_E2E") != null)
@@ -380,12 +352,6 @@ class BunkerE2eTest {
         client.stop()
     }
 
-    /**
-     * NIP-44 v3 grants are per context kind, like Android: "this kind only"
-     * covers the next request of that kind but not another kind; "all kinds"
-     * replaces them with a kind-less grant. A request without a kind is
-     * rejected without prompting.
-     */
     @Test
     fun nip44v3PermissionsAreScopedByKind() = runBlocking {
         assumeTrue("Set AMBER_E2E=1 to run the relay round-trip test", System.getenv("AMBER_E2E") != null)
@@ -446,12 +412,6 @@ class BunkerE2eTest {
         client.stop()
     }
 
-    /**
-     * The nostrconnect:// flow real web apps use: the client publishes a URI,
-     * Amber imports it, the user approves, Amber sends the connect ack from a
-     * fresh per-connection key, and the client can then issue get_public_key
-     * to that key.
-     */
     @Test
     fun nostrConnectFlowOverRelay() = runBlocking {
         assumeTrue("Set AMBER_E2E=1 to run the relay round-trip test", System.getenv("AMBER_E2E") != null)

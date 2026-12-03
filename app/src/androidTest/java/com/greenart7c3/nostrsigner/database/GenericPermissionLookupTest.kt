@@ -9,11 +9,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * getPermission(key, type) had no kind/relay filter and no ORDER BY: a kind-
- * or relay-scoped row could answer for the generic grant, and among NULL-kind
- * duplicates (which the unique index allows) SQLite's row order decided.
- */
 @RunWith(AndroidJUnit4::class)
 class GenericPermissionLookupTest {
     private fun withDao(block: suspend (ApplicationDaos) -> Unit) = runBlocking {

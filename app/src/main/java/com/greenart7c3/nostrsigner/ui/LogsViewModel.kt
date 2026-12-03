@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** One log line as the log screens show it; [repeatCount] identical lines were merged into it. */
 data class LogEntry(
     val time: Long,
     val url: String,
@@ -29,11 +28,9 @@ data class LogEntry(
 
 private fun LogEntity.toEntry() = LogEntry(time, url, type, message, repeatCount)
 
-/** An account's operation log: the whole log, or one relay's, for the log screens. */
 class LogsViewModel(
     private val accountRepository: AccountRepository,
 ) : ViewModel() {
-    /** The log lines, newest first, 20 per page; only [url]'s when given. */
     fun logs(npub: String, url: String? = null): Flow<PagingData<LogEntry>> = Pager(
         PagingConfig(pageSize = 20, enablePlaceholders = false),
     ) {
@@ -41,7 +38,6 @@ class LogsViewModel(
         if (url == null) dao.getLogsPaging() else dao.getLogsByUrlPaging(url)
     }.flow.map { page -> page.map { it.toEntry() } }
 
-    /** Every log line, for the export. */
     suspend fun allLogs(npub: String): List<LogEntry> = withContext(Dispatchers.IO) {
         accountRepository.getLogDatabase(npub).readDao().getLogs().first().map { it.toEntry() }
     }

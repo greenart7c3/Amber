@@ -9,11 +9,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Recognizing a quickshell notification daemon that draws action buttons
- * (Omarchy's shell), so request notifications there carry native Approve /
- * Reject instead of Amber's popup.
- */
 class NotifierDaemonTest {
     private val home = "/home/u"
 

@@ -47,10 +47,6 @@ data class ApplicationEntity(
 ) {
     val localPubKey: String get() = if (localKey.isNotEmpty()) localPubKeyFromPrivKey(localKey) else ""
 
-    /**
-     * True once the user-chosen finite lifetime for this connection has
-     * passed. `deleteAfter == 0` means no lifetime was set.
-     */
     fun isExpired(now: Long = TimeUtils.now()): Boolean = deleteAfter in 1..now
 
     companion object {
@@ -111,13 +107,6 @@ data class ApplicationKeyName(
     val name: String,
 )
 
-/**
- * Row projection for the Applications list screen ([ApplicationListDao.getApplicationListItemsPaging]):
- * exactly the columns that screen renders. Deliberately excludes the
- * envelope-encrypted `secret`/`localKey` columns — every Keystore cipher
- * operation is a binder + TEE round trip, so a `SELECT *` paged load made
- * the screen pay 2 × rows decrypts per page for fields it never displays.
- */
 data class ApplicationListItem(
     val key: String,
     val name: String,

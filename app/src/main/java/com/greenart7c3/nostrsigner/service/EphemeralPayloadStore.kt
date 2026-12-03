@@ -14,11 +14,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 
-/**
- * In-memory, caller-UID-isolated staging store for NIP-55 payloads that exceed
- * Android's Binder / CursorWindow limits. Handles are opaque 128-bit tokens
- * served over `content://<applicationId>.PAYLOADS/<token>` pipes.
- */
 class EphemeralPayloadStore(
     private val scope: CoroutineScope,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -119,7 +114,6 @@ class EphemeralPayloadStore(
         return assembled
     }
 
-    /** Evicts and wipes any expired upload or response handles to reclaim memory. */
     fun evictExpired() {
         synchronized(lock) {
             evictExpiredLocked()
@@ -181,11 +175,6 @@ class EphemeralPayloadStore(
         }
     }
 
-    /**
-     * Stores [bytes], a payload a `query()` consumed but couldn't answer, as a completed upload
-     * under a fresh token, so the client's Intent can consume it instead of staging a second copy
-     * (`retain_payload`). Same owner binding, single use, quotas and TTL as any upload.
-     */
     fun retainUpload(
         ownerUid: Int,
         ownerPackage: String,

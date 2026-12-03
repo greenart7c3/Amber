@@ -5,7 +5,6 @@ import dev.detekt.api.RuleSet
 import dev.detekt.api.RuleSetId
 import dev.detekt.api.RuleSetProvider
 
-/** The "amber" rule set; detekt finds it through META-INF/services. */
 @Suppress("unused")
 class AmberRuleSetProvider : RuleSetProvider {
     override val ruleSetId = RuleSetId("amber")

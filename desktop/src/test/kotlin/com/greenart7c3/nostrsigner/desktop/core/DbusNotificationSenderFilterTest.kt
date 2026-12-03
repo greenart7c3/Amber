@@ -5,12 +5,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * F-16: any peer on the session bus can emit `ActionInvoked`, so a signal
- * must be ignored unless it comes from the notification daemon's unique bus
- * name — otherwise a hostile peer approves or rejects pending requests by
- * sweeping notification ids.
- */
 class DbusNotificationSenderFilterTest {
     @After
     fun tearDown() {

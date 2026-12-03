@@ -40,19 +40,7 @@ data class ApplicationPermissionsEntity(
     var rejectUntil: Long,
     val relay: String = "",
 ) {
-    /**
-     * The remembered decision in effect at [now]: true to accept, false to
-     * reject, null to ask. Only the timestamp on the side that [acceptable]
-     * selects counts, so a stale value left on the other side (for example
-     * from an edited backup) can never decide a request.
-     */
     fun activeDecision(now: Long): Boolean? = activeDecision(acceptable, acceptUntil, rejectUntil, now)
 }
 
-/**
- * Whether a kind-22242 grant's [relay] covers every relay. Matches
- * [PermissionLookupDao.getWildcardRelayPermission]: an explicit "*", or the blank
- * relay the basic sign policy stores, both mean all relays, so the approval
- * screens decide like the provider and NIP-46 paths.
- */
 fun isAllRelaysGrant(relay: String?): Boolean = com.greenart7c3.nostrsigner.common.isAllRelaysGrant(relay)

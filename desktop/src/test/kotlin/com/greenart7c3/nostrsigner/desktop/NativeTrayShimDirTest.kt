@@ -11,12 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume
 import org.junit.Test
 
-/**
- * The directory the AppIndicator shim links live in must be a fresh,
- * owner-only temp dir per run: a fixed directory under the world-writable
- * /tmp would let a local attacker pre-create it or swap its symlinks, and
- * dorkbox dlopens whatever it finds there into Amber.
- */
 class NativeTrayShimDirTest {
     private val created = mutableListOf<File>()
 

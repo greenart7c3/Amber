@@ -14,16 +14,8 @@ import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.favorite_account
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * Orders accounts with the [favorites] first, keeping the saved order within each group.
- * Display-only: callers that select by position must map back to the original index.
- */
 fun <T> List<T>.favoritesFirst(favorites: Set<String>, npub: (T) -> String): List<T> = sortedBy { npub(it) !in favorites }
 
-/**
- * Star toggle that marks [npub] as a favorite account. It only changes the saved preference,
- * never the active or selected account.
- */
 @Composable
 fun FavoriteAccountButton(
     npub: String,

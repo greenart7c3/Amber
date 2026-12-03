@@ -7,12 +7,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Per-value decisions of the wrapping-key rotation sweep (GHSA-wv7c-hq2j-ppc5).
- * The previous key may only be deleted when every value is either already on
- * the current key or provably unreadable by both, so anything else must come
- * back as [CiphertextMigration.Failed].
- */
 class KeyRotationMigrationTest {
     private val wrongKey: (String) -> String = { throw AEADBadTagException("tag mismatch") }
     private val deviceLocked: (String) -> String = { throw java.security.InvalidKeyException("device locked") }

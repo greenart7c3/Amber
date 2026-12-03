@@ -90,16 +90,9 @@ import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
-/** Desktop counterpart of `AccountStateViewModel`: which account is active. */
 object Session {
     val account = MutableStateFlow<DesktopAccount?>(null)
     val loading = MutableStateFlow(true)
-
-    /**
-     * True once the account for the current unlock has been resolved. The UI
-     * sees the lock open before [boot] has loaded the account, so it waits on
-     * this instead of showing the login screen for an account-less moment.
-     */
     val ready = MutableStateFlow(false)
     val addingAccount = MutableStateFlow(false)
 
@@ -176,10 +169,7 @@ private object DesktopTray {
     val instance = MutableStateFlow<NativeTray?>(null)
 }
 
-@Suppress("NoComments")
 private fun setX11WindowClass() {
-    // AWT derives X11 WM_CLASS from whichever thread loads the toolkit first;
-    // needs `--add-opens java.desktop/sun.awt.X11=ALL-UNNAMED` before window creation.
     runCatching {
         val toolkit = java.awt.Toolkit.getDefaultToolkit()
         toolkit.javaClass.getDeclaredField("awtAppClassName").apply {
@@ -218,8 +208,7 @@ private fun initializeInstance(launchUri: String?): Boolean {
         }
         if (handedOff) return false
     } else {
-        // macOS delivers nostrconnect:// links via Apple events; register only in
-        // the primary instance because AWT keeps secondary processes alive after main.
+        // AWT keeps secondary macOS processes alive after main; register Apple-event handler only in primary.
         UriLaunch.installMacOpenUriHandler()
         UriLaunch.registerSchemeHandler()
         AppImageIntegration.sync()
@@ -235,8 +224,7 @@ private fun initializeInstance(launchUri: String?): Boolean {
 
 @Suppress("NoComments")
 private fun startLinuxNativeTray() {
-    // Dorkbox tray must load GTK before Compose/AWT initializes it, otherwise
-    // AppIndicator fails to start on Linux even when libayatana-appindicator is installed.
+    // Dorkbox must load GTK before Compose/AWT initializes it, or AppIndicator fails on Linux.
     if (System.getenv("AMBER_DISABLE_TRAY") != null) return
     NativeTray.createBounded(
         iconStream = { NativeTray::class.java.getResourceAsStream("/icon.png") },
@@ -306,10 +294,8 @@ private fun rememberSavedWindowState(): WindowState = remember {
     )
 }
 
-@Suppress("NoComments")
 @Composable
 private fun rememberAwtTrayUsable(): Boolean = remember {
-    // AWT SystemTray requires XEmbed (unavailable on Wayland); Linux uses dorkbox above.
     !DesktopTray.isLinux && isTraySupported && runCatching { java.awt.SystemTray.getSystemTray() }.isSuccess
 }
 
@@ -392,7 +378,6 @@ private fun ApplicationScope.DesktopLifecycleEffects(
     }
 }
 
-@Suppress("NoComments")
 @Composable
 private fun RequestNotificationHost(
     pending: List<PendingBunkerRequest>,
@@ -421,8 +406,6 @@ private fun RequestNotificationHost(
             }
         }
     }
-    // On macOS clicking the popup activates Amber and focuses the main window
-    // before the click reaches the popup's button; keep the popup open while hovered.
     LaunchedEffect(windowFocused, popupHovered) { if (windowFocused && !popupHovered) popupRequest = null }
 
     popupRequest?.let { request ->

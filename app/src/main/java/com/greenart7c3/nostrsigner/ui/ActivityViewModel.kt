@@ -16,11 +16,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
-/**
- * One history row as the activity screens show it. For encrypt/decrypt requests
- * [content] is the ciphertext; the plaintext is recovered on demand from
- * [encryptionPubKey] (and, for NIP-44 v3, [kind] and [encryptionScope]).
- */
 data class ActivityEntry(
     val id: Int,
     val pkKey: String,
@@ -36,11 +31,9 @@ data class ActivityEntry(
 
 private fun HistoryEntity.toEntry() = ActivityEntry(id, pkKey, type, kind, time, accepted, translatedPermission, content, encryptionPubKey, encryptionScope)
 
-/** The request history of an account (or, with a `pkKey`, of one of its apps), for the activity screens. */
 class ActivityViewModel(
     private val accountRepository: AccountRepository,
 ) : ViewModel() {
-    /** The rows matching [searchQuery] (none: all) and [filter], newest first, 20 per page. */
     fun history(npub: String, pkKey: String?, searchQuery: String, filter: ActivityFilter): Flow<PagingData<ActivityEntry>> = Pager(
         PagingConfig(pageSize = 20, enablePlaceholders = false),
     ) {
@@ -53,7 +46,6 @@ class ActivityViewModel(
         }
     }.flow.map { page -> page.map { it.toEntry() } }
 
-    /** The saved name of the app [key] in [npub], or null when it has none. */
     suspend fun appName(npub: String, key: String): String? = withContext(Dispatchers.IO) {
         accountRepository.getDatabase(npub).dao().getAppName(key)?.let(::sanitizeAppName)?.ifBlank { null }
     }

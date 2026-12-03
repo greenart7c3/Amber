@@ -22,7 +22,6 @@ import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.ui.navigation.Route
 import com.greenart7c3.nostrsigner.ui.theme.fromHex
 
-/** The person icon of an account without a picture, ringed in the account's color; [modifier] comes after the ring. */
 @Composable
 fun AccountPlaceholderIcon(
     account: Account,

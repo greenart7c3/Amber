@@ -19,11 +19,6 @@ internal enum class AccountPrefKeys(val key: String) {
     BACKUP_APPLICATIONS("backup_applications"),
 }
 
-/**
- * What Amber remembers per account besides its key: backup consent, relay list and fetch
- * times, in the account's preference file (`prefs_<npub>`). Renaming one of its keys
- * (`AccountPrefKeys`) loses the stored value.
- */
 object AccountPreferences {
     fun getBackupApplications(context: Context, npub: String): Boolean = accountPreferences(context, npub).getBoolean(AccountPrefKeys.BACKUP_APPLICATIONS.key, false)
 
@@ -56,7 +51,6 @@ object AccountPreferences {
         accountPreferences(context, npub).edit { putLong(AccountPrefKeys.LAST_METADATA_UPDATE.key, time) }
     }
 
-    /** created_at of the kind-0 event the account's name/picture were last taken from. */
     fun getMetadataCreatedAt(context: Context, npub: String): Long = accountPreferences(context, npub).getLong(AccountPrefKeys.METADATA_CREATED_AT.key, 0)
 
     fun setMetadataCreatedAt(context: Context, npub: String, createdAt: Long) {
@@ -64,5 +58,4 @@ object AccountPreferences {
     }
 }
 
-/** Whether any saved account agreed to publish its application backup (the daily worker runs only then). */
 fun anyAccountBackupEnabled(context: Context): Boolean = SavedAccounts.all(context).any { AccountPreferences.getBackupApplications(context, it.npub) }

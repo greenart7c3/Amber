@@ -6,14 +6,8 @@ import java.security.SecureRandom
 
 private val random = SecureRandom()
 
-/** A random secret binding a nostrconnect pairing to this connection. */
 fun randomSecret(): String = ByteArray(16).apply { random.nextBytes(this) }.joinToString("") { "%02x".format(it) }
 
-/**
- * The `nostrconnect://` URI a client shows to Amber. Quartz builds and encodes
- * it (and parses it back), so client and signer agree on how a name with `+`,
- * `&` or a space survives the trip.
- */
 fun buildNostrConnectUri(
     clientPubKey: String,
     relays: List<String>,

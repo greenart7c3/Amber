@@ -60,7 +60,6 @@ class ClearLogsWorker(appContext: Context, workerParams: WorkerParameters) : Cor
     }
 
     companion object {
-        /** Cleans up once now and then every day; KEEP leaves a run or schedule that already exists alone. */
         fun schedule(context: Context) {
             val workManager = WorkManager.getInstance(context)
             workManager.enqueueUniqueWork(

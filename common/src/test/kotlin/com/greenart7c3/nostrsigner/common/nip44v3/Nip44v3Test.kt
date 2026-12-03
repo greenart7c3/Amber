@@ -98,14 +98,8 @@ class Nip44v3Test {
         }
     }
 
-    @Suppress("NoComments")
     @Test
     fun `decrypt-only vectors with non-standard padding decrypt correctly`() {
-        // The spec allows ciphertexts whose padding length differs from the one
-        // our encryptor would produce (the standard padding algorithm is a
-        // SHOULD, not a MUST). We must still decrypt them, validating only that
-        // the padding bytes are zero. These are decrypt-only because re-encrypting
-        // would yield the canonical padding length and a different ciphertext.
         val vectors = loadVectors().section("decrypt_only")
         assertNotNull("decrypt_only section missing", vectors)
         for ((idx, v) in vectors.withIndex()) {

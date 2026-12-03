@@ -47,17 +47,13 @@ data class SettingsUiState(
     val torMode: TorMode,
     val killSwitch: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    /** False on builds without the updater (offline, F-Droid). */
     val canUpdate: Boolean = false,
-    /** The newer release, when there is one. */
     val availableVersion: String? = null,
     val isLoading: Boolean = true,
     val status: String = "",
     val databaseSizeMb: String = "",
 )
 
-/** The Settings home: database size, clearing old entries, Tor, theme and the kill switch. */
-@Suppress("LongParameterList")
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModel(
     private val appContext: Context,
@@ -96,7 +92,6 @@ class SettingsViewModel(
         }
     }
 
-    /** Re-reads what other screens may have changed while this one sat in the back stack. */
     fun refresh() {
         settingsReplacedByReloads.value = settingsStore.settings
         _state.update { it.copy(torMode = settingsStore.settings.torMode) }
@@ -106,7 +101,6 @@ class SettingsViewModel(
         }
     }
 
-    /** Deletes history and logs older than a week for every account, then reconnects with the current relays. */
     fun clearOldEntries() {
         appScope.launch {
             _state.update { it.copy(isLoading = true) }
@@ -151,7 +145,6 @@ class SettingsViewModel(
     }
 
     companion object {
-        @Suppress("LongParameterList")
         fun factory(
             appContext: Context,
             settingsStore: SettingsStore,

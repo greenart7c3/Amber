@@ -5,15 +5,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 import jdk.net.ExtendedSocketOptions
 
-/**
- * Whether the peer of a Unix-domain socket runs as the same OS user that owns
- * [socketPath] (the socket Amber created). Peer credentials exist on Linux and
- * macOS, and there any failure to read or compare them refuses the peer.
- * Windows has none for AF_UNIX; the owner-only socket under the user's
- * profile is the guard there, so a socket without the option is accepted.
- */
 @Suppress("NoComments")
-internal fun isSameUserPeer(client: SocketChannel, socketPath: Path): Boolean = ExtendedSocketOptions.SO_PEERCRED !in client.supportedOptions() ||
-    runCatching {
-        client.getOption(ExtendedSocketOptions.SO_PEERCRED).user().name == Files.getOwner(socketPath).name
-    }.getOrDefault(false)
+internal fun isSameUserPeer(client: SocketChannel, socketPath: Path): Boolean = // Windows AF_UNIX lacks SO_PEERCRED; the owner-only socket under the user profile guards access there.
+    ExtendedSocketOptions.SO_PEERCRED !in client.supportedOptions() ||
+        runCatching {
+            client.getOption(ExtendedSocketOptions.SO_PEERCRED).user().name == Files.getOwner(socketPath).name
+        }.getOrDefault(false)

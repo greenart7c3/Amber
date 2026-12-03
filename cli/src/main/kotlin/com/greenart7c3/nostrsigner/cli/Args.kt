@@ -1,10 +1,5 @@
 package com.greenart7c3.nostrsigner.cli
 
-/**
- * One parsed command line: the command, its positional arguments and the flags
- * that appeared anywhere on the line (`auth sign-event --json` and
- * `auth --json sign-event` mean the same).
- */
 class Args internal constructor(
     val command: String?,
     val positionals: List<String>,

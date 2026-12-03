@@ -26,6 +26,7 @@ complexity:
   LongParameterList:
     active: true
     allowedFunctionParameters: 8
+    allowedConstructorParameters: 8
     ignoreDefaultParameters: true
     # A screen's parameters are data, not decisions; the Compose convention
     # also wants modifier and trailing slots there.

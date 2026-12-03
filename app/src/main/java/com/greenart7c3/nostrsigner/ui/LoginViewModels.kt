@@ -24,10 +24,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * The key pair of a typed key ([key]: ncryptsec with [password], nsec, a recovery phrase
- * at [accountIndex], or hex), or null with the reason it was refused.
- */
 fun parseLoginKey(key: String, password: String, accountIndex: Long = 0): Pair<KeyPair?, String> = try {
     val keyPair = when {
         key.startsWith("ncryptsec") -> KeyPair(Hex.decode(Nip49().decrypt(key, password)))
@@ -42,7 +38,6 @@ fun parseLoginKey(key: String, password: String, accountIndex: Long = 0): Pair<K
 
 internal fun normalizeKeyInput(text: String): String = text.filter { it.code in 33..126 || it.code == 32 }.lowercase().trim()
 
-/** The "add a key" page: checks the typed key or recovery phrase and logs in with it. */
 class AddKeyViewModel(
     private val appScope: CoroutineScope,
 ) : ViewModel() {
@@ -94,7 +89,6 @@ class AddKeyViewModel(
     }
 }
 
-/** A freshly generated account: its recovery phrase and the key pair derived from it. */
 class NewKey(val seedWords: Set<String>, val keyPair: KeyPair)
 
 internal fun generateNewKey(): NewKey {
@@ -105,13 +99,10 @@ internal fun generateNewKey(): NewKey {
     return NewKey(seedWords, KeyPair(privKey = Nip06().privateKeyFromMnemonic(seedWords.joinToString(" "))))
 }
 
-/** The "generate a new key" page: draws the new account's key and creates the account. */
 class SignUpViewModel(
     private val appScope: CoroutineScope,
 ) : ViewModel() {
     private val _newKey = MutableStateFlow<NewKey?>(null)
-
-    /** Null while the key is being drawn, and again once the account holds it. */
     val newKey: StateFlow<NewKey?> = _newKey.asStateFlow()
 
     init {
@@ -134,7 +125,6 @@ class SignUpViewModel(
     }
 }
 
-/** The first page: restoring accounts from an exported backup file. */
 class AccountImportViewModel(
     private val appContext: Context,
     private val appScope: CoroutineScope,
@@ -146,13 +136,10 @@ class AccountImportViewModel(
     val progress: StateFlow<String> = _progress.asStateFlow()
 
     private val _failedLines = MutableStateFlow<List<Int>>(emptyList())
-
-    /** The backup lines that could not be restored; the error dialog shows while non-empty. */
     val failedLines: StateFlow<List<Int>> = _failedLines.asStateFlow()
 
     private var finishAfterError: (() -> Unit)? = null
 
-    /** Restores the backup at [uri]; [onImported] gets whether Amber had accounts before. */
     fun import(uri: Uri, password: String, onImported: (hadAccounts: Boolean) -> Unit) {
         appScope.launch {
             val hadAccounts = AccountStorage.all(appContext).isNotEmpty()

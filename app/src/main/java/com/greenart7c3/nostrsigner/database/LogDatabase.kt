@@ -24,11 +24,9 @@ abstract class LogDatabase : RoomDatabase() {
 
     abstract fun cleanupDao(): LogCleanupDao
 
-    /** Set by [getDatabase]; [LogDao.insertLogIfEnabled] honors its privacy mode. */
     lateinit var settingsStore: SettingsStore
 
     companion object {
-        /** On-disk name of [npub]'s database, also used to delete it at logout. */
         fun fileName(npub: String) = "log_db_$npub"
 
         val migration_1_2 = object : Migration(1, 2) {

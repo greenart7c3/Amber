@@ -51,11 +51,6 @@ fun getTrustLevelLabel(level: TrustLevel): String = when (level) {
     TrustLevel.UNKNOWN -> stringResource(Res.string.trust_unknown)
 }
 
-/**
- * A badge displaying the trust score with color-coding.
- * Shows the numeric score and optionally a label.
- * Renders nothing when trust scores are disabled in the settings or on the offline flavor.
- */
 @Composable
 fun TrustScoreBadge(
     score: Int?,

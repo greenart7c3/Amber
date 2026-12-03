@@ -1,6 +1,5 @@
 package com.greenart7c3.nostrsigner.common
 
-/** The operation a request asks the signer for, on every request path of both apps. */
 enum class SignerType {
     CONNECT,
     SIGN_EVENT,
@@ -19,7 +18,6 @@ enum class SignerType {
     LOGOUT,
 }
 
-/** How a NIP-46 client encrypts its requests, and so how the response is encrypted. */
 enum class EncryptionType {
     NIP44,
     NIP04,

@@ -25,7 +25,6 @@ import com.greenart7c3.nostrsigner.desktop.core.PendingBunkerRequest
 import com.greenart7c3.nostrsigner.desktop.core.rememberTypeDisplayOrder
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/** Options picked on a connect request card (mirrors Android's BunkerConnectRequestScreen). */
 data class ConnectChoice(
     val signPolicy: Int,
     val granted: List<Permission>,
@@ -33,7 +32,6 @@ data class ConnectChoice(
     val deleteAfter: DeleteAfterType = DeleteAfterType.NEVER,
 )
 
-/** One app's requests of one kind in the batch screen (mirrors Android's RequestGroupKey). */
 data class RequestGroup(
     val type: SignerType,
     val kind: Int?,
@@ -43,20 +41,13 @@ data class RequestGroup(
     val id: String get() = requests.first().let { "${it.account.npub}:${it.localKey}:$type:$kind:${content?.type}:${content?.eventKind}" }
 }
 
-/** The requests one connection (client key, per account) has in the batch screen. */
 data class RequestApp(val groups: List<RequestGroup>) {
     val first: PendingBunkerRequest get() = groups.first().requests.first()
     val requests: List<PendingBunkerRequest> get() = groups.flatMap { it.requests }
 }
 
-/**
- * The request shown on its own, like Android: a pending connect (it needs the
- * account and replace choices only the single card has), else the only request.
- * Null means several requests: the batch screen.
- */
 fun singleRequest(pending: List<PendingBunkerRequest>): PendingBunkerRequest? = pending.firstOrNull { it.type == SignerType.CONNECT } ?: pending.singleOrNull()
 
-/** Batch screen layout: per app in arrival order, then per request type, sorted like Android's groupRequests. */
 fun batchApps(pending: List<PendingBunkerRequest>): List<RequestApp> = pending
     .filter { it.type != SignerType.CONNECT }
     .groupBy { it.account.npub to it.localKey }
@@ -69,23 +60,12 @@ fun batchApps(pending: List<PendingBunkerRequest>): List<RequestApp> = pending
         )
     }
 
-/** The requests on screen, in display order: what ↑/↓ and the shortcuts act on. */
 fun displayedRequests(pending: List<PendingBunkerRequest>): List<PendingBunkerRequest> = singleRequest(pending)?.let(::listOf) ?: batchApps(pending).flatMap { it.requests }
 
-/**
- * Navigation state, hoisted out of the composition so the window-level
- * keyboard handler (and the tray) can drive it.
- */
 object UiState {
     val currentRoute = MutableStateFlow<Route>(Route.Applications)
-
-    /** null = list; non-null = the application detail screen for that key. */
     val selectedApplication = MutableStateFlow<String?>(null)
-
-    /** Request id the keyboard is acting on in the incoming-requests list. */
     val selectedRequestId = MutableStateFlow<String?>(null)
-
-    /** Request whose "See details" dialog is open; shortcuts pause meanwhile. */
     val detailsRequestId = MutableStateFlow<String?>(null)
 
     fun navigate(route: Route) {
@@ -93,7 +73,6 @@ object UiState {
         currentRoute.value = route
     }
 
-    /** The selected request on screen, falling back to the first one shown. */
     fun selectedRequest(): PendingBunkerRequest? {
         val shown = displayedRequests(AmberDesktop.engine.pending.value)
         return shown.firstOrNull { it.queueKey == selectedRequestId.value } ?: shown.firstOrNull()
@@ -106,7 +85,6 @@ object UiState {
         selectedRequestId.value = pending[(current + delta).coerceIn(0, pending.size - 1)].queueKey
     }
 
-    /** Drops selection/remember state for requests that no longer exist. */
     fun pruneRequestState(pending: List<PendingBunkerRequest>) {
         val ids = pending.map { it.queueKey }.toSet()
         if (selectedRequestId.value !in ids) {
@@ -130,13 +108,7 @@ object UiState {
     }
 }
 
-/** The keys that edit the selected request on the incoming-requests screen, applied to its batch group where one exists. */
 object RequestKeyboard {
-    /**
-     * Space on the batch screen: flips the selected request between Approve and
-     * Deny. With [wholeGroup] (Shift+Space) the selected request's section, like
-     * its checkbox: all approved -> deny all, otherwise approve all.
-     */
     fun toggleSelectedBatchApproval(wholeGroup: Boolean = false): Boolean {
         if (singleRequest(AmberDesktop.engine.pending.value) != null) return false
         val request = UiState.selectedRequest()?.takeIf { it.queueKey in BatchDecisions.batchApproved.value } ?: return false
@@ -151,10 +123,6 @@ object RequestKeyboard {
         return batchApps(pending).flatMap { it.groups }.firstOrNull { request in it.requests }?.requests ?: listOf(request)
     }
 
-    /**
-     * ←/→ on the selected request: cycles "Delete after" on a connect request
-     * (connect approvals are always remembered), else the "Remember" duration.
-     */
     fun cycleRememberChoice(delta: Int) {
         val request = UiState.selectedRequest() ?: return
         if (request.type == SignerType.CONNECT) {
@@ -169,24 +137,18 @@ object RequestKeyboard {
         RequestChoices.setGroupRemember(choiceTargets(request), order[next])
     }
 
-    /** 1–3 on a selected connect request: picks the sign policy (0 basic, 1 manual, 2 full trust). */
     fun setSelectedSignPolicy(policy: Int): Boolean {
         val request = UiState.selectedRequest()?.takeIf { it.type == SignerType.CONNECT } ?: return false
         RequestChoices.setConnectChoice(request.queueKey, RequestChoices.connectChoiceFor(request).copy(signPolicy = policy))
         return true
     }
 
-    /** D on a selected request: opens its details, when it has any. */
     fun showSelectedDetails(): Boolean {
         val request = UiState.selectedRequest()?.takeIf { RequestDetails.of(it) != null } ?: return false
         UiState.detailsRequestId.value = request.queueKey
         return true
     }
 
-    /**
-     * S on a selected encrypt/decrypt request: toggles its "Encryption scope"
-     * (this method / kind only <-> all methods / kinds).
-     */
     fun toggleSelectedScope(): Boolean {
         val request = UiState.selectedRequest()?.takeIf { it.hasScopeChoice } ?: return false
         val next = if (RequestChoices.scopeChoiceFor(request) == EncryptionScope.ALL) EncryptionScope.SPECIFIC else EncryptionScope.ALL
@@ -194,7 +156,6 @@ object RequestKeyboard {
         return true
     }
 
-    /** The A key on a selected connect request: cycles the account it will be saved under. */
     fun cycleSelectedAccount(): Boolean {
         val request = UiState.selectedRequest()?.takeIf { it.canSwitchAccount } ?: return false
         val npubs = AccountsStore.accounts.value.map { it.npub }
@@ -206,38 +167,14 @@ object RequestKeyboard {
     }
 }
 
-/** True on macOS, where shortcuts use ⌘ instead of Ctrl. */
 val isMacOs: Boolean = System.getProperty("os.name").lowercase().contains("mac")
 
-/** Human-readable shortcut label, e.g. "⌘1" on macOS or "Ctrl+1" elsewhere. */
 fun shortcutLabel(key: String, shift: Boolean = false): String = buildString {
     append(if (isMacOs) "⌘" else "Ctrl+")
     if (shift) append(if (isMacOs) "⇧" else "Shift+")
     append(key)
 }
 
-/**
- * Window-level keyboard shortcuts:
- * - Ctrl/⌘ 1–4: switch between the sidebar sections
- * - ↑/↓ (incoming requests): select a pending request
- * - ←/→ (incoming requests): cycle the selected request's "Remember" choice
- *   (on a connect request: its "Delete after" choice)
- * - 1/2/3 (connect request): basic / manual / full-trust sign policy
- * - A (connect request): cycle the account the connection is saved under
- * - Space (several requests): toggle the selected request between Approve and Deny
- * - Shift Space (several requests): approve or deny the selected request's whole section
- * - S (encrypt/decrypt request): toggle the encryption scope (this method or
- *   kind only / all methods or kinds)
- * - Ctrl/⌘ Enter: approve the selected request with the chosen duration
- *   (several requests: Confirm the batch; ←/→ and S then set the whole group)
- * - Ctrl/⌘ Shift Enter: reject the selected request
- * - Ctrl/⌘ L: lock (when a passphrase is set)
- * - Ctrl/⌘ M or W: hide the window (to the tray when enabled)
- * - Ctrl/⌘ Q: quit
- * - Escape: leave the application detail screen
- *
- * Returns true when the event was consumed.
- */
 fun handleShortcut(
     event: KeyEvent,
     hideWindow: () -> Unit,

@@ -9,13 +9,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-/**
- * Clicking a Linux notification must open Amber: notify() sends an actionable
- * notify-send (--wait --action) and runs the callback when the default action
- * fires (the fallback used when the D-Bus path is unavailable, forced here
- * with an unreachable bus). Enabled only when the harness provides a
- * recording+clicking stub.
- */
 class NotifierActionTest {
     @Test
     fun clickingTheNotificationRunsTheCallback() {

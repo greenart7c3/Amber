@@ -91,16 +91,6 @@ private fun measureIntentParcelBytes(intent: Intent): Int {
     }
 }
 
-/**
- * Empty service hosted in `:intent` so Amber's main process can keep `:intent` warm.
- *
- * When `:intent` is cold and receives an oversized (>508 KB) Intent, Android's
- * `finishAttachApplicationInner` kills the new process with `"error during init"` without
- * finishing the `ActivityRecord`, leaving an invisible resumed trampoline on top of the
- * calling app until the user presses Back or Home. Keeping `:intent` warm guarantees the
- * existing process fails first and the retry hits `2nd-crash`, which cleanly finishes the
- * `ActivityRecord` and resumes the caller.
- */
 class IntentTrampolineKeepAliveService : Service() {
     private val binder = Binder()
 
@@ -181,14 +171,6 @@ internal class IntentTrampolineWarmup(
     }
 }
 
-/**
- * Isolated entry activity for external `nostrsigner:` / `nostrconnect:` intents.
- *
- * Runs in `:intent` so an oversized incoming Intent (508 KB–1 MB, which passes synchronous
- * `startActivity` in the caller and then fails `system_server`'s oneway `scheduleTransaction`)
- * can only kill this disposable process instead of tearing down Amber's main process,
- * `SignerProvider`, `ConnectivityService`, or the calling app.
- */
 class IntentTrampolineActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

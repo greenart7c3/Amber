@@ -94,15 +94,11 @@ class ZapstoreUpdater(
         scope.launch { processMessagesInArrivalOrder() }
     }
 
-    @Suppress("NoComments")
     private suspend fun processMessagesInArrivalOrder() {
         for ((relay, msg) in messagesInArrivalOrder) {
             when (msg) {
                 is EventMessage if msg.subId == releaseSubId -> processReleaseEvent(msg.event)
                 is EventMessage if msg.subId == fileSubId -> processFileEvent(msg.event)
-                // Each relay answers on its own schedule, so a phase only ends once every relay
-                // has sent EOSE (or on the timeout): pre-releases are never on the zapstore relay,
-                // and its early empty EOSE must not end the check before the other relays answer.
                 is EoseMessage if msg.subId == releaseSubId -> {
                     pendingReleaseEose.remove(relay)
                     if (pendingReleaseEose.isEmpty()) onReleaseEose()
@@ -150,11 +146,7 @@ class ZapstoreUpdater(
         startTimeout()
     }
 
-    @Suppress("NoComments")
     private fun latestReleaseFilter(updateChannel: UpdateChannel): Filter {
-        // Stable releases are on every relay, pre-releases (channel "beta") on every relay
-        // except the zapstore one. Stable asks for the main channel only: with limit 1, the
-        // others would otherwise return a newer pre-release that processReleaseEvent then drops.
         val tags = if (updateChannel == UpdateChannel.STABLE) {
             mapOf("i" to listOf(APP_IDENTIFIER), "c" to listOf(STABLE_CHANNEL))
         } else {
@@ -213,12 +205,6 @@ class ZapstoreUpdater(
         }
     }
 
-    /**
-     * The authors filter is only a request to the relay, which may ignore it.
-     * The release is the trust root for the URL, hash and file event ids, so it
-     * must be signed by the developer key, not just validly signed by anyone.
-     */
-    @Suppress("NoComments")
     private fun isTrustedRelease(event: Event): Boolean {
         if (event.pubKey != Amber.DEVELOPER_HEX_KEY) {
             AmberLog.w(Amber.TAG, "ZapstoreUpdater: ignoring release event ${event.id} from ${event.pubKey}")
@@ -233,8 +219,6 @@ class ZapstoreUpdater(
 
     private fun isForThisApp(tags: Array<Array<String>>): Boolean = tags.tagValue("d").orEmpty().startsWith(APP_IDENTIFIER) || tags.tagValue("i").orEmpty() == APP_IDENTIFIER
 
-    /** The relay may ignore the `c` tag in the filter, so a beta release is dropped here for stable users. */
-    @Suppress("NoComments")
     private suspend fun isOnUpdateChannel(tags: Array<Array<String>>): Boolean {
         val isBeta = tags.tagValue("c").equals("beta", ignoreCase = true)
         val settings = withContext(Dispatchers.IO) {
@@ -352,10 +336,7 @@ class ZapstoreUpdater(
         }
     }
 
-    @Suppress("NoComments")
     private suspend fun downloadApk(context: Context, release: ZapstoreRelease): File? {
-        // The hash from the developer-signed release is the only integrity check on
-        // the download; without it, fail closed rather than install unverified bytes.
         val expectedHash = release.hash?.removePrefix("sha256:") ?: run {
             AmberLog.e(Amber.TAG, "ZapstoreUpdater: release ${release.version} has no hash; refusing to download")
             return null
@@ -373,7 +354,6 @@ class ZapstoreUpdater(
             return null
         }
 
-        // Safe call needed: the offline flavor compiles against OkHttp 4, where body is nullable
         @Suppress("USELESS_ELVIS")
         val body = response.body ?: return null
         val contentLength = body.contentLength()

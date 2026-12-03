@@ -6,11 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-/**
- * End-to-end check that on Linux [Notifier.notify] shells out to the
- * freedesktop `notify-send`. Enabled only when the harness has put a
- * recording stub named `notify-send` first on PATH and set AMBER_NOTIFY_OUT.
- */
 class NotifierFunctionalTest {
     @Test
     fun linuxNotifyInvokesNotifySendWithSummaryAndBody() {

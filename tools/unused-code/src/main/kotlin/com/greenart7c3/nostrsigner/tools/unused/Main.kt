@@ -3,11 +3,6 @@ package com.greenart7c3.nostrsigner.tools.unused
 import java.io.File
 import kotlin.system.exitProcess
 
-/**
- * `Main <root> <module>... [-- <token dir>...]`: analyzes every module's
- * `src/` tree, and reads identifiers from the [TOKEN_EXTENSIONS] files in the
- * modules and in the token directories (sources the JNI side calls by name).
- */
 fun main(args: Array<String>) {
     val root = File(args.first())
     val split = args.indexOf("--").takeIf { it >= 0 } ?: args.size

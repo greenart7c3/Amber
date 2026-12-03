@@ -22,14 +22,6 @@ private val ALWAYS_GRANTED_ON_CONNECT = listOf(SignerType.GET_PUBLIC_KEY, Signer
 
 private val PendingBunkerRequest.isConnect: Boolean get() = request is BunkerRequestConnect || type == SignerType.CONNECT
 
-/**
- * Mirrors `BunkerRequestUtils.sendResult`. Runs on the engine's
- * application scope (a SupervisorJob), never the caller's — approving
- * removes the request card from the UI, so a caller-scoped coroutine would
- * be canceled mid-flight (during the publish retry/backoff) before the
- * relay response is ever sent. Returns the [Job] so callers/tests can
- * await completion if they need to.
- */
 fun BunkerEngine.approve(
     req: PendingBunkerRequest,
     rememberType: RememberType,
@@ -40,11 +32,6 @@ fun BunkerEngine.approve(
     encryptionScope: EncryptionScope = req.defaultScope,
 ): Job = scope.launch { doApprove(req, rememberType, grantedPermissions, signPolicy, deleteAfter, accountNpub, encryptionScope) }
 
-/**
- * Mirrors `BunkerRequestUtils.sendRejection`. Runs on the application
- * scope for the same reason as [approve] — the rejection response must be
- * published even though the request card is gone.
- */
 fun BunkerEngine.reject(
     req: PendingBunkerRequest,
     rememberType: RememberType,

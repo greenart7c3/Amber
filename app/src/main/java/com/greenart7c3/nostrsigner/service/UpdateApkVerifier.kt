@@ -7,13 +7,6 @@ import android.os.Build
 import java.io.File
 import java.security.MessageDigest
 
-/**
- * Checks that a downloaded update APK is Amber itself before the system
- * installer is opened: same package name, and a signing certificate shared
- * with the installed app (either side's rotation lineage counts, so a planned
- * key rotation still updates). Without this, a release pointing at a
- * differently packaged look-alike would be offered as an "Amber update".
- */
 object UpdateApkVerifier {
     fun isTrustedUpdate(
         installedPackage: String,

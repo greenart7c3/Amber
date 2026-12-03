@@ -1,9 +1,5 @@
 package com.greenart7c3.nostrsigner.common
 
-/**
- * NIP-04/NIP-44 encrypt and decrypt: granted per content type (DECRYPT_CLEAR_TEXT, …) or
- * for the whole NIP (NIP44_DECRYPT), as the user chooses.
- */
 val contentScopedSignerTypes = setOf(
     SignerType.NIP04_ENCRYPT,
     SignerType.NIP44_ENCRYPT,
@@ -11,10 +7,6 @@ val contentScopedSignerTypes = setOf(
     SignerType.NIP44_DECRYPT,
 )
 
-/**
- * A remembered decision, as both apps store it: Android in `ApplicationPermissionsEntity`,
- * the desktop in `AppPermissionRecord`. [rememberType] is the `RememberType` screen code.
- */
 data class Grant(
     val type: String,
     val kind: Int?,
@@ -25,17 +17,8 @@ data class Grant(
     val relay: String = "",
 )
 
-/** The `RememberType` screen code of a decision remembered for good. */
 const val REMEMBER_ALWAYS = 4
 
-/**
- * The grants approving a connection with [signPolicy] gives: [basic] for "approve basic
- * actions" (0), the [checked] requested permissions for "manually approve" (1), and none
- * for "fully trust" (2), which needs none; null for an unknown policy. A requested
- * permission is stored under every type the request path looks it up by
- * ([expandPermissionTypes]), accepted for good, and one already stored ([isStored], by
- * type and kind) is not added again.
- */
 fun signPolicyGrants(
     signPolicy: Int,
     basic: List<RequestedPermission>,
@@ -59,22 +42,10 @@ fun signPolicyGrants(
     return grants
 }
 
-/**
- * Remembering the user's decision on one request: the [grant] to store, and which stored
- * grants it replaces ([replaces]).
- */
 data class RememberedGrant(val grant: Grant, private val otherScopeType: String?) {
-    /** Whether a stored grant of [type], [kind] and [relay] gives way to [grant] ([replacesGrant]). */
     fun replaces(type: String, kind: Int?, relay: String): Boolean = replacesGrant(grant.type, grant.kind, grant.relay, otherScopeType, type, kind, relay)
 }
 
-/**
- * A connection's grants once an approval whose reply never reached the client is taken
- * back: [current] (re-read, so a change made while the reply was retried survives)
- * without what approving added ([after] but not [before]), plus what it replaced
- * ([before] but not [after]) that is not there already. Only what the approval changed
- * is undone; grants from before it stay.
- */
 fun <G> revertedGrants(current: List<G>, before: List<G>, after: List<G>): List<G> {
     val added = (after - before.toSet()).toSet()
     val replaced = before - after.toSet()
@@ -82,21 +53,8 @@ fun <G> revertedGrants(current: List<G>, before: List<G>, after: List<G>): List<
     return restored + replaced.filterNot { it in restored }
 }
 
-/**
- * The key a connect's connection goes back to when the approval of the connect is taken
- * back: a bunker:// connection waits again under its [secret]; a nostrconnect:// one
- * ([isNostrConnectUri]), or one without a secret, is only deleted (null).
- */
 fun revertedConnectKey(isNostrConnectUri: Boolean, secret: String): String? = secret.takeIf { !isNostrConnectUri && it.isNotBlank() }
 
-/**
- * The grant remembering the decision ([accepted]) on a request of [type] with
- * [rememberType] (the `RememberType` screen code), from [now]. For NIP-04/NIP-44
- * encrypt/decrypt ([contentScopedSignerTypes]) it is the whole-NIP type when
- * [wholeNip], else the request's [contentType] (DECRYPT_CLEAR_TEXT, …), and it replaces
- * the grant of the other scope; any other type is stored under its own name. [kind]
- * (an event kind, or a NIP-44 v3 context kind) and [relay] (a relay auth's) narrow it.
- */
 fun rememberedGrant(
     type: SignerType,
     contentType: String,

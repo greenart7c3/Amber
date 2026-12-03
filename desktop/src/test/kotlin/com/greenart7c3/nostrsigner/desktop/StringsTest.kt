@@ -52,10 +52,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The shared :commonsui strings as Compose resources, the language selection
- * and the ported event-kind descriptions.
- */
 class StringsTest {
     private val original = Locale.getDefault()
 
@@ -82,11 +78,8 @@ class StringsTest {
         }
     }
 
-    @Suppress("NoComments")
     @Test
     fun everyShippedLanguageHasItsTranslation() {
-        // Includes the languages selected without their region (it, ko, vi)
-        // and Indonesian, stored as "in" but "id" (values-id) on Java 17+.
         assertTranslatedEverywhere(Res.string.event_kind_1)
     }
 

@@ -49,11 +49,8 @@ class AutoStartTest {
         assertTrue(unit.contains("ExecStart=\"/opt/My Apps/Amber/bin/Amber\""))
     }
 
-    @Suppress("NoComments")
     @Test
     fun unitEscapesSystemdSpecialsInQuotedPaths() {
-        // systemd(5): inside double quotes \ and " are escaped with a
-        // backslash; $ would start variable expansion and % a specifier.
         val unit = AutoStart.unitContent($$"/opt/My \"Apps\"/Am\\ber$1/bin/Amber")
         assertTrue(unit.contains($$"ExecStart=\"/opt/My \\\"Apps\\\"/Am\\\\ber\\$1/bin/Amber\""))
     }

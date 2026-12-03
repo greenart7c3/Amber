@@ -22,11 +22,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 
-/**
- * Which file events of a release become the update: Android APKs only, and no build
- * for another platform. (A release signed by the developer key, which a test cannot
- * sign, is what records the version of its file events; the test sets it directly.)
- */
 class ZapstoreUpdaterFileTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 

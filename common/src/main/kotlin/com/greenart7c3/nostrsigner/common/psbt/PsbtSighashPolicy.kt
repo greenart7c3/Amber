@@ -6,19 +6,6 @@ import com.vitorpamplona.quartz.nipBCOnchainZaps.psbt.inputSighashType
 import com.vitorpamplona.quartz.nipBCOnchainZaps.psbt.inputTapInternalKey
 import com.vitorpamplona.quartz.nipBCOnchainZaps.psbt.inputTapKeySig
 
-/**
- * Refuses to sign a PSBT whose requester-chosen sighash type would let the
- * signature skip the outputs shown in the approval sheet.
- *
- * Quartz's PsbtSigner signs with whatever PSBT_IN_SIGHASH_TYPE the requester
- * set. SIGHASH_NONE, SIGHASH_SINGLE and the ANYONECANPAY variants do not commit
- * to every output, so the requester could rewrite the outputs after approval
- * and the signature would still be valid. Only SIGHASH_DEFAULT and SIGHASH_ALL
- * bind the signature to exactly the transaction the user approved.
- *
- * The inputs checked are the ones PsbtSigner would sign: key-path inputs whose
- * internal key is the account's x-only key and that carry no signature yet.
- */
 object PsbtSighashPolicy {
     fun requireCommitsToAllOutputs(psbtHex: String, xOnlyPubKey: ByteArray) {
         val psbt = Psbt.parse(psbtHex)

@@ -2,10 +2,6 @@ package com.greenart7c3.nostrsigner.database
 
 import androidx.paging.PagingSource
 
-/**
- * The cached path's [ApplicationListDao]. It caches nothing: [getAllWithLocalKey] drops connections
- * past their `deleteAfter` lifetime, and every other method passes straight through to the delegate.
- */
 class CachingApplicationListDao(
     private val delegate: ApplicationListDao,
 ) : ApplicationListDao {

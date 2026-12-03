@@ -2,12 +2,6 @@ package com.greenart7c3.nostrsigner.service
 
 import androidx.collection.LruCache
 
-/**
- * Bounded cache of "$npub-$key" -> display name. Previously an unbounded
- * ConcurrentHashMap; long-running sessions with many connecting apps were
- * leaking memory here. The size cap is conservative — names are short, but
- * the cache grows with every external app the user has ever interacted with.
- */
 object ApplicationNameCache {
     private const val MAX_ENTRIES = 256
 

@@ -16,12 +16,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * Runs with no Amber activity open, so the app does not hold input focus, the
- * same as a user who copied a secret and switched to another app to paste it.
- * On Android 10+ an unfocused app cannot read the clipboard; the test reads it
- * back through the shell's READ_CLIPBOARD_IN_BACKGROUND permission instead.
- */
 @RunWith(AndroidJUnit4::class)
 class SensitiveClipboardTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -74,9 +68,7 @@ class SensitiveClipboardTest {
         assertNull(readClipboardText())
     }
 
-    @Suppress("NoComments")
     companion object {
-        // Hidden system permission held by the shell, not in the public SDK.
         private const val READ_CLIPBOARD_IN_BACKGROUND = "android.permission.READ_CLIPBOARD_IN_BACKGROUND"
         private const val SECRET = "nsec1syntheticsecretfortestingonly000000000000000000000000000"
     }

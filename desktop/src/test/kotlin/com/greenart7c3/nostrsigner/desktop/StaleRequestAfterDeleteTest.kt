@@ -28,10 +28,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/**
- * A request queued for approval must not bring its app back when the user
- * deleted the app before answering the card.
- */
 class StaleRequestAfterDeleteTest {
     private val relay = RelayUrlNormalizer.normalizeOrNull("wss://relay.invalid/")!!
 

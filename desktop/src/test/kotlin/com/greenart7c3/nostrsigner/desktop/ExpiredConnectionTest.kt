@@ -21,11 +21,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * A connection whose "delete after" time has passed must stop working at
- * once, not only when the prune loop (every 15 s, and never while locked)
- * gets to it.
- */
 class ExpiredConnectionTest {
     private val relay = RelayUrlNormalizer.normalizeOrNull("wss://relay.invalid/")!!
 

@@ -37,12 +37,6 @@ import okhttp3.Request
 import okhttp3.ResponseBody
 import org.jetbrains.skia.Image as SkiaImage
 
-/**
- * Round profile picture of an account (from its kind-0 metadata), falling
- * back to the first letter of its name — the desktop take on the Android
- * `ProfilePictureIcon`. Showing it also kicks off the throttled profile
- * fetch, like Android's `ProfileSubscriptionEffect`.
- */
 @Composable
 fun AccountAvatar(
     npub: String,
@@ -86,10 +80,6 @@ fun AccountAvatar(
     }
 }
 
-/**
- * Downloads and caches profile pictures (memory + an on-disk cache), using
- * the same Tor-aware HTTP routing as the relay sockets.
- */
 object ProfileImages {
     private const val MAX_BYTES = 5L * 1024 * 1024
 

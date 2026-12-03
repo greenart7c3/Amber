@@ -10,10 +10,6 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * `.localhost` and `.local` relay names must never reach the system resolver,
- * which could forward them to unicast DNS outside Tor.
- */
 class MdnsResolverTest {
     @Test
     fun localhostNamesAreLoopbackWithoutAnyLookup() {

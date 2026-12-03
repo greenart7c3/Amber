@@ -19,7 +19,6 @@ private const val MAX_TOR_START_ATTEMPTS = 5
 private const val FIRST_RETRY_PAUSE_SECONDS = 3L
 private val BOOTSTRAP_TIMEOUT_PER_ATTEMPT = 120.seconds
 
-/** Brings the built-in Tor up for the relays, and reconnects them whenever it comes back. */
 class TorStartup(
     private val appContext: Context,
     private val settingsStore: SettingsStore,
@@ -30,20 +29,11 @@ class TorStartup(
 
     private val usesBuiltInTor get() = settingsStore.settings.torMode == TorMode.BUILTIN && !BuildFlavorChecker.isOfflineFlavor()
 
-    /** Starts the built-in Tor when the user chose it; false when it could not start, so the relays must not dial yet. */
-    @Suppress("NoComments")
     suspend fun start(): Boolean {
         reconnectRelaysWheneverTorComesBack()
         if (!usesBuiltInTor) return true
         TorManager.start(appContext, scope)
 
-        // Bounded: when Tor cannot bootstrap (airplane mode, censored
-        // network) an unbounded stop/start cycle restarts the whole
-        // daemon forever, burning battery and data for as long as the
-        // device stays offline. After the last attempt the daemon is
-        // stopped and the Failed notification (Restart action) takes
-        // over; startFunctions() parks on waitIfNeeded() until
-        // Tor actually comes back.
         val ready = startWithBoundedRetries()
         if (!ready) {
             TorManager.stop()
@@ -56,7 +46,6 @@ class TorStartup(
         return ready
     }
 
-    /** Suspends until the built-in Tor runs, when the user chose it. */
     suspend fun waitIfNeeded() {
         if (usesBuiltInTor) {
             TorManager.isRunning.first { it }

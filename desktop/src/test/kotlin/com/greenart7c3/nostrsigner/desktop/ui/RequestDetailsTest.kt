@@ -27,7 +27,6 @@ import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.Test
 
-/** What the incoming-request card summarizes and its "See details" dialog shows. */
 class RequestDetailsTest {
     companion object {
         private lateinit var account: DesktopAccount

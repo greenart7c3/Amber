@@ -1,7 +1,6 @@
 package com.greenart7c3.nostrsigner.relays
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -65,27 +64,23 @@ class AmberRelayStats(
     var available = emptySet<NormalizedRelayUrl>()
     var connected = emptySet<NormalizedRelayUrl>()
 
-    // Counter updates arrive per relay event (NostrClientLoggerListener.onSent),
-    // which can burst at 30+ events/sec and trip Android's per-app notification
-    // rate limit (~5/sec): NotificationManager sheds every update and the status
-    // notification freezes on stale text until the burst ends. Emitting a tick
-    // defers notify() to the debounced collector started in
-    // createNotificationChannel(), so a burst collapses into one notification
-    // update. Connection-state changes keep their own (also debounced)
-    // collectors so connect/disconnect still shows promptly.
     @Suppress("NoComments")
+    // Android NotificationManager sheds updates past ~5/sec, freezing stale text during bursts.
     private val counterTick = MutableSharedFlow<Unit>(
         extraBufferCapacity = 1,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
 
     @OptIn(FlowPreview::class)
-    @SuppressLint("MissingPermission")
     val relayStatus = combine(client.availableRelaysFlow(), client.connectedRelaysFlow()) { available, connected ->
         available to connected
     }.debounce(300.milliseconds).onEach {
         this.available = it.first
         this.connected = it.second
+        notifyRelayStatus()
+    }
+
+    private fun notifyRelayStatus() {
         val notificationManager = NotificationManagerCompat.from(appContext)
         if (ActivityCompat.checkSelfPermission(appContext, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
             createNotification(

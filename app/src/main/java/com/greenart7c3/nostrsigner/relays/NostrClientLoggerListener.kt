@@ -109,12 +109,7 @@ class NostrClientLoggerListener(
         super.onCannotConnect(relay, errorMessage)
     }
 
-    @Suppress("NoComments")
     override fun onSent(relay: IRelayClient, cmdStr: String, cmd: Command, success: Boolean) {
-        // Defense-in-depth (GHSA-8844-q5vh-9j8f, L2): never log raw relay
-        // frames verbatim — they can carry NIP-46 envelopes, DM/gift-wrap
-        // ciphertexts and event content. Log only the command type and the
-        // wire size, which is enough for debugging without leaking payloads.
         AmberLog.d(Amber.TAG, "onSent: ${relay.url.url} success: $success cmd: ${cmd.javaClass.simpleName} bytes: ${cmdStr.toByteArray().size}")
 
         if (cmd is ReqCmd) {
@@ -137,9 +132,7 @@ class NostrClientLoggerListener(
         super.onSent(relay, cmdStr, cmd, success)
     }
 
-    @Suppress("NoComments")
     override suspend fun onIncomingMessage(relay: IRelayClient, msgStr: String, msg: Message) {
-        // Defense-in-depth (GHSA-8844-q5vh-9j8f, L2): log only the message type and wire size, as in onSent.
         AmberLog.d(Amber.TAG, "onIncomingMessage: ${relay.url.url} msg: ${msg.javaClass.simpleName} bytes: ${msgStr.toByteArray().size}")
 
         if (msg is OkMessage) {

@@ -48,13 +48,6 @@ private val INBOX_FALLBACK_RELAYS = listOfNotNull(
     RelayUrlNormalizer.normalizeOrNull("wss://nos.lol/"),
 )
 
-@Suppress("NoComments")
-// HKDF domain separation for the backup encryption key. Payloads are encrypted
-// to a keypair derived from the account key, so a client app holding only a
-// decrypt permission cannot read the publicly stored backup event. Deliberately
-// outside the "nip44kd"/EncryptionKeyDerivation namespace: that is the domain
-// NIP-46/NIP-55 derive_key requests draw from, and an app that could request
-// the backup nonce must never land on the backup key.
 private val BACKUP_KEY_SALT = "amber-app-backup-salt-v1".encodeToByteArray()
 private val BACKUP_KEY_INFO = "amber-app-backup-key".encodeToByteArray()
 private val backupHkdf = Hkdf()
@@ -109,15 +102,6 @@ sealed interface RestoreResult {
     data class Failed(val message: String) : RestoreResult
 }
 
-/**
- * Deterministically derives the backup encryption keypair from the account
- * private key: RFC 5869 HKDF-SHA256 via Quartz's [Hkdf] (the same primitive
- * NIP-44 v3 uses for its key schedule), with a counter-step retry on the
- * near-impossible invalid scalar — the same pattern as Quartz's
- * GeohashKeyDerivation. The keypair is never stored: after a key restore it is
- * re-derived, so only the account secret can decrypt.
- */
-@Suppress("NoComments")
 internal fun backupKeyPair(identityPrivKey: ByteArray): KeyPair {
     val prk = backupHkdf.extract(identityPrivKey, BACKUP_KEY_SALT)
     var counter = 1
@@ -139,7 +123,6 @@ internal fun backupSigner(account: Account): NostrSignerInternal {
 
 private fun Message.ownEvent(subId: String, kind: Int, pubKey: String): Event? = (this as? EventMessage)?.takeIf { it.subId == subId && it.event.kind == kind }?.event?.takeIf { it.pubKey == pubKey }
 
-/** Builds the backup payload of an account's applications, serializes it and decrypts a fetched backup. */
 object ApplicationBackupPayloads {
     suspend fun buildPayload(account: Account, daos: ApplicationDaos): BackupPayload {
         val apps = daos.applicationDao.getAll(account.hexKey)
@@ -181,22 +164,11 @@ object ApplicationBackupPayloads {
 
     fun fromJson(json: String): BackupPayload = AmberJson.decode(json)
 
-    /**
-     * Decrypts backup content with the derived backup key. Legacy backups
-     * encrypted from the account key to itself are deliberately not accepted:
-     * any client holding an encrypt grant can produce that ciphertext through
-     * Amber's own nip44_encrypt, so it cannot prove Amber authored the backup.
-     * Upgraded installs overwrite those replaceable events on their next publish.
-     */
-    @Suppress("NoComments")
     internal suspend fun decryptContent(content: String, account: Account): String? = try {
         val backupSigner = backupSigner(account)
         backupSigner.nip44Decrypt(content, backupSigner.keyPair.pubKey.toHexKey())
     } catch (e: Exception) {
         if (e is CancellationException) throw e
-        // A device-lock refusal is not a decrypt failure: treating it as one
-        // makes callers skip a valid restore or publish an empty backup over
-        // the real one. Rethrow so it surfaces as its own condition.
         if (e is SecurityException || e is IllegalStateException) throw e
         AmberLog.e(Amber.TAG, "ApplicationBackup: failed to decrypt backup payload", e)
         null
@@ -214,12 +186,7 @@ object ApplicationBackupPayloads {
     }
 }
 
-/** Publishes the encrypted backup to the account's relays and fetches the newest one back. */
 object ApplicationBackup {
-    /**
-     * Relays to query when fetching an existing backup:
-     * inbox (NIP-65 read-marker) ∪ aggregator ∪ INBOX_FALLBACK_RELAYS.
-     */
     suspend fun resolveReadRelays(account: Account, client: NostrClient, settingsStore: SettingsStore): Set<NormalizedRelayUrl> {
         val out = mutableSetOf<NormalizedRelayUrl>()
         AGGREGATOR_RELAY?.let { out.add(it) }
@@ -228,11 +195,6 @@ object ApplicationBackup {
         return out
     }
 
-    /**
-     * Relays to publish to: only the user's inbox relays. When the user has not
-     * advertised an inbox list yet, fall back to aggregator + INBOX_FALLBACK_RELAYS
-     * so the backup still lands somewhere a fresh device can find.
-     */
     suspend fun resolveWriteRelays(account: Account, client: NostrClient, settingsStore: SettingsStore): Set<NormalizedRelayUrl> {
         val inbox = fetchInboxRelays(account, client, settingsStore)
         if (inbox.isNotEmpty()) return inbox
@@ -379,10 +341,6 @@ object ApplicationBackup {
         return received.maxByOrNull { it.key }?.value
     }
 
-    /**
-     * Fetches and decrypts the newest backup without restoring it, so the user
-     * can review its applications before [ApplicationBackupRestore.restoreFromPayload] writes them.
-     */
     suspend fun fetchLatestPayload(account: Account, client: NostrClient, settingsStore: SettingsStore): BackupFetchResult {
         val relays = resolveReadRelays(account, client, settingsStore)
         val event = fetchLatestBackupEvent(account, relays, client) ?: return BackupFetchResult.NoBackupFound
@@ -391,7 +349,6 @@ object ApplicationBackup {
     }
 }
 
-/** Writes a fetched backup's unexpired applications and their permissions into the account database. */
 object ApplicationBackupRestore {
     internal fun isExpired(app: BackupApplication, now: Long): Boolean = app.deleteAfter in 1..<now
 

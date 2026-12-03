@@ -27,11 +27,8 @@ class AccountExportSeedRestoreTest {
     private val words = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
     private val otherWords = "legal winner thank year wave sausage worth useful legal winner thank yellow"
 
-    @Suppress("NoComments")
     @Before
     fun setUp() {
-        // The dropped-seed paths log through android.util.Log, which is not
-        // available in JVM tests.
         mockkObject(AmberLog)
         every { AmberLog.e(any(), any()) } returns Unit
         every { AmberLog.e(any(), any(), any()) } returns Unit

@@ -126,7 +126,6 @@ object NotificationUtils {
 
     private fun notificationIdKeyedLikeTheQueueNotByClientChosenId(bunkerRequest: AmberBunkerRequest): Int = bunkerRequest.queueKey.hashCode()
 
-    @Suppress("NoComments")
     fun NotificationManager.sendNotification(
         messageBody: String,
         messageTitle: String,
@@ -162,8 +161,6 @@ object NotificationUtils {
             )
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(messageTitle)
-                // The public version is what redacted lock screens render, so it
-                // carries the same request description as the full notification.
                 .setContentText(messageBody)
                 .setGroup(bunkerGroup?.id)
                 .setContentIntent(contentPendingIntent)

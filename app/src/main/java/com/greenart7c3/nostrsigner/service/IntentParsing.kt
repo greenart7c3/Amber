@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.provider.Browser
 import androidx.core.net.toUri
 import com.vitorpamplona.quartz.nip19Bech32.toNpub
 import com.vitorpamplona.quartz.utils.Hex
@@ -39,7 +38,6 @@ internal fun Intent.safeBooleanExtra(key: String, default: Boolean): Boolean = t
 
 private val URL_ENCODED_REGEX = Regex("%[0-9a-fA-F]{2}")
 
-/** [data] without its `nostrsigner:` prefix, URL-decoded when [decodeData]; [replace] keeps a literal '+' instead of letting URLDecoder turn it into a space. */
 fun decodeData(data: String, replace: Boolean = true, decodeData: Boolean = true): String {
     val stripped = data.replace("nostrsigner:", "")
     val raw = if (replace) stripped.replace("+", "%2b") else stripped
@@ -59,11 +57,6 @@ fun parsePubKey(key: String): String? {
     }
 }
 
-/**
- * Returns true when the launching app is a web browser. [referrer] is the value of
- * `Activity.getReferrer()`: an `http(s)` referrer is the web page itself, an
- * `android-app://<package>` referrer is the launching app.
- */
 fun isBrowserReferrer(context: Context, referrer: Uri?): Boolean = when (referrer?.scheme) {
     "http", "https" -> true
     "android-app" -> isBrowserPackage(context, referrer.host)
@@ -82,15 +75,6 @@ private fun isBrowserPackage(context: Context, packageName: String?): Boolean {
     }
 }
 
-/**
- * Decides whether a `nostrsigner:` request carries its parameters in the URI query
- * (web apps) instead of intent extras (native NIP-55 apps). Browsers don't agree on
- * how they mark external intents: Chrome adds [Browser.EXTRA_APPLICATION_ID], others
- * (e.g. DuckDuckGo) only add [Intent.CATEGORY_BROWSABLE] or nothing at all. A `type`
- * extra means the caller used the native extras API, so only then do we ignore the
- * weaker signals (BROWSABLE category, browser referrer, `type=` query parameter).
- */
-@Suppress("NoComments")
 internal fun isWebRequest(
     hasApplicationIdExtra: Boolean,
     hasBrowsableCategory: Boolean,

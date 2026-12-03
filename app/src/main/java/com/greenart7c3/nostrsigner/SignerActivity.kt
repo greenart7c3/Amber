@@ -61,7 +61,7 @@ class SignerActivity : AppCompatActivity() {
         if (rejectIfRateLimited(intent)) return
 
         amber.setMainActivity(this)
-        mainViewModel = MainViewModel(applicationContext)
+        mainViewModel = MainViewModel(application)
         val launchPackageName = resolvedCallingPackage(intent)
         val launchReferrer = resolvedReferrer(intent)
         intent?.let { mainViewModel.onNewIntent(it, launchPackageName, launchReferrer, handleRoute = savedInstanceState == null) }
@@ -136,10 +136,6 @@ class SignerActivity : AppCompatActivity() {
         super.onResume()
     }
 
-    /**
-     * Not rate-limited, unlike [onCreate] (per caller, type and kind): it is the batch
-     * merge into an already-open approval screen.
-     */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

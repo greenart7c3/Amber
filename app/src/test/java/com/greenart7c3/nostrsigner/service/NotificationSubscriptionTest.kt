@@ -97,7 +97,6 @@ class NotificationSubscriptionTest {
         assertEquals(1, sentSubIds.size)
     }
 
-    /** #644: strfry relays refuse a socket's 21st REQ, so connections must share one. */
     @Test
     fun `connections sharing a relay share one subscription on it`() = runBlocking {
         assumeFalse(BuildFlavorChecker.isOfflineFlavor())
@@ -143,11 +142,6 @@ class NotificationSubscriptionTest {
         verify(exactly = 1) { client.unsubscribe(subId) }
     }
 
-    /**
-     * Regression test for the NegativeArraySizeException class of bugs: onIncomingMessage
-     * iterates subIds (containsValue) on relay I/O threads while updateFilter/closeAllSubs
-     * mutate it from coroutines.
-     */
     @Test
     fun `updateFilter closeAllSubs and onIncomingMessage do not throw when run concurrently`() {
         coEvery { dao.getAll(account.hexKey) } returns listOf(connection())

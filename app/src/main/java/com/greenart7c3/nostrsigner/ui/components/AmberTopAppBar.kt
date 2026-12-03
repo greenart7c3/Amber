@@ -314,7 +314,6 @@ fun rememberAppDisplayInfo(packageName: String): AppDisplayInfo {
     }
 }
 
-/** Resolves a native app's launcher icon, or null when it can't be queried. */
 @Composable
 fun rememberAppIcon(packageName: String?): Drawable? {
     if (packageName.isNullOrBlank()) return null

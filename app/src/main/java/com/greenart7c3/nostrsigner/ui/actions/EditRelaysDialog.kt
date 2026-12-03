@@ -1,6 +1,5 @@
 package com.greenart7c3.nostrsigner.ui.actions
 
-import android.annotation.SuppressLint
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -125,7 +124,6 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -354,18 +352,11 @@ private fun RelayAddressField(
     )
 }
 
-@Suppress("NoComments")
 @Composable
 private fun InsecureRelayWarning(
     text: String,
     modifier: Modifier = Modifier,
 ) {
-    // Defense-in-depth (GHSA-8844-q5vh-9j8f, I4): warn when the
-    // user explicitly types a ws:// URL for a non-onion /
-    // non-private-network relay, since NIP-46 traffic over
-    // cleartext exposes metadata + ciphertext to network
-    // observers. wss:// is the default; ws:// is auto-prefixed
-    // only for .onion / private IPs in onAddRelay.
     val showInsecureWarning = text.startsWith("ws://") &&
         !text.endsWith(".onion") &&
         !text.endsWith(".onion/") &&
@@ -574,11 +565,6 @@ private class BunkerRelayProbe(
     }
 }
 
-/**
- * The relay a typed address names: as given with a `ws://` or `wss://` scheme, otherwise
- * `ws://` for onion and private-network hosts (no TLS there) and `wss://` for the rest;
- * null when it is not a relay URL.
- */
 fun relayUrlToAdd(url: String): NormalizedRelayUrl? {
     val withScheme = when {
         url.startsWith("wss://") || url.startsWith("ws://") -> url
@@ -645,7 +631,6 @@ fun RelayLogScreen(
     }
 }
 
-@SuppressLint("StateFlowValueCalledInComposition")
 @Composable
 fun ActiveRelaysScreen(
     navController: NavController,
@@ -654,6 +639,7 @@ fun ActiveRelaysScreen(
 ) {
     val settingsStore = LocalSettingsStore.current
     val accountRepository = LocalAccountRepository.current
+    val connectedRelays by LocalRelayClient.current.client.connectedRelaysFlow().collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val defaultRelays = remember { mutableStateListOf<NormalizedRelayUrl>() }
     val connectionRelays = remember { mutableStateListOf<NormalizedRelayUrl>() }
@@ -698,7 +684,7 @@ fun ActiveRelaysScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         defaultRelays.forEach { relay ->
-            ActiveRelayRow(relay, trustScores, loadingScores, navController)
+            ActiveRelayRow(relay, relay in connectedRelays, trustScores, loadingScores, navController)
         }
 
         if (connectionRelays.isNotEmpty()) {
@@ -709,16 +695,16 @@ fun ActiveRelaysScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             connectionRelays.forEach { relay ->
-                ActiveRelayRow(relay, trustScores, loadingScores, navController)
+                ActiveRelayRow(relay, relay in connectedRelays, trustScores, loadingScores, navController)
             }
         }
     }
 }
 
-@SuppressLint("StateFlowValueCalledInComposition")
 @Composable
 private fun ActiveRelayRow(
     relay: NormalizedRelayUrl,
+    isConnected: Boolean,
     trustScores: Map<String, Int?>,
     loadingScores: Map<String, Boolean>,
     navController: NavController,
@@ -743,12 +729,6 @@ private fun ActiveRelayRow(
         Column(
             verticalArrangement = Arrangement.Center,
         ) {
-            val isConnected by remember(relay) {
-                relayClient.client.connectedRelaysFlow().map { status ->
-                    relay in status
-                }
-            }.collectAsStateWithLifecycle(relay in relayClient.client.connectedRelaysFlow().value)
-
             ActiveRelayNameRow(
                 url = relay.url,
                 isConnected = isConnected,

@@ -40,10 +40,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** The app a bunker request comes from: the client key, per signing account. */
 data class RequestAppKey(val account: String, val key: String)
 
-/** A request group within one app, so remember/scope choices never leak across apps. */
 data class AppRequestGroupKey(val app: RequestAppKey, val group: RequestGroupKey)
 
 internal val AmberBunkerRequest.appKey: RequestAppKey get() = RequestAppKey(currentAccount, localKey)
@@ -61,7 +59,6 @@ internal fun AppRequestGroupKey.itemKey() = "${app.itemKey()}:${group.type.name}
 
 private const val RELAY_AUTH_KIND = 22242
 
-/** What the user picked above each request group, per app; read when confirming. */
 @Stable
 class BunkerGroupChoices {
     private val rememberTypes = mutableStateMapOf<AppRequestGroupKey, RememberType>()
@@ -87,15 +84,8 @@ class BunkerGroupChoices {
     }
 }
 
-/** What [BunkerMultiEventViewModel.savedApp] found for a requesting app: null fields fall back to its request. */
 data class SavedAppInfo(val name: String?, val icon: String?)
 
-/**
- * The batch bunker screen: the per-app, per-group choices (how long to remember,
- * relay and decryption scope) and confirming every request at once, each under its
- * own account. The requests are passed in: more can join while the screen is open.
- */
-@Suppress("LongParameterList")
 class BunkerMultiEventViewModel(
     private val appContext: Context,
     private val settingsStore: SettingsStore,
@@ -107,7 +97,6 @@ class BunkerMultiEventViewModel(
 ) : ViewModel() {
     val choices = BunkerGroupChoices()
 
-    /** Approves every request except relays outside the auth whitelist. */
     fun initChoices(batchRequests: List<AmberBunkerRequest>) {
         MultiEventScreenIntents.rememberType = RememberType.NEVER
         setCheckedOnlyForThisBatch(batchRequests.associate { it.queueKey to !isBlocked(it) })
@@ -121,10 +110,6 @@ class BunkerMultiEventViewModel(
         MultiEventScreenIntents.checkedStates.putAll(decisionsByQueueKey)
     }
 
-    /**
-     * The saved name (sanitized, cached) and icon of the app behind [appKey], under its
-     * own account or this screen's; null when that account cannot be loaded.
-     */
     suspend fun savedApp(appKey: RequestAppKey): SavedAppInfo? = withContext(Dispatchers.IO) {
         val owner = if (appKey.account.isNotBlank()) AccountStorage.load(appContext, appKey.account) else account
         owner ?: return@withContext null
@@ -358,7 +343,6 @@ class BunkerMultiEventViewModel(
     private fun isBlocked(request: AmberBunkerRequest) = isBlockedByAuthWhitelist(request.signedEvent, settingsStore.settings.authWhitelist)
 
     companion object {
-        @Suppress("LongParameterList")
         fun factory(
             appContext: Context,
             settingsStore: SettingsStore,

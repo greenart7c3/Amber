@@ -12,11 +12,6 @@ import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequestConnect
 import com.vitorpamplona.quartz.utils.TimeUtils
 import java.util.UUID
 
-/**
- * Drops connections whose "delete after" time has passed, in every
- * account, and refreshes the relay filter if any were removed. Mirrors
- * the Android `ClearLogsWorker` cleanup.
- */
 suspend fun BunkerEngine.pruneExpiredApplications(now: Long = TimeUtils.now()) {
     if (PassphraseLock.isLocked()) return
     var removed = 0
@@ -30,11 +25,6 @@ suspend fun BunkerEngine.pruneExpiredApplications(now: Long = TimeUtils.now()) {
     if (removed > 0) checkForNewRelaysAndUpdateAllFilters()
 }
 
-/**
- * Parses a `nostrconnect://` URI and queues it for approval. The client's key becomes
- * the connection's identity and the p tag on every reply, so only a URI the shared
- * parser accepts as well-formed is queued.
- */
 fun BunkerEngine.addNostrConnect(uriString: String, account: DesktopAccount): String? {
     try {
         val uri = try {
@@ -74,10 +64,6 @@ fun BunkerEngine.addNostrConnect(uriString: String, account: DesktopAccount): St
     }
 }
 
-/**
- * Creates a bunker:// connection placeholder (key == secret until the
- * client connects) and returns the URI to hand to the client app.
- */
 suspend fun BunkerEngine.createBunkerConnection(
     account: DesktopAccount,
     name: String,

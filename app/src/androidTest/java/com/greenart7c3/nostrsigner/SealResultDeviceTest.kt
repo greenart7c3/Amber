@@ -27,12 +27,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * On-device check that a kind-13 seal wrapping data the account encrypted to
- * itself never turns a NIP-55 intent or NIP-46 encrypt/decrypt request into a
- * disclosure of that plaintext. Uses throwaway in-memory keys only; no stored
- * account, permission or relay is touched.
- */
 @RunWith(AndroidJUnit4::class)
 class SealResultDeviceTest {
     private val signer = NostrSignerInternal(KeyPair())

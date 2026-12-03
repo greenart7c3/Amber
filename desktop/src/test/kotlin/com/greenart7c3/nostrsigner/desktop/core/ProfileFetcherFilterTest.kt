@@ -10,11 +10,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * F-19: a profile relay may answer a REQ with any event it likes. Only
- * events whose author and kind match the requested filter — and whose
- * created_at is not far in the future — may reach the account record.
- */
 class ProfileFetcherFilterTest {
     private val victim = NostrSignerInternal(KeyPair())
     private val victimHex = victim.keyPair.pubKey.toHexKey()

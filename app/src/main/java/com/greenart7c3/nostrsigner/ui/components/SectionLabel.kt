@@ -10,7 +10,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Small uppercase muted section heading — matches the screenshot mock style. */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(

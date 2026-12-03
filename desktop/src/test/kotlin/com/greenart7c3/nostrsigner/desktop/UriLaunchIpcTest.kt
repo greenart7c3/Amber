@@ -18,15 +18,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume
 import org.junit.Test
 
-/**
- * The nostrconnect forward socket, end to end and without a GUI: a second
- * launch's [UriLaunch.forwardToRunningInstance] lands the URI in the running
- * instance's [UriLaunch.pending].
- *
- * The socket is owner-only and foreign connections are dropped (SO_PEERCRED);
- * the foreign-user drop itself needs a second OS account and is exercised on
- * a VM, not here.
- */
 class UriLaunchIpcTest {
     private val runtimeDir = Files.createTempDirectory("amber-uri-ipc-test")
     private val socketPath: Path = Path.of(

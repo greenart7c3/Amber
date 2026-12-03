@@ -15,11 +15,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Approving a nostrconnect URI whose client key matches a saved app used to
- * merge silently into that app (its grants kept, its relays, name and icon
- * replaced). It must be confirmed like a same-name match.
- */
 class ConnectionToReplaceTest {
     private val clientKey = "ab".repeat(32)
     private val damus = ApplicationWithPermissions(ApplicationEntity.empty().copy(key = clientKey, name = "Damus"), mutableListOf())

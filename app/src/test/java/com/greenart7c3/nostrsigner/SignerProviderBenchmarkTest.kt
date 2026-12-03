@@ -12,22 +12,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Wall-clock benchmarks for the SignerProvider query() performance improvements.
- *
- * Each test pair isolates one before/after change and asserts the optimized path
- * is meaningfully faster.  Results are printed so they appear in the test report.
- */
 class SignerProviderBenchmarkTest {
-
-    /**
-     * Old approach: busy-poll with Thread.sleep.
-     *
-     * If the state flips right after a sleep begins, the caller wastes the rest
-     * of the sleep interval before discovering the change.  The test uses a
-     * 100 ms sleep (production used 1 000 ms) so the suite completes quickly
-     * while still demonstrating the quantization effect.
-     */
     @Test
     fun `benchmark startup wait - polling wastes remainder of sleep interval`() {
         val state = MutableStateFlow(true)
@@ -58,13 +43,6 @@ class SignerProviderBenchmarkTest {
         )
     }
 
-    /**
-     * New approach: StateFlow.first { !it } suspends until the predicate is true.
-     * Latency is bounded by the coroutine dispatch time, not an arbitrary sleep.
-     *
-     * Run a warmup pass first so coroutine machinery is JIT-compiled and the
-     * timing reflects steady-state behavior rather than cold-start overhead.
-     */
     @Test
     fun `benchmark startup wait - flow reacts within milliseconds of state change`() {
         val releaseAfterMs = 30L
@@ -99,12 +77,6 @@ class SignerProviderBenchmarkTest {
         warmup.first { !it }
     }
 
-    /**
-     * In the old code, every history/log write inside query() called
-     * uri.toString().replace(...) independently.  A single query path
-     * could trigger 3–4 such calls.  This benchmark approximates that cost
-     * using a CharSequence whose toString() is non-trivial (StringBuilder).
-     */
     @Test
     fun `benchmark uri string - reports the speedup of caching toString over repeated calls`() {
         val appId = "com.greenart7c3.nostrsigner"
@@ -144,17 +116,6 @@ class SignerProviderBenchmarkTest {
         )
     }
 
-    /**
-     * For kind-22242 (NIP-42) events the old code called AmberEvent.relay() and
-     * java.net.URI.host twice: once for the whitelist check and once for the
-     * permission lookup.  This benchmark measures the cost of that duplication.
-     *
-     * Timing assertions are inherently subject to JIT compilation variance and
-     * transient CPU scheduling noise, so the measurement is retried a few
-     * times before declaring failure.  Passing on any attempt is enough: it
-     * demonstrates that parsing the host once is never algorithmically slower
-     * than parsing it twice.
-     */
     @Test
     fun `benchmark relay url parsing - once is faster than twice`() {
         val relayUrl = "wss://relay.example.com/nostr"

@@ -1,11 +1,5 @@
 package com.greenart7c3.nostrsigner.cli
 
-/**
- * The help texts. English only and hard-coded here: this is a developer tool's
- * documentation, not UI text, so it stays out of :commonsui and translations.
- * Written for an agent that has to act without a human reading along: every
- * command, its input and output shape, the flags and the exit codes.
- */
 object Help {
     fun forCommand(name: String?): String = when (name) {
         null -> overview()

@@ -15,15 +15,7 @@ import java.util.Collections
 import java.util.IdentityHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/**
- * Desktop counterpart of the Android crash reporter (`UnexpectedCrashSaver`,
- * `CrashReportCache`, `ReportSender`): an uncaught exception is saved as a
- * redacted report, offered to the user on the next unlock (or right away if
- * the app survived it), and sent to the developer as a NIP-17 DM only when
- * the user chooses to.
- */
 object CrashReporter {
-    /** Same recipient and relays as the Android `ReportSender`. */
     const val DEVELOPER_HEX_KEY = "7579076d9aff0a4cfdefa7e2045f2486c7e5d8bc63bfc6b45397233e1bbfcb19"
     private val REPORT_RELAYS = setOf(
         NormalizedRelayUrl(url = "wss://inbox.nostr.wine"),
@@ -36,13 +28,8 @@ object CrashReporter {
     internal const val ENCRYPTED_HEADER = "AMBERCRASH1:"
     private const val CONTEXT = "crash.trace"
 
-    /** The report waiting for the user's decision, if any. */
     val pending = MutableStateFlow<String?>(null)
 
-    /**
-     * Installs the uncaught-exception handler and loads a report left by a
-     * previous run; an encrypted one waits for the unlock (see [loadAfterUnlock]).
-     */
     fun install() {
         pending.value = runCatching { file.takeIf { it.exists() }?.readText()?.ifBlank { null }?.takeUnless { it.startsWith(ENCRYPTED_HEADER) } }.getOrNull()
         val previous = Thread.getDefaultUncaughtExceptionHandler()
@@ -52,12 +39,6 @@ object CrashReporter {
         }
     }
 
-    /**
-     * Persists the report synchronously (the JVM may be about to exit) and
-     * surfaces it at once in case the app keeps running. The file stays until
-     * the user sends or dismisses the report, so closing Amber first does not
-     * lose it. The latest crash replaces an older unhandled one.
-     */
     fun save(e: Throwable) {
         if (CrashReports.isJunkReport(e)) return
         val report = ReportAssembler.buildReport(e)
@@ -65,26 +46,12 @@ object CrashReporter {
         pending.value = report
     }
 
-    /**
-     * What goes on disk. Exception messages can quote request data that the
-     * redaction misses (short secrets, decrypted text), so with a passphrase
-     * set the report is encrypted with the master key, and when the key is
-     * not available (locked) only exception types and stack frames are kept.
-     * Before a passphrase exists there is no key to encrypt with.
-     */
-    @Suppress("NoComments")
     private fun storedForm(e: Throwable, report: String): String {
         if (!PassphraseLock.isEnabled()) return report
         return runCatching { ENCRYPTED_HEADER + DesktopKeyStore.encryptString(report, CONTEXT) }
             .getOrElse { ReportAssembler.buildReport(e, includeMessages = false) }
     }
 
-    /**
-     * Called once the passphrase lock is unlocked: decrypts a report saved
-     * encrypted by a previous run and offers it. One that cannot be decrypted
-     * (another master key, tampered) is discarded. While still locked, the
-     * report is left for the next unlock rather than lost.
-     */
     fun loadAfterUnlock() {
         if (pending.value != null || !DesktopMasterKey.isMasterKeyAvailable()) return
         val stored = runCatching { file.takeIf { it.exists() }?.readText() }.getOrNull() ?: return
@@ -102,18 +69,6 @@ object CrashReporter {
         pending.value = null
     }
 
-    /**
-     * Sends [report] (as edited by the user) gift-wrapped to the developer,
-     * expiring after 30 days, through the regular relay route (Tor when
-     * enabled). With [anonymous] it is signed with a throwaway key instead of
-     * [account], so the developer does not see the user's public key (and
-     * cannot reply). Returns whether any relay accepted it; the pending report
-     * is cleared only then.
-     *
-     * Every wrap is published (the developer's and the sender's own copy), as
-     * on Android, except that an anonymous report drops the sender's copy: it
-     * would be wrapped to the throwaway key, which nobody keeps.
-     */
     suspend fun send(account: DesktopAccount, report: String, anonymous: Boolean = false): Boolean {
         if (report.isBlank()) return false
         val template = ChatMessageEvent.build(msg = report, to = listOf(PTag(DEVELOPER_HEX_KEY))) {
@@ -138,17 +93,6 @@ object CrashReporter {
 }
 
 object ReportAssembler {
-    /**
-     * The report for [e]. Without [includeMessages] it holds exception types
-     * and stack frames only, never a message (which can quote request data).
-     *
-     * The heap row says, for an OutOfMemoryError, how close the heap was to
-     * its limit. Exception messages and stack traces can embed request data
-     * (parser or crypto exceptions quoting bad input) and file paths, so key
-     * material, long base64 blobs and the home directory are redacted, as on
-     * Android. The whole cause chain is included (Android stops at the first
-     * cause).
-     */
     fun buildReport(e: Throwable, includeMessages: Boolean = true): String = buildString {
         append(e.javaClass.simpleName)
         append(": ")

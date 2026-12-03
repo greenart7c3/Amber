@@ -2,60 +2,6 @@ package com.greenart7c3.nostrsigner.database
 
 import androidx.collection.LruCache
 
-/**
- * The bounded read-through cache one account's caching DAOs share. [ApplicationDaos.cached] builds one
- * instance per account and hands it to every caching DAO of that account: the writes of one DAO evict the
- * reads of another only because they share it, so never give a caching DAO a cache of its own.
- *
- * [CachingPermissionLookupDao] caches the queries on the signing hot path
- * through it. SignerProvider runs its
- * lookups inside a runBlocking on the calling app's binder thread, so each
- * redundant SQLite roundtrip costs IPC latency. Most apps issue many requests
- * against the same permission rows, so a small LRU per account eliminates almost
- * all of those roundtrips.
- *
- * Negative results are cached too — "no permission row" is the common branch
- * and dominates the miss path otherwise.
- *
- * Per app key it holds the SIGN_POLICY entry, one entry per permission lookup, and the DELETE_AFTER entry:
- * the application row's raw `deleteAfter` timestamp, or null when there is no row. Only the timestamp is
- * cached, never the verdict: [CachingPermissionLookupDao] compares it with the clock on every lookup, so a
- * connection whose lifetime runs out stops answering at once, with no write and no database read.
- *
- * Invalidation is coarse-grained, so callers never need to know which exact (type, kind, relay) tuple
- * they touched. Every caching write delegates first and evicts afterwards:
- * - A permission write evicts every entry of its app key, and so does an application-row write (an insert
- *   or delete can change `signPolicy` and `deleteAfter`, which the SIGN_POLICY and DELETE_AFTER entries hold).
- * - [CachingPermissionMaintenanceDao.updateExpiredPermissions] and
- *   [CachingPermissionMaintenanceDao.deleteOldApplications] touch many apps at once and clear the whole
- *   permission cache (the latter also every [CachingApplicationDao.getAll] list), and only when they
- *   changed a row.
- * - [CachingApplicationWriteDao.updateLastUsed], [CachingApplicationWriteDao.replaceSecretRaw] and
- *   [CachingApplicationWriteDao.replaceLocalKeyRaw] change no column a cached permission read uses, so
- *   they evict only the [CachingApplicationDao.getAll] lists.
- * - The other `*Raw` writes forward without evicting, on purpose. Most are the Room halves of the DAOs'
- *   default methods, whose caching overrides evict after delegating;
- *   [PermissionMaintenanceDao.insertPermissionsRaw] is a standalone insert that only the instrumented
- *   tests use. Main code must write permissions and application rows through an evicting method, never a
- *   `*Raw` one: a connection's expiry is read from the cached DELETE_AFTER entry, so an application-row
- *   write that does not evict leaves the old lifetime in force.
- *
- * Every invalidation bumps a generation counter, and a read only stores its
- * result if the generation is unchanged since the read began. Otherwise, a
- * delegate read that started before a revocation could land after the
- * invalidation and resurrect the revoked grant in the cache.
- *
- * [CachingApplicationDao.getAll] results are cached per account pubKey in a
- * separate small LRU. That query decrypts every application row (AndroidKeyStore
- * AES-GCM, a binder hop to keystore2 per field) and
- * [com.greenart7c3.nostrsigner.service.NotificationSubscription] re-runs it on
- * every relay-refresh cycle, which made it the app's dominant native allocator.
- * A write evicts the affected account's list, or every list when only the app key — not the owning
- * account — is known.
- * Cached lists are handed out as defensive copies; callers must not expect
- * in-place edits of returned entities to be visible (all current call sites are
- * read-only consumers).
- */
 class ApplicationDaoCache {
     private enum class Method { SIGN_POLICY, DELETE_AFTER, PERM, PERM_KIND, PERM_ALL_KINDS, PERM_RELAY, PERM_WILDCARD }
 
@@ -145,15 +91,6 @@ class ApplicationDaoCache {
     }
 }
 
-/**
- * [ApplicationDao] in front of Room that serves [getAll] from the shared
- * [ApplicationDaoCache] and hides connections past their `deleteAfter` lifetime.
- *
- * Its `*Raw` overrides (the Room-generated halves that read and write the encrypted
- * [ApplicationEntity.secret] / [ApplicationEntity.localKey] column values) only forward to the
- * delegate: the cache layer never calls them, the public wrappers that envelope-encrypt through
- * [ApplicationEntity.encryptForStorage] are the entry points.
- */
 class CachingApplicationDao(
     private val delegate: ApplicationDao,
     private val cache: ApplicationDaoCache,

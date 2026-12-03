@@ -16,10 +16,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * Creates a bunker:// connection (saved under its secret until a client connects
- * with it) and, once created, prepares the URI to hand to the client.
- */
 class NewBunkerViewModel(
     private val accountRepository: AccountRepository,
     private val relayClient: RelayClient,
@@ -48,10 +44,6 @@ class NewBunkerViewModel(
         }
     }
 
-    /**
-     * The bunker:// URI of the connection saved under [key], once Amber listens on
-     * its key. Throws when it is not saved or its key is not routed to [account] yet.
-     */
     suspend fun prepareUri(account: Account, key: String): String = withContext(Dispatchers.IO) {
         val saved = checkNotNull(accountRepository.daos(account.npub).applicationDao.getByKey(key)?.application)
         relayClient.checkForNewRelaysAndUpdateAllFilters(shouldReconnect = true)

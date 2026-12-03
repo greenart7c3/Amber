@@ -31,11 +31,6 @@ object SecureCryptoHelper {
 
     private lateinit var accountRepository: AccountRepository
 
-    /**
-     * Called from Amber's constructor, before anything can reach the key: Room converters
-     * and DAOs encrypt without a context at hand. [application] is the Application itself,
-     * whose base context (and so its applicationContext) is not attached yet at that point.
-     */
     fun install(application: Context, accounts: AccountRepository) {
         appContext = application
         accountRepository = accounts
@@ -57,13 +52,6 @@ object SecureCryptoHelper {
 
     private class KeyHandle(val alias: String, val key: SecretKey, val previousKeyWhileRotating: SecretKey?)
 
-    /**
-     * An AndroidKeyStore [SecretKey] is only a reference (the material stays in the
-     * TEE/StrongBox), but fetching it costs a KeyStore load plus binder round-trips to the
-     * keystore daemon, milliseconds each. Fetched per cipher operation, that lookup per
-     * envelope-encrypted field dominated DAO load times.
-     */
-    @Suppress("NoComments")
     @Volatile
     private var cachedHandle: KeyHandle? = null
 
@@ -75,15 +63,6 @@ object SecureCryptoHelper {
         withFreshKeyRetry { handle -> decryptWithHandle(handle, encryptedText) }
     }
 
-    /**
-     * Non-suspending equivalent of [encrypt] for callers that cannot suspend
-     * (Room [androidx.room.migration.Migration.migrate] callbacks, [com.greenart7c3.nostrsigner.database.ApplicationDao.getByKeySync] synchronous DAO
-     * reads). The AndroidKeyStore Cipher instance is thread-safe to obtain and
-     * use; the suspend variant's [mutex] only guards against concurrent
-     * in-flight cipher init within coroutines and is intentionally omitted
-     * here so blocking callers do not need a [kotlinx.coroutines.runBlocking]
-     * bridge.
-     */
     fun encryptBlocking(plainText: String): String = withFreshKeyRetry { handle -> encryptWithKey(handle.key, plainText) }
 
     private fun encryptWithKey(key: SecretKey, plainText: String): String = retryPrunedOperation {
@@ -100,10 +79,6 @@ object SecureCryptoHelper {
         Base64.encodeToString(combined.array(), Base64.NO_WRAP)
     }
 
-    /**
-     * Non-suspending equivalent of [decrypt]. See [encryptBlocking] for the
-     * rationale.
-     */
     fun decryptBlocking(encryptedText: String): String = withFreshKeyRetry { handle -> decryptWithHandle(handle, encryptedText) }
 
     private fun decryptWithHandle(handle: KeyHandle, encryptedText: String): String = try {
@@ -128,20 +103,6 @@ object SecureCryptoHelper {
         }
     }
 
-    /**
-     * Runs [block] again when keystore2 finalized the operation underneath
-     * it. The daemon caps how many cipher operations can be open at once
-     * across every app on the device (so one pruning can be followed by
-     * another while it clears) and prunes an open one when it runs out,
-     * after which `doFinal` fails with `INVALID_OPERATION_HANDLE` ("Call on
-     * finalized operation with outcome: Pruned", public code 15 /
-     * `ERROR_KEY_OPERATION_EXPIRED`). The key and the ciphertext are
-     * untouched, so a fresh [Cipher], built by every attempt of [block],
-     * succeeds. Every other failure, including the last attempt's, propagates
-     * unchanged. Retries are not logged: a failure that survives them still
-     * surfaces through the caller.
-     */
-    @Suppress("NoComments")
     internal fun <T> retryPrunedOperation(
         isPruned: (Throwable) -> Boolean = { it.isPrunedKeystoreOperation() },
         block: () -> T,
@@ -211,7 +172,6 @@ object SecureCryptoHelper {
 
     private fun getKeyStore(): KeyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
 
-    @Suppress("NoComments")
     private fun generateSecretKey(context: Context, alias: String, requireUnlockedDevice: Boolean): SecretKey {
         val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         val paramsBuilder = KeyGenParameterSpec.Builder(
@@ -222,10 +182,6 @@ object SecureCryptoHelper {
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
 
-        // GHSA-8844-q5vh-9j8f, L1: the opt-in policy makes the Keystore refuse key use
-        // while the device is locked, so a process running behind the lock screen cannot
-        // decrypt stored account keys. It never prompts per operation (that would break
-        // background NIP-46 signing). setUnlockedDeviceRequired exists from API 28.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && requireUnlockedDevice) {
             paramsBuilder.setUnlockedDeviceRequired(true)
             try {
@@ -246,45 +202,6 @@ object SecureCryptoHelper {
         }
     }
 
-    /**
-     * Replaces the wrapping key with one generated under the requested
-     * policy, re-encrypting every stored secret (per-account DataStore keys,
-     * app DataStore PIN, WebDAV password, and the per-account Room
-     * `application` tables' envelope-encrypted `secret` / `localKey` columns,
-     * GHSA-5fjp-ghh8-wch8 — see `ApplicationEntityCrypto.kt`).
-     *
-     * The Keystore `setUnlockedDeviceRequired` flag is set at key-generation
-     * time, so changing the opt-in policy needs a new key. No step deletes a
-     * key that still protects data (GHSA-wv7c-hq2j-ppc5):
-     *
-     * 1. The new key is generated under the free one of the two aliases, and
-     *    proven by a round trip; the old one is untouched. An install that never
-     *    rotated has no recorded alias and uses the first.
-     * 2. One synchronous preferences commit makes the new alias active and
-     *    records the policy. Before it lands nothing has changed; after it,
-     *    new writes use the new key and reads fall back to the old one. A
-     *    failed commit still updates the in-memory values, so they are
-     *    restored before the new key is discarded.
-     * 3. [finishRotation] moves each value to the new key with
-     *    compare-and-set writes, and deletes the old key only after a full
-     *    pass finds nothing left to move and nothing it failed to read.
-     *
-     * Only a value neither key can read (a GCM tag mismatch or malformed data)
-     * lets a sweep move past it; any other failure, such as the device being
-     * locked under the policy or a keystore error, keeps the previous key. If the
-     * recorded alias has lost its key while the other still holds one, the
-     * survivor is adopted rather than a fresh key minted, which would strand
-     * everything encrypted under it. A cached key found unusable is re-fetched
-     * once; an `AEADBadTagException` is a data error, never a stale key.
-     *
-     * If step 3 cannot finish (process death, the keystore refusing a key),
-     * both keys remain and [completePendingRotation] resumes at next start.
-     * Throws only before step 2, leaving everything as it was.
-     *
-     * Uses internal non-locking cipher methods ([encryptWithKey]/
-     * [decryptWithKey]) and raw DataStore/DAO helpers to avoid mutex
-     * reentrancy (Kotlin's [Mutex] is not reentrant).
-     */
     suspend fun rotateKey(context: Context, requireUnlockedDevice: Boolean): Unit = mutex.withLock {
         val keyStore = getKeyStore()
         val oldAlias = resolveActiveAlias(context, keyStore)
@@ -329,11 +246,6 @@ object SecureCryptoHelper {
         }
     }
 
-    /**
-     * Resumes a rotation that was interrupted after the switch (or abandoned
-     * before it), so the previous key does not outlive its data. Safe to call
-     * on every start: it does nothing when only one alias exists.
-     */
     suspend fun completePendingRotation(context: Context): Unit = mutex.withLock {
         val keyStore = getKeyStore()
         val activeAlias = resolveActiveAlias(context, keyStore)
@@ -523,15 +435,6 @@ object SecureCryptoHelper {
     }
 }
 
-/**
- * Whether [this] is keystore2 having pruned an in-flight operation, which is
- * transient and worth retrying, as opposed to a real cipher or key failure.
- * Older keystore versions surface it as a [ProviderException] carrying the
- * same cause. Top-level so a unit test can classify a cause chain it builds
- * itself: `android.security.KeyStoreException` has no public constructor and
- * is missing from the stub `android.jar` JVM tests compile against.
- */
-@Suppress("NoComments")
 internal fun Throwable.isPrunedKeystoreOperation(
     isExpiredKeystoreError: (Throwable) -> Boolean = { it.isExpiredKeystoreError() },
 ): Boolean {
@@ -547,8 +450,7 @@ internal fun Throwable.isPrunedKeystoreOperation(
 
 @Suppress("NoComments")
 private fun Throwable.isExpiredKeystoreError(): Boolean {
-    // android.security.KeyStoreException arrived with the keystore2 API
-    // (API 33), which is also where pruning open operations began.
+    // Keystore2 (API 33+) caps device-wide open cipher operations and prunes older ones (ERROR_KEY_OPERATION_EXPIRED).
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
     if (this !is android.security.KeyStoreException) return false
     return isTransientFailure ||

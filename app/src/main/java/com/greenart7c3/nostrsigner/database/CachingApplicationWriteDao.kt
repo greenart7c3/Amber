@@ -1,6 +1,5 @@
 package com.greenart7c3.nostrsigner.database
 
-/** [ApplicationWriteDao] whose writes evict what they change from the shared [ApplicationDaoCache]. */
 class CachingApplicationWriteDao(
     private val delegate: ApplicationWriteDao,
     private val cache: ApplicationDaoCache,

@@ -10,15 +10,6 @@ import java.net.UnknownHostException
 import java.nio.ByteBuffer
 import okhttp3.Dns
 
-/**
- * Resolves `.local` names with multicast DNS on the local network (RFC 6762),
- * never through the system resolver: one that forwards `.local` to unicast
- * DNS would send a LAN relay's name to the ISP's servers, outside Tor.
- *
- * It sends a one-shot "legacy unicast" query (RFC 6762 §6.7) for A and AAAA
- * from an ephemeral port to 224.0.0.251:5353; responders answer that port
- * directly, so no port-5353 socket or system daemon is needed.
- */
 object MdnsResolver {
     private val group = InetSocketAddress(InetAddress.getByName("224.0.0.251"), 5353)
     private const val TYPE_A = 1
@@ -136,12 +127,6 @@ object MdnsResolver {
     }
 }
 
-/**
- * The resolver for direct (non-Tor) dials. `localhost` and `*.localhost`
- * are loopback by definition (RFC 6761) and are answered without asking any
- * resolver; `*.local` is resolved only with [MdnsResolver]; everything else
- * uses the system resolver, as before.
- */
 object LocalNameDns : Dns {
     override fun lookup(hostname: String): List<InetAddress> {
         val host = hostname.lowercase().trimEnd('.')

@@ -45,28 +45,8 @@ class OkHttpWebSocket(
 
     @Volatile private var socket: okhttp3.WebSocket? = null
 
-    /**
-     * Set once, by whichever of `onClosed`, `onFailure` or [disconnect] ends the session first.
-     *
-     * One adapter is one session: the relay client builds a fresh one per dial, and OkHttp binds
-     * exactly one socket to the listener created in [connect], so anything that reaches that
-     * listener is from this session by construction. The only question a callback has to ask is
-     * whether the session already ended -- which is what keeps the [WebSocket.disconnect] contract:
-     * after [disconnect] the failure OkHttp raises for its own `cancel()` on the reader thread, or
-     * the `onClosed` its writer thread delivers once a close handshake completes, is dropped rather
-     * than reaching a relay client that has already moved on. Claimed with a compare-and-set so a
-     * [disconnect] racing a terminal callback still yields exactly one report.
-     */
-    @Suppress("NoComments")
     private val ended = AtomicBoolean(false)
 
-    /**
-     * True from the start of [connect] until OkHttp hands back its socket. A dial in flight is not
-     * a dead session: reporting it as one let a concurrent reconnect pass of the Quartz relay client
-     * tear it down and dial again, and the first dial, never ended, opened as well -- two connections
-     * to one relay, the REQ sent twice and every message delivered twice.
-     */
-    @Suppress("NoComments")
     @Volatile
     private var dialing = false
 
@@ -97,7 +77,6 @@ class OkHttpWebSocket(
         return false
     }
 
-    @Suppress("NoComments")
     override fun connect() {
         if (socket != null || dialing || ended.get()) return
         dialing = true
@@ -109,8 +88,6 @@ class OkHttpWebSocket(
             activeListener = listener
             val dialed = client.newWebSocket(buildRequest(), listener)
             socket = dialed
-            // A disconnect() that landed while dialing ended the session but had no socket to
-            // cancel yet: cancel it now, or it opens and lives on beside the relay client's next one.
             if (ended.get()) {
                 socket = null
                 activeListener = null
@@ -127,13 +104,6 @@ class OkHttpWebSocket(
     ) : okhttp3.WebSocketListener() {
         val scope = CoroutineScope(Dispatchers.IO + exceptionHandler)
 
-        // UNLIMITED on purpose — do NOT bound this channel. The app holds
-        // many relay connections; a bounded buffer under a slow consumer
-        // would block OkHttp reader threads and park the backlog on the
-        // relay's outbound buffers — infrastructure that isn't ours. Drain
-        // the remote as fast as it can send; consumer speed is handled
-        // downstream.
-        @Suppress("NoComments")
         val incomingMessages: Channel<String> = Channel(Channel.UNLIMITED)
         val job =
             scope.launch {
@@ -156,16 +126,11 @@ class OkHttpWebSocket(
             return true
         }
 
-        @Suppress("NoComments")
         override fun onOpen(
             webSocket: okhttp3.WebSocket,
             response: Response,
         ) {
             if (ended.get()) return
-            // OkHttp dials on its own thread, so this can run before newWebSocket()
-            // returns to connect() and stores the socket. The relay client sends its
-            // REQs from onOpen: without this they went to a null socket and were
-            // dropped, and the relay, never asked, never answered.
             socket = webSocket
             out.onOpen(
                 (response.receivedResponseAtMillis - response.sentRequestAtMillis).toInt(),
@@ -187,20 +152,8 @@ class OkHttpWebSocket(
             code: Int,
             reason: String,
         ) {
-            // The relay sent a CLOSE frame. OkHttp's contract (WebSocketListener KDoc,
-            // RealWebSocket, and its own WebSocketEcho recipe) is that onClosed fires
-            // only once BOTH peers have sent a close, and sending ours is the
-            // application's job. Left unanswered, the socket sits half-closed: no
-            // onClosed, no onFailure, send() still accepted and silently discarded, and
-            // a later cancel() is silent too -- so the relay client kept believing it
-            // was connected, with its REQs live, until OkHttp's 120s ping path finally
-            // failed up to two intervals later. Answering completes the handshake and
-            // OkHttp reports onClosed at once, whether the relay still holds the
-            // TCP session open.
-            //
-            // Always 1000 rather than echoing `code`: close() validates the code it is
-            // asked to write and throws on the reserved ones (1005, 1006, 1015), and a
-            // relay may send anything.
+            // OkHttp requires answering a peer CLOSE frame (use 1000, not reserved 1005/1006/1015)
+            // so onClosed fires instead of leaving the socket half-closed.
             webSocket.close(1000, null)
         }
 
@@ -235,15 +188,7 @@ class OkHttpWebSocket(
         override fun canConnect(url: NormalizedRelayUrl): Boolean = canConnectRelay(url)
     }
 
-    @Suppress("NoComments")
     override fun disconnect() {
-        // Claim the session ourselves: OkHttp's cancel() raises no callback when no reader is
-        // left to fail (the state a relay-initiated close leaves behind), and when it does the
-        // failure arrives later on its own thread. The relay client needs the answer now.
-        //
-        // Claimed even with no socket yet: a dial still in flight must not open after this
-        // (connect() cancels it once OkHttp returns it), and its callbacks must find the session
-        // ended. Nothing was open, so there is nothing to report.
         if (!ended.compareAndSet(false, true)) return
         val closingListener = activeListener
         activeListener = null

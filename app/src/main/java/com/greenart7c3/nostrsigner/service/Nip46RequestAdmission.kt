@@ -10,6 +10,7 @@ import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.admitNip46Request
 import com.greenart7c3.nostrsigner.common.eventParam
 import com.greenart7c3.nostrsigner.common.hasRequiredParams
+import com.greenart7c3.nostrsigner.common.nip46SignerType
 import com.greenart7c3.nostrsigner.common.nip46Step
 import com.greenart7c3.nostrsigner.common.peerPubKeyParam
 import com.greenart7c3.nostrsigner.common.reply
@@ -31,19 +32,18 @@ import kotlinx.coroutines.launch
 
 internal class RequestParams(val pubKey: String, val amberEvent: AmberEvent?)
 
-@Suppress("LongParameterList")
 internal class Admitted(
     val acc: Account,
     val request: AmberBunkerRequest,
-    val relays: List<NormalizedRelayUrl>,
     val event: Event,
-    val type: SignerType,
     val amberEvent: AmberEvent?,
     val permission: ApplicationWithPermissions?,
     val applicationWithSecret: ApplicationWithPermissions?,
     val firstStep: Nip46Step,
 ) {
     val id: String get() = request.request.id
+    val relays: List<NormalizedRelayUrl> get() = request.relays
+    val type: SignerType = nip46SignerType(request.request.method)
 }
 
 internal class Nip46RequestAdmission(private val services: Nip46RequestServices) {
@@ -97,7 +97,7 @@ internal class Nip46RequestAdmission(private val services: Nip46RequestServices)
             signedEvent = (bunkerRequest as? BunkerRequestSign)?.let { acc.sign(it.event) },
             encryptedData = bunkerEncryptedDataKind(bunkerRequest, acc) { services.log(it, relay.url, acc.npub) },
         )
-        return Admitted(acc, authorized, relays, event, type, params.amberEvent, permission, applicationWithSecret, step)
+        return Admitted(acc, authorized, event, params.amberEvent, permission, applicationWithSecret, step)
     }
 
     private suspend fun refuseUpFront(

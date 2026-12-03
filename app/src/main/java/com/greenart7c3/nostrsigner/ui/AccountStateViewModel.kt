@@ -61,14 +61,11 @@ class AccountStateViewModel(
         tryLoginExistingAccount(null, npub)
     }
 
-    @Suppress("NoComments")
     private fun tryLoginExistingAccount(
         route: String?,
         npub: String?,
         forceLogout: Boolean = false,
     ) {
-        // Loading the account decrypts keys via the Android KeyStore, which is a slow
-        // blocking call. Run it off the main thread to avoid StrictMode violations and jank.
         appScope.launch {
             var currentUser = npub ?: SavedAccounts.current(appContext)
             val allAccounts = SavedAccounts.all(appContext)
@@ -88,14 +85,7 @@ class AccountStateViewModel(
         }
     }
 
-    @Suppress("NoComments")
     private suspend fun warmAccountCacheBeforeAnyUiState() {
-        // The account switcher in approval screens reads AccountStorage.cached()
-        // synchronously in remember {}, and it used to be populated by the
-        // eager load in AccountStorage.loadSync. ConnectivityService's
-        // reloadApp() cannot be relied on — it starts via an AlarmManager
-        // PendingIntent (a race with composition) and doesn't exist in the
-        // offline flavor — so warm here, at the deterministic app start.
         AccountStorage.all(appContext)
     }
 
@@ -130,7 +120,6 @@ class AccountStateViewModel(
         tryLoginExistingAccount(route, npub)
     }
 
-    /** After a backup was restored into an Amber with no accounts: logs in to the first restored one. */
     suspend fun openFirstImportedAccount() {
         val first = AccountStorage.all(appContext).firstOrNull() ?: return
         val account = AccountStorage.load(appContext, first.npub) ?: return
@@ -228,15 +217,9 @@ class AccountStateViewModel(
         }
     }
 
-    @Suppress("NoComments")
     fun maybeOfferRestore(account: Account) {
         if (BuildFlavorChecker.isOfflineFlavor()) return
 
-        // No BACKUP_APPLICATIONS gate here: that flag is publish consent for the
-        // daily worker and is deliberately wiped on logout, so it can never be
-        // true on a logout→login round trip — the main case restore exists for.
-        // Fetching is a read of a public, self-authored event; the dao check
-        // below skips accounts whose local apps are still present.
         appScope.launch {
             try {
                 val dao = accountRepository.daos(account.npub).applicationDao
@@ -264,7 +247,6 @@ class AccountStateViewModel(
         }
     }
 
-    /** Restores only [applications], the entries the user kept selected in the prompt. */
     fun acceptRestore(applications: List<BackupApplication>, onResult: (RestoreResult) -> Unit) {
         val current = restorePrompt.value as? RestorePromptState.Found ?: return
         appScope.launch {
@@ -279,7 +261,6 @@ class AccountStateViewModel(
     }
 
     companion object {
-        /** [npub] is only read when the view model is first created. */
         fun factory(
             npub: () -> String?,
             appContext: Context,

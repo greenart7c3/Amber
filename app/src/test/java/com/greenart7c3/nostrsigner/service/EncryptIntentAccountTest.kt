@@ -26,11 +26,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 
-/**
- * An encrypt/decrypt intent without current_user used to record the peer's
- * npub as its account, which is not a local account at all, so the batch
- * confirm could not resolve it and skipped the request.
- */
 class EncryptIntentAccountTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val kp = KeyPair()

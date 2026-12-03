@@ -44,14 +44,11 @@ abstract class HistoryDatabase : RoomDatabase() {
 
     abstract fun statsDao(): HistoryStatsDao
 
-    /** Set by [getDatabase]: [HistoryDao.addHistory] honors its privacy mode. */
     lateinit var settingsStore: SettingsStore
 
-    /** Set by [getDatabase]: [HistoryDao.addHistory] refreshes the cached permission DAO through it. */
     lateinit var accountRepository: AccountRepository
 
     companion object {
-        /** On-disk name of [npub]'s database, also used to delete it at logout. */
         fun fileName(npub: String) = "history_db_$npub"
 
         fun getDatabase(

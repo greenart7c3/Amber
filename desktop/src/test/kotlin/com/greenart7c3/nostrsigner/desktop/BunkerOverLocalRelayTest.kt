@@ -51,12 +51,6 @@ import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Test
 
-/**
- * The full NIP-46 bunker round trip over the local WebSocket relay: Amber's
- * own relay client stack (`NostrClient` + `OkHttpWebSocket`) and the bunker
- * engine against [LocalBunkerRelay], with this test playing the client app.
- * No public relay, no network.
- */
 class BunkerOverLocalRelayTest {
     companion object {
         @JvmStatic

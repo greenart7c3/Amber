@@ -7,10 +7,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The Ayatana -> legacy appindicator symlink shim that lets dorkbox 4.4 (which
- * only searches libappindicator3.so names) load libayatana-appindicator3.
- */
 class AppIndicatorShimTest {
     private fun tmp(name: String): File = Files.createTempDirectory(name).toFile().apply { deleteOnExit() }
 

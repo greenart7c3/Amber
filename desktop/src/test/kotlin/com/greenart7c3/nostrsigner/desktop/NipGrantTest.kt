@@ -20,10 +20,6 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
-/**
- * A whole-NIP grant (a client's `nip:1` connect permission) decides a sign
- * request for a kind of that NIP, as on Android, instead of asking every time.
- */
 class NipGrantTest {
     private val relay = RelayUrlNormalizer.normalizeOrNull("wss://relay.invalid/")!!
 

@@ -12,19 +12,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * Real-Room benchmark for [CachingPermissionLookupDao]. Builds an in-memory [AppDatabase],
- * seeds it with the permission rows a typical app accumulates, then measures the
- * SIGN_EVENT permission-check query mix (sign policy + kind-specific permission +
- * NIP fallback) twice:
- *
- *  - raw  : direct DAO, every iteration hits SQLite.
- *  - warm : caching DAO with the cache pre-primed, every iteration is a hit.
- *
- * Asserts warm is meaningfully faster than raw (5x floor — actual speedup is far
- * larger on a real device since each raw call is a full SQLite roundtrip). Also,
- * sanity-checks that warm and raw return the same row for the same query.
- */
 @RunWith(AndroidJUnit4::class)
 class PermissionCacheBenchmarkTest {
     private lateinit var db: AppDatabase

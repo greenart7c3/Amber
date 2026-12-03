@@ -65,17 +65,12 @@ import com.greenart7c3.nostrsigner.ui.components.MarkdownText
 import com.greenart7c3.nostrsigner.ui.components.TitleExplainer
 import org.jetbrains.compose.resources.stringResource
 
-/** What a new account is set up with: how much it signs on its own and how it reaches relays. */
 data class ConnectionSetup(val signPolicy: Int, val torMode: TorMode, val proxyPort: Int)
 
 private const val DEFAULT_PROXY_PORT = 9050
 
 internal fun proxyPortFor(torMode: TorMode, typed: String): Int? = if (torMode == TorMode.ORBOT) typed.toIntOrNull() else DEFAULT_PROXY_PORT
 
-/**
- * The last step of adding or creating an account: the sign policy and, for the first
- * account only (Tor is an app-wide setting), how to connect through Tor.
- */
 @Composable
 fun ConnectionSetupPage(
     contentPadding: PaddingValues,

@@ -20,18 +20,6 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/**
- * Wire format of the NIP-5F local signer (nostr-protocol/nips#1862, revised
- * with NIP-55's account model): one JSON object per line. The signer greets
- * with `{"name", "supported_methods"}`, the client answers with a hello
- * (`client`, `url` and `image` to show, plus the `secret` it was given at its
- * first login), then sends `{id, method, params}` and gets `{id, result, error}` back.
- *
- * `get_public_key [permissions?]` is the login and always asks the user to pick
- * an account. Every other method names the account it acts as in its last
- * param, a 64-character lowercase hex pubkey: required, except for `ping`.
- * Amber also offers the NIP-44 v3 and zap methods.
- */
 object LocalSignerProtocol {
     const val INVALID_REQUEST = 1
     const val METHOD_NOT_SUPPORTED = 2
@@ -40,13 +28,10 @@ object LocalSignerProtocol {
     const val USER_DECLINED = 5
     const val INTERNAL_ERROR = 10
 
-    /** Longest line accepted from a client. */
     const val MAX_LINE_BYTES = LocalRelayServer.LOCAL_CLIENT_MAX_MESSAGE_BYTES
 
-    /** Error text the engine answers a rejection with (see doReject in BunkerApproval.kt). */
     const val USER_REJECTED = "user rejected"
 
-    /** Error text for a request naming an account the client is not logged in to, or that does not exist. */
     const val NOT_LOGGED_IN_MESSAGE = "not logged in to that account"
 
     private enum class AccountParam { NONE, OPTIONAL, REQUIRED }
@@ -88,13 +73,8 @@ object LocalSignerProtocol {
 
     data class Rpc(val id: String, val method: String, val params: List<JsonElement>)
 
-    /** The client's hello: [name], [url] and [image] are only shown to the user; [secret] identifies it. */
     data class ClientHello(val name: String, val secret: String?, val url: String = "", val image: String = "")
 
-    /**
-     * A request mapped onto the NIP-46 shape the engine already understands. [account] is the
-     * hex pubkey it acts as; [permissions] are what a `get_public_key` login asks for.
-     */
     data class Call(
         val type: SignerType,
         val method: String,
@@ -119,7 +99,6 @@ object LocalSignerProtocol {
         return node as? JsonObject ?: throw RpcException(INVALID_REQUEST, "expected a JSON object")
     }
 
-    /** The client's reply to [handshake], or null when it skipped straight to a request. */
     fun parseHello(line: String): ClientHello? {
         val node = readObject(line)
         if ("method" in node || "id" in node) return null
@@ -148,10 +127,6 @@ object LocalSignerProtocol {
         return Rpc(id, method, params)
     }
 
-    /**
-     * The id to answer a line [parseRequest] rejected under: its own when it has a valid one,
-     * else null, the id NIP-5F gives errors that can't be matched to a request.
-     */
     fun idOf(line: String): String? = runCatching {
         AmberJson.parse(line).asJsonObjectOrNull()?.get("id").validRequestId()
     }.getOrNull()
@@ -164,7 +139,6 @@ object LocalSignerProtocol {
 
     private fun JsonElement.isIntegralNumber(): Boolean = isNumber() && (this as JsonPrimitive).content.toBigIntegerOrNull() != null
 
-    /** Whether [value] is a pubkey as NIP-5F writes them: 64 lowercase hex characters. */
     fun isHexPubKey(value: String): Boolean = isLowercaseHexPubKey(value)
 
     fun toCall(rpc: Rpc): Call {
@@ -242,11 +216,6 @@ object LocalSignerProtocol {
         return grantingPermissions(entries) { it.containsNip() }.map { Permission(it.type, it.kind) }
     }
 
-    /**
-     * The call as a NIP-46 request (`sign_event` gets its typed subclass), under [internalId].
-     * A socket `decrypt_zap_event` takes just the zap request; over NIP-46 it comes second,
-     * after a pubkey slot (`zapRequestParam`), so it moves there.
-     */
     fun bunkerRequest(internalId: String, call: Call): BunkerRequest {
         val params = if (call.type == SignerType.DECRYPT_ZAP_EVENT) listOf("") + call.params else call.params
         val json = JsonObject(
@@ -263,18 +232,12 @@ object LocalSignerProtocol {
         }
     }
 
-    /** Signed events (and decrypted zaps) go back as objects, everything else as a string. */
     fun resultNode(type: SignerType, result: String): JsonElement = if (type in eventObjectTypes) {
         runCatching { AmberJson.parse(result) }.getOrNull() as? JsonObject ?: JsonPrimitive(result)
     } else {
         JsonPrimitive(result)
     }
 
-    /**
-     * [secret] is set only on the `get_public_key` login that issued it: the
-     * tool keeps it and sends it in later hellos to prove it is the logged-in
-     * app. It sits beside `result`, which stays the plain pubkey.
-     */
     fun success(id: String, result: JsonElement, secret: String? = null): String = JsonObject(
         buildMap {
             put("id", JsonPrimitive(id))
@@ -284,7 +247,6 @@ object LocalSignerProtocol {
         },
     ).toString()
 
-    /** An error answer; [id] is null for one that can't be matched to a request. */
     fun failure(id: String?, code: Int, message: String): String = JsonObject(
         linkedMapOf(
             "id" to (id?.let(::JsonPrimitive) ?: JsonNull),
@@ -293,12 +255,6 @@ object LocalSignerProtocol {
         ),
     ).toString()
 
-    /**
-     * Code for an engine-side error answer: declined for a rejection or a prompt left to
-     * expire (and for a `get_public_key` login whose pre-selected account was removed); not
-     * logged in when the login went away while an account-bound request waited (the app or
-     * the account was removed, or the client disconnected); internal for the rest (lock, ...).
-     */
     fun codeFor(engineError: String, isLogin: Boolean = false): Int = when (engineError) {
         USER_REJECTED, PendingErrors.REQUEST_EXPIRED -> USER_DECLINED
         PendingErrors.ACCOUNT_REMOVED -> if (isLogin) USER_DECLINED else NOT_LOGGED_IN

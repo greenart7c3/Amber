@@ -55,16 +55,6 @@ internal data class FailedRelayCheck(
     val messageKey: StringResource,
 )
 
-/**
- * Editable list of a connection's relays, mirroring the Android relay
- * section of `EditConfigurationScreen` / `NewNsecBunkerScreen`: an input that
- * normalizes and live-tests the relay before adding it (asking whether to add
- * it anyway when the check fails), and a removable row per relay. When
- * [editable] is false the relays are shown greyed out and read-only, like
- * Android does for an already-connected application.
- *
- * Not lazily laid out, so it can sit inside a dialog or a scrolling column.
- */
 @Composable
 fun RelayListEditor(
     relays: List<String>,

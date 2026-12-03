@@ -14,12 +14,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The availability probe must follow the relay routing rule: through the Tor
- * SOCKS address when Tor is on (a direct probe beacons the real IP around the
- * tunnel every 10s), direct when Tor is off. The socket itself is injectable,
- * so the loop is driven against a hermetic fake instead of the internet.
- */
 class NetworkConnectivityProbeTest {
     private val defaultFactory = NetworkConnectivity.newProbeSocket
 

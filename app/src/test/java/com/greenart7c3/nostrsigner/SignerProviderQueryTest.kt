@@ -27,16 +27,6 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
-/**
- * Regression tests for GHSA-vx4h-56qj-wcp7: the NIP-42 relay-auth whitelist
- * must act only as a relay constraint (non-whitelisted relays auto-reject),
- * never as an authorization grant. Signing a kind-22242 event always requires
- * a requester-scoped permission (or a user prompt).
- *
- * MatrixCursor is an android.jar stub in local unit tests, so cursor contents
- * cannot be inspected here; instead these tests verify whether signing was
- * reached at all ([Account.signSync]) and which permission lookups ran.
- */
 class SignerProviderQueryTest {
     private val context = mockk<Context>(relaxed = true)
     private lateinit var amber: Amber

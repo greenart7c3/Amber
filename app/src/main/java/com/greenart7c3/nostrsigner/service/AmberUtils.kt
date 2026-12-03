@@ -29,13 +29,6 @@ import com.vitorpamplona.quartz.utils.TimeUtils
 import kotlin.io.encoding.Base64
 
 object AmberUtils {
-    /**
-     * Produces the wire value for a request. Per the nip44v3 NIP-46 draft, v3
-     * plaintext travels Base64-encoded: encrypt receives base64(plaintext) and
-     * returns the ciphertext; decrypt returns base64(plaintext). The readable
-     * plaintext for logs/display comes from the EncryptedDataKind instead (see
-     * [com.greenart7c3.nostrsigner.models.nip44v3Plaintext]). [nip44v3Kind]/[nip44v3Scope] are required for V3.
-     */
     suspend fun encryptOrDecryptData(
         data: String,
         type: SignerType,
@@ -93,11 +86,6 @@ object AmberUtils {
         )
     }
 
-    /**
-     * The common rememberedGrant, as on the desktop: for NIP-04/NIP-44 ALL stores the
-     * whole NIP (NIP44_DECRYPT), SPECIFIC the content type (DECRYPT_CLEAR_TEXT), each
-     * replacing the other.
-     */
     fun updatePermission(
         application: ApplicationWithPermissions,
         key: String,
@@ -151,7 +139,6 @@ object AmberUtils {
             .insertApplicationWithPermissions(application)
     }
 
-    /** The common signPolicyGrants, as on the desktop; an unknown policy changes nothing. */
     fun configureSignPolicy(
         application: ApplicationWithPermissions,
         signPolicy: Int,
@@ -192,12 +179,6 @@ fun isPrivateEvent(
     tags: Array<Array<String>>,
 ): Boolean = kind == ZapRequestEvent.KIND && tags.any { t -> t.size > 1 && t[0] == "anon" }
 
-/**
- * True when a sign_event payload names a pubkey that the approving account
- * must not sign over: any non-blank key other than the approving account's,
- * except anonymous zap requests (kind 9734 carrying an "anon" tag) whose
- * named key is not another account stored on this device.
- */
 fun isCrossAccountSignEvent(
     unsignedEventKey: String,
     accountHexKey: String,
@@ -210,28 +191,14 @@ fun isCrossAccountSignEvent(
     return savedNpubs.any { it == Hex.decode(unsignedEventKey).toNpub() }
 }
 
-/**
- * Remember decision for a kind-22242 relay-auth grant. A blank relay (the
- * request carried no relay tag, or a malformed one) can never match a future
- * per-relay lookup, and the DAO reads blank relay as the all-relays wildcard —
- * remembering a SPECIFIC-scope choice over it would silently grant every
- * relay. Such a choice is downgraded to "just this time".
- */
 fun relayAuthRememberType(
     allRelays: Boolean,
     relayUrl: String,
     rememberType: RememberType,
 ): RememberType = if (canRememberRelayAuth(allRelays, relayUrl)) rememberType else RememberType.NEVER
 
-/** Remember decision for a sign grant of [kind]: only relay auth goes through [relayAuthRememberType]. */
 fun signRememberType(kind: Int, allRelays: Boolean, relayUrl: String, rememberType: RememberType): RememberType = if (kind == 22242) relayAuthRememberType(allRelays, relayUrl, rememberType) else rememberType
 
-/**
- * Whether the auth whitelist refuses a relay auth (kind 22242) for [relayHost]:
- * a non-empty whitelist rejects every relay outside it, without asking, on
- * every path that decides a relay auth (provider, single and batch screens).
- */
 fun isBlockedByAuthWhitelist(kind: Int, relayHost: String, whitelist: List<String>): Boolean = com.greenart7c3.nostrsigner.common.isBlockedByAuthWhitelist(kind, relayHost, whitelist)
 
-/** [isBlockedByAuthWhitelist] for a signed [event], decided on its first relay tag. */
 fun isBlockedByAuthWhitelist(event: Event?, whitelist: List<String>): Boolean = event != null && event.kind == 22242 && isBlockedByAuthWhitelist(event.kind, RelayUrlUtils.extractHostAndPort(AmberEvent.relay(event)), whitelist)

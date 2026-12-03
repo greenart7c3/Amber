@@ -49,14 +49,8 @@ import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.Test
 
-/** The NIP-5F socket end to end: real socket, real engine queue, no relays. */
 class LocalSignerTest {
     companion object {
-        /**
-         * A short home of our own. Other test classes point `user.home` at a
-         * temp dir, and macOS's (/var/folders/…/T/…) pushes the socket path
-         * past the 104-byte AF_UNIX limit, so binding fails there.
-         */
         @JvmStatic
         @BeforeClass
         fun shortHome() {
@@ -151,10 +145,8 @@ class LocalSignerTest {
         LocalSigner.stop()
     }
 
-    @Suppress("NoComments")
     @Test
     fun socketIsOwnerOnlyAndGreetsWithTheMethods() {
-        // Windows has no POSIX permissions; the user-profile ACLs guard the socket there.
         if ("posix" in FileSystems.getDefault().supportedFileAttributeViews()) {
             val perms = Files.getPosixFilePermissions(LocalSigner.socketPath())
             assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(perms))

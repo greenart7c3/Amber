@@ -17,10 +17,6 @@ import com.greenart7c3.nostrsigner.models.EventEncryptedDataKind
 import com.greenart7c3.nostrsigner.models.TagArrayEncryptedDataKind
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * What an encrypt or decrypt request carries: an event (the sealed one, for a gift wrap),
- * a list of tags, or text (the text to encrypt, or the decrypted result).
- */
 @Composable
 fun EncryptDecryptDetailModal(
     type: SignerType,

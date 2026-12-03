@@ -6,16 +6,6 @@ import java.util.Locale
 import kotlin.system.measureNanoTime
 import org.junit.Test
 
-/**
- * Head-to-head before/after comparison for every optimization made to IntentUtils.
- *
- * Each test runs the OLD implementation and the NEW implementation back-to-back in
- * the same JVM process (including a warm-up pass) so the results are directly
- * comparable.  Numbers are printed to stdout; run with:
- *
- *   ./gradlew :app:testFreeDebugUnitTest --rerun-tasks --info \
- *     2>&1 | grep -E "BEFORE|AFTER|SPEEDUP"
- */
 class IntentUtilsBeforeAfterTest {
 
     @Test
@@ -24,14 +14,12 @@ class IntentUtilsBeforeAfterTest {
         val iterations = 200_000
 
         repeat(5_000) {
-            @Suppress("RegExpRedundantEscape")
             Regex("%[0-9a-fA-F]{2}").containsMatchIn(input)
             isUrlEncoded(input)
         }
 
         val beforeNs = measureNanoTime {
             repeat(iterations) {
-                @Suppress("RegExpRedundantEscape")
                 Regex("%[0-9a-fA-F]{2}").containsMatchIn(input)
             }
         }
@@ -51,14 +39,12 @@ class IntentUtilsBeforeAfterTest {
         val iterations = 200_000
 
         repeat(5_000) {
-            @Suppress("RegExpRedundantEscape")
             Regex("%[0-9a-fA-F]{2}").containsMatchIn(input)
             isUrlEncoded(input)
         }
 
         val beforeNs = measureNanoTime {
             repeat(iterations) {
-                @Suppress("RegExpRedundantEscape")
                 Regex("%[0-9a-fA-F]{2}").containsMatchIn(input)
             }
         }
@@ -78,14 +64,12 @@ class IntentUtilsBeforeAfterTest {
         val iterations = 50_000
 
         repeat(2_000) {
-            @Suppress("RegExpRedundantEscape")
             Regex("%[0-9a-fA-F]{2}").containsMatchIn(input)
             isUrlEncoded(input)
         }
 
         val beforeNs = measureNanoTime {
             repeat(iterations) {
-                @Suppress("RegExpRedundantEscape")
                 Regex("%[0-9a-fA-F]{2}").containsMatchIn(input)
             }
         }
@@ -328,7 +312,6 @@ class IntentUtilsBeforeAfterTest {
     private fun Double.fmt(d: Int) = "%.${d}f".format(this)
 }
 
-/** Expose the private parseSignerType for white-box testing. */
 fun parseSignerTypePublic(type: String?) = when (type) {
     "sign_event" -> "SIGN_EVENT"
     "get_public_key" -> "GET_PUBLIC_KEY"

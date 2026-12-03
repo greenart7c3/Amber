@@ -7,16 +7,6 @@ import com.vitorpamplona.crypto.random.RandomInstance
 import com.vitorpamplona.quartz.utils.Secp256k1Instance
 import kotlin.io.encoding.Base64
 
-/**
- * NIP-44 v3 cipher.
- *
- * Implements the asymmetric encryption scheme defined in the
- * `nostr-land/nip44v3` draft: ECDH(secp256k1) → HKDF-SHA256 keyed with
- * `"nip44-v3\x00" || nonce`, ChaCha20 with an all-zeroes 96-bit nonce,
- * HMAC-SHA256 over `nonce || kind || scope_len || scope || ciphertext`,
- * and a context (`kind` + `scope`) authenticated alongside the
- * ciphertext to prevent cross-context replay.
- */
 object Nip44v3 {
     const val VERSION: Byte = 0x03
     private const val NONCE_SIZE = 32
@@ -51,11 +41,6 @@ object Nip44v3 {
         scope: String,
     ): String = encryptWithNonce(plaintext, privKey, pubKey, kind, scope, RandomInstance.bytes(NONCE_SIZE))
 
-    /**
-     * Test/library-internal overload that accepts a caller-supplied nonce. The
-     * NIP-44 v3 spec is explicit that production code must not let callers
-     * choose the nonce — use [encrypt] for that.
-     */
     fun encryptWithNonce(
         plaintext: ByteArray,
         privKey: ByteArray,
@@ -162,7 +147,6 @@ object Nip44v3 {
         return encryptionKey to macKey
     }
 
-    /** Exposed for test vectors that check the intermediate `prk`. */
     fun extract(sharedSecret: ByteArray, nonce: ByteArray): ByteArray {
         val salt = ByteArray(saltPrefix.size + nonce.size)
         saltPrefix.copyInto(salt, 0)

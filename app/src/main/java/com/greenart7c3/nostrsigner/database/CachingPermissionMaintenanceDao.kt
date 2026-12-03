@@ -1,6 +1,5 @@
 package com.greenart7c3.nostrsigner.database
 
-/** [PermissionMaintenanceDao] whose changes evict what they touch from the shared [ApplicationDaoCache]. */
 class CachingPermissionMaintenanceDao(
     private val delegate: PermissionMaintenanceDao,
     private val cache: ApplicationDaoCache,

@@ -23,16 +23,10 @@ data class DecodedPsbt(
     val parseError: String?,
 )
 
-/** What a sign_psbt approval shows instead of the raw PSBT (outputs, change, fee). */
 object PsbtDecoder {
-    /** [xOnlyPubKey] is the signing account's x-only public key. */
-    @Suppress("NoComments")
     fun decode(psbtHex: String, xOnlyPubKey: ByteArray): DecodedPsbt = try {
         val psbt = Psbt.parse(psbtHex)
         val tx = psbt.unsignedTx
-        // The account's own key-path taproot output. Change is decided by the script
-        // the output actually pays, never by requester-supplied PSBT metadata such as
-        // PSBT_OUT_TAP_INTERNAL_KEY, which can name the user's key on any output.
         val ownScriptPubKey = TaprootAddress.outputKeyToScriptPubKey(TaprootAddress.tweakOutputKey(xOnlyPubKey))
 
         var anyInputMissingValue = false
@@ -77,15 +71,6 @@ object PsbtDecoder {
         )
     }
 
-    /**
-     * The bech32/bech32m address (mainnet unless [hrp] says otherwise) of a segwit
-     * witness program script:
-     * - P2WPKH (BIP-141): OP_0 <20>  -> bech32 with witver=0
-     * - P2WSH  (BIP-141): OP_0 <32>  -> bech32 with witver=0
-     * - P2TR   (BIP-341): OP_1 <32>  -> bech32m with witver=1
-     *
-     * Returns null for everything else (legacy P2PKH/P2SH and non-standard scripts).
-     */
     fun scriptPubKeyToAddress(script: ByteArray, hrp: String = "bc"): String? {
         val witnessVersion = when {
             isWitnessProgram(script, OP_0, P2WPKH_PROGRAM_SIZE) -> 0

@@ -7,7 +7,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** URL preparation for the add-relay flow, mirroring the mobile onAddRelay. */
 class RelayCheckerTest {
     @Test
     fun bareHostsGetWss() {

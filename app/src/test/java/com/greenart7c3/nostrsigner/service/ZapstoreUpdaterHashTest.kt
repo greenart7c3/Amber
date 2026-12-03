@@ -21,10 +21,6 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
-/**
- * The release's hash is the only integrity check on the downloaded APK, so a
- * release without one must be refused before anything is downloaded.
- */
 class ZapstoreUpdaterHashTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val context = mockk<Context>(relaxed = true)

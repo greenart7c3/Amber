@@ -4,7 +4,6 @@ import android.content.Context
 import com.greenart7c3.nostrsigner.data.PendingReports
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/** The app's [PendingReports]: one instance, held by Amber for the life of the process. */
 class AppPendingReports(
     private val appContext: Context,
 ) : PendingReports {

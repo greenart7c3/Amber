@@ -2,12 +2,6 @@ package com.greenart7c3.nostrsigner.database
 
 import com.vitorpamplona.quartz.utils.TimeUtils
 
-/**
- * [PermissionLookupDao] that serves the signing decision's lookups from the shared
- * [ApplicationDaoCache]. F-13: a row past its user-chosen `deleteAfter` lifetime
- * is authorization-dead even before the periodic cleanup deletes the row, so
- * every cached lookup of such an application answers "no grant".
- */
 class CachingPermissionLookupDao(
     private val delegate: PermissionLookupDao,
     private val cache: ApplicationDaoCache,

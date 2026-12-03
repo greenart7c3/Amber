@@ -60,12 +60,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * On-device verification of NIP-46 bunker request deduplication against a real
- * Room SQLite [AppDatabase], real [LruCache], and real [EventNotificationConsumer]
- * under concurrent multi-relay deliveries. Uses throwaway in-memory databases
- * and keys only; no stored account or real network relay is touched.
- */
 @RunWith(AndroidJUnit4::class)
 class BunkerEventDedupDeviceTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext

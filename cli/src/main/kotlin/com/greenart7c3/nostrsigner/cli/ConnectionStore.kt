@@ -15,15 +15,6 @@ import javax.crypto.spec.SecretKeySpec
 import kotlin.io.path.exists
 import kotlinx.serialization.Serializable
 
-/**
- * A saved NIP-46 connection. [clientPrivKey] is a throwaway key this tool made
- * up itself: Amber binds the connection to its public key. It is not an
- * account key and nothing of the user's lives here.
- *
- * An empty [userPubKey] means pairing was started but never confirmed, with
- * [pendingSecret] the secret the shown nostrconnect URI carries, so running
- * `connect` again re-shows the same URI instead of inventing a new connection.
- */
 @Serializable
 data class SavedConnection(
     val clientPrivKey: String = "",
@@ -38,31 +29,18 @@ data class SavedConnection(
         get() = userPubKey.isNotEmpty() && signerPubKey.isNotEmpty()
 }
 
-/** The connections file: profiles, so one machine can hold several connections. */
 @Serializable
 data class ConnectionFile(
     val version: Int = 1,
     val profiles: Map<String, SavedConnection> = emptyMap(),
 )
 
-/**
- * `$XDG_CONFIG_HOME/amber-cli/connections.json` (`%APPDATA%` on Windows, and
- * `AMBER_CLI_HOME` wins over both), directory 0700 and file 0600, written
- * atomically so a crash never leaves a half-written file behind.
- *
- * The file is AES-256-GCM encrypted with a key kept in [secrets] (the OS
- * credential store), so another app on the same account cannot read the saved
- * client key and hijack the connection just by opening the file. The header
- * names the format and is authenticated as additional data, so a re-encrypted
- * or swapped file is refused instead of trusted.
- */
 class ConnectionStore(
     private val directory: Path,
     private val secrets: SecretStore = SecretStore.default(directory),
 ) {
     private val file: Path = directory.resolve("connections.json")
 
-    /** The parsed file; a missing one is an empty store. */
     fun read(): ConnectionFile {
         if (!file.exists()) return ConnectionFile()
         return parse(readCiphertextAfterFormatMarker())
@@ -98,7 +76,6 @@ class ConnectionStore(
         write(current.copy(profiles = current.profiles + (profile to connection)))
     }
 
-    /** Removes [profile]; returns whether it existed. */
     fun remove(profile: String): Boolean {
         val current = read()
         if (profile !in current.profiles) return false
@@ -198,7 +175,6 @@ class ConnectionStore(
 
         private fun randomKey(): ByteArray = ByteArray(KEY_BYTES).also { random.nextBytes(it) }
 
-        /** Where the saved connections live; `AMBER_CLI_HOME` overrides it (tests, isolated agents). */
         fun defaultDirectory(): Path {
             val override = System.getenv("AMBER_CLI_HOME")
             if (!override.isNullOrBlank()) return Paths.get(override).toAbsolutePath()

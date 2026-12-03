@@ -34,12 +34,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * Whether an account with [npub] and display [name] matches the account search [query]. The
- * query is trimmed; names match case-insensitively anywhere, and npubs match any full or partial
- * piece, so a pasted npub (with or without a `nostr:` prefix) finds its account and unnamed
- * accounts stay findable. A blank query matches everything.
- */
 fun accountMatchesSearch(query: String, npub: String, name: String): Boolean {
     val trimmed = query.trim()
     if (trimmed.isEmpty()) return true
@@ -47,7 +41,6 @@ fun accountMatchesSearch(query: String, npub: String, name: String): Boolean {
     return npub.contains(trimmed.removePrefix("nostr:"), ignoreCase = true)
 }
 
-/** The current display name of each of [accounts], keyed by npub; updates as names load or change. */
 @Composable
 fun rememberAccountNames(accounts: List<Account>): State<Map<String, String>> {
     val flow = remember(accounts) {

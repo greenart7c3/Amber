@@ -131,10 +131,6 @@ object AccountExportService {
 
     private fun recoversThisAccountsKey(seedWords: String, expectedPrivKeyHex: String): Boolean = Nip06().privateKeyFromMnemonic(seedWords).toHexKey().equals(expectedPrivKeyHex, ignoreCase = true)
 
-    /**
-     * Export each account as a separate (npub, ncryptsec) pair.
-     * Callers write each pair to its own file named "{npub}.ncryptsec".
-     */
     suspend fun exportPerAccountNcryptsec(
         context: Context,
         password: String,
@@ -157,9 +153,6 @@ object AccountExportService {
         }
     }
 
-    /**
-     * Import accounts from ncryptsec lines (one ncryptsec per line).
-     */
     suspend fun importFromNcryptsec(
         context: Context,
         scope: CoroutineScope,
@@ -199,14 +192,6 @@ object AccountExportService {
         }
     }
 
-    /**
-     * Export all accounts as an encrypted JSON file
-     *
-     * @param context Application context
-     * @param password Password for encrypting private keys (NIP-49)
-     * @param onProgress Callback for progress updates (current, total)
-     * @return Encrypted JSON string containing all account data
-     */
     suspend fun exportAllAccountsEncrypted(
         context: Context,
         password: String,

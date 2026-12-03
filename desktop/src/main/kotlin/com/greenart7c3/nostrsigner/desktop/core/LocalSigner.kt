@@ -46,29 +46,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
-/**
- * NIP-5F local signer: serves CLI tools (nak, ngit, agents, ...) on a Unix
- * domain socket at `~/.local/share/nostr/signer.sock`, without relays.
- *
- * Every client goes through the same permission system and approval UI as a
- * NIP-46 connection ([BunkerEngine]): logging in creates a [TRANSPORT_SOCKET]
- * app in the account the user picks, and the client's requests as that account
- * are then auto-accepted, auto-rejected or queued per its stored permissions.
- * Only the transport differs: answers go straight back over the socket.
- *
- * Like NIP-55, `get_public_key` is the login: it always asks the user to pick
- * an account, and logging in to another one adds it. Every other request names
- * its account, and one the client is not logged in to is refused without a
- * prompt, the same whether or not the account exists. The first login hands
- * the tool a random secret (stored only as a hash) that covers all its
- * logins. The name a tool gives is just a label: it is recognized only by
- * sending that secret in its hello, so another program cannot claim a
- * logged-in tool's permissions.
- *
- * Access: the socket and its directory are owner-only, and on Linux/macOS a
- * peer running as another OS user is dropped. AF_UNIX also works on
- * Windows 10+, where the user-profile ACLs scope access.
- */
 object LocalSigner {
     enum class Status { STOPPED, RUNNING, IN_USE, FAILED }
 
@@ -78,7 +55,6 @@ object LocalSigner {
 
     val status = MutableStateFlow(Status.STOPPED)
 
-    /** Debug builds get their own socket so they never take over a release install's. */
     fun socketPath(): Path = Path.of(System.getProperty("user.home"), ".local", "share", "nostr", "signer${BuildVariant.suffix}.sock")
 
     private var server: ServerSocketChannel? = null
@@ -131,7 +107,6 @@ object LocalSigner {
         }
     }
 
-    @Suppress("NoComments")
     @Synchronized
     fun stop() {
         val channel = server ?: run {
@@ -140,8 +115,6 @@ object LocalSigner {
         }
         server = null
         runCatching { channel.close() }
-        // Not toList(): it reads size, then next(), and a session ending in
-        // between makes next() throw. The map's own iterator tolerates that.
         sessions.values.forEach { it.close() }
         runCatching { Files.deleteIfExists(socketPath()) }
         status.value = Status.STOPPED
@@ -149,14 +122,6 @@ object LocalSigner {
 
     private fun isPosix(path: Path): Boolean = path.fileSystem.supportedFileAttributeViews().contains("posix")
 
-    /**
-     * Why [dir] can't hold the socket, or null when it can. On POSIX systems
-     * it must be a real directory (not a symlink) owned by this user, and is
-     * set to 0700 and read back, so the documented 0600-socket-in-0700-dir
-     * guarantee is enforced rather than best-effort. Windows has no POSIX
-     * permissions; the user-profile ACLs scope access there.
-     */
-    @Suppress("NoComments")
     internal fun privateDirProblem(dir: Path): String? {
         if (!isPosix(dir)) return null
         return try {
@@ -274,7 +239,6 @@ object LocalSigner {
 
     private class LoginSecret(val value: String, val issued: Boolean)
 
-    @Suppress("NoComments")
     private fun serve(session: ClientSession) {
         try {
             session.send(LocalSignerProtocol.handshake())
@@ -295,11 +259,6 @@ object LocalSigner {
                 inFlight += AmberDesktop.applicationIOScope.launch { process(session, line) }
                 inFlight.removeAll { it.isCompleted }
             }
-            // EOF can be a half-close (`echo request | nc -U ...`): the client is
-            // done sending but still reading, so answer what it already asked.
-            // It can't be told apart from a tool that exited, though, so prompts
-            // don't wait: they're dropped (and answered with an error) instead
-            // of lingering in the approval list for a client that is gone.
             session.inputClosed = true
             AmberDesktop.engine.dropPending(CLOSED_BEFORE_APPROVAL, session::owns)
             runBlocking { inFlight.joinAll() }
@@ -515,11 +474,9 @@ object LocalSigner {
         return LocalSignerProtocol.resultNode(req.type, response.result ?: "")
     }
 
-    @Suppress("NoComments")
     private fun queuePrompt(session: ClientSession, req: PendingBunkerRequest) {
         val engine = AmberDesktop.engine
         engine.addPending(req)
-        // Checked after queuing: either this sees the flag or serve's drop sees the request.
         if (session.inputClosed) engine.dropPending(CLOSED_BEFORE_APPROVAL) { it.request.id == req.request.id }
     }
 

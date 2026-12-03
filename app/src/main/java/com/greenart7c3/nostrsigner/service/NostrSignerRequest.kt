@@ -9,14 +9,8 @@ import com.greenart7c3.nostrsigner.commonsui.containsNip
 import com.greenart7c3.nostrsigner.models.CompressionType
 import com.greenart7c3.nostrsigner.models.ReturnType
 
-/**
- * A `nostrsigner:` request as the caller sent it, before any key is used:
- * parsed by [NostrSignerRequestParser], checked by [rejection] and turned into
- * an `IntentData` by `IntentUtils`.
- */
 data class NostrSignerRequest(
     val type: SignerType,
-    /** The raw `type` value, for the error shown when it is unknown. */
     val rawType: String?,
     val data: String,
     val pubKey: String,
@@ -24,18 +18,14 @@ data class NostrSignerRequest(
     val appName: String,
     val compression: CompressionType,
     val returnType: ReturnType,
-    /** Requested permissions (extras only; the URI form has none). */
     val permissions: List<Permission>?,
-    /** The `current_user` extra as an npub, or null when absent or unparsable. */
     val currentUser: String?,
     val nip44v3Kind: Int?,
     val nip44v3Scope: String,
-    /** True when the parameters came in the URI query (web apps), false for intent extras. */
     val fromUri: Boolean,
     val acceptResultUri: Boolean = false,
     val explicitSignatureOnly: Boolean = false,
 ) {
-    /** Why this request can never be served, or null when it can. */
     fun rejection(): String? = when {
         type == SignerType.INVALID -> "Unknown signer type: $rawType"
         fromUri && type == SignerType.DECRYPT_ZAP_EVENT -> "decrypt_zap_event is not supported in a URL request"
@@ -58,16 +48,6 @@ object NostrSignerRequestParser {
         else -> SignerType.INVALID
     }
 
-    /**
-     * Parses a web app's request, whose parameters are in the URI query
-     * (`nostrsigner:<data>?type=…&pubkey=…`). Returns null when the URI carries
-     * no parameters, in which case the caller reads the intent extras instead.
-     *
-     * The raw query is split first and each value decoded once (see
-     * decodeQueryParamValue): a form-encoded appName "My+App" shows its space,
-     * and an encoded '&' (%26) inside a value no longer splits the param in two.
-     * The `pubkey` name is matched in any case; the other names are case-sensitive.
-     */
     fun fromUri(uri: String): NostrSignerRequest? {
         val stripped = uri.replace("nostrsigner:", "")
         val content = nip04CiphertextWithIv(uri, stripped)
@@ -104,11 +84,6 @@ object NostrSignerRequestParser {
 
     private fun nip04CiphertextWithIv(uri: String, stripped: String): String = if (uri.contains("?iv")) stripped.split("?").let { it[0] + "?" + it[1] } else ""
 
-    /**
-     * Parses a native NIP-55 app's request: the data is the intent URI and the
-     * parameters are the intent extras, read through [extra]. [packageName] is
-     * the calling app, null for an unknown caller.
-     */
     fun fromExtras(
         uri: String,
         packageName: String?,
@@ -142,7 +117,6 @@ object NostrSignerRequestParser {
         )
     }
 
-    /** The requested permissions, without kind-less `sign_event`/`nip` entries or unknown NIPs; null if [json] is invalid. */
     fun parsePermissions(json: String): List<Permission>? {
         val permissions = try {
             Permission.listFromJson(json)

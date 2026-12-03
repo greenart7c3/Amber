@@ -23,12 +23,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/**
- * A nostrconnect:// URI names the client key itself. Approving one whose key
- * is already saved must replace that connection (the card warns about it, like
- * Android's "Replace connection" dialog), not silently merge into it and keep
- * its grants and relays.
- */
 class NostrConnectReplaceTest {
     @Test
     fun approvingASameKeyNostrConnectReplacesTheSavedConnection() = runBlocking {

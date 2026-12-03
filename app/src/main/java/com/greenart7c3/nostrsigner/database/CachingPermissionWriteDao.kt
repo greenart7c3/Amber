@@ -1,6 +1,5 @@
 package com.greenart7c3.nostrsigner.database
 
-/** [PermissionWriteDao] whose writes evict the affected application's entries from the shared [ApplicationDaoCache]. */
 class CachingPermissionWriteDao(
     private val delegate: PermissionWriteDao,
     private val cache: ApplicationDaoCache,

@@ -109,10 +109,7 @@ private fun ActivityList(
         modifier = modifier,
         contentPadding = contentPadding,
     ) {
-        // No item keys: history rows are inserted continuously and Room pages
-        // are independent LIMIT/OFFSET queries, so a row can transiently appear
-        // in two loaded pages. Keying by the database id then crashes with
-        // "Key X was already used". Positional keys are always unique.
+        // Room Paging LIMIT/OFFSET pages can overlap transiently; positional keys avoid duplicate-key crashes.
         items(
             count = activities.itemCount,
         ) { index ->

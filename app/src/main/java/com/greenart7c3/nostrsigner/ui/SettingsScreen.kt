@@ -641,11 +641,6 @@ val rememberTypeDisplayOrder: List<RememberType> = listOf(
     RememberType.ALWAYS,
 )
 
-/**
- * The remembered choice stored as [screenCode]. Defense-in-depth (GHSA-8844-q5vh-9j8f, I2):
- * unknown values previously failed open to ALWAYS; they fail closed to NEVER so a corrupted
- * or unrecognized stored policy cannot grant indefinite auto-accept.
- */
 fun parseRememberType(screenCode: Int): RememberType = when (screenCode) {
     RememberType.NEVER.screenCode -> RememberType.NEVER
     RememberType.ONE_MINUTE.screenCode -> RememberType.ONE_MINUTE

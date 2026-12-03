@@ -30,19 +30,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/**
- * Desktop port of the Android `ProfileSubscription`: a throttled, one-shot fetch of the
- * accounts' profiles, batched. Accounts asked for within [FLUSH_DELAY_MS] of each other share
- * one REQ per relay: the default profile relays are asked for every account's kind 0 and
- * NIP-65 relay list (kind 10002) at once, and each account's saved relays for that account
- * only. A kind 0 is applied as soon as it arrives; the relays a newer relay list adds are
- * then asked for the kind 0 of their account. Name and picture are stored on the
- * [AccountRecord].
- *
- * Runs on a throwaway relay client, so the indexer relays never join the
- * bunker client's pool (or its reconnect logic); sockets still follow the
- * Tor routing rule.
- */
 object ProfileFetcher {
     private const val EOSE_TIMEOUT_MS = 30_000L
 
@@ -64,13 +51,8 @@ object ProfileFetcher {
 
     private val refreshing = MutableStateFlow(false)
 
-    /** True from [refreshAll] until the fetch it started has finished. */
     val isRefreshing: StateFlow<Boolean> = refreshing.asStateFlow()
 
-    /**
-     * Fetches [npub]'s profile in the background unless it was refreshed
-     * recently. Safe to call from every composable that shows the account.
-     */
     fun refresh(npub: String) {
         if (!SettingsStore.settings.value.fetchProfiles) return
         val record = AccountsStore.get(npub) ?: return
@@ -91,7 +73,6 @@ object ProfileFetcher {
         }
     }
 
-    /** Fetches every account's profile now, whatever the throttle says. */
     fun refreshAll() {
         val batch = AccountsStore.accounts.value.map { it.npub }.filter { inFlight.add(it) }
         if (batch.isEmpty()) return
@@ -105,7 +86,6 @@ object ProfileFetcher {
         }
     }
 
-    /** Mirrors the Android throttle: metadata older than a day and no check in the last interval. */
     fun shouldFetch(record: AccountRecord, now: Long): Boolean {
         val oneDayAgo = now - 24 * 60 * 60
         val intervalAgo = now - FETCH_INTERVAL_SECONDS
@@ -177,12 +157,6 @@ object ProfileFetcher {
         return if (saved) relays.toSet() else null
     }
 
-    /**
-     * Applies [event] unless an equal or newer kind-0 was already applied: a
-     * later fetch may only reach relays that serve an older (still validly
-     * signed) profile, which must not overwrite the newer one.
-     */
-    @Suppress("NoComments")
     internal fun applyMetadata(npub: String, event: MetadataEvent) {
         val metadata = event.contactMetaData()
         val name = metadata?.let { (it.name ?: it.displayName)?.trim()?.takeIf { n -> n.isNotBlank() } }
@@ -265,13 +239,6 @@ object ProfileFetcher {
         return Answers(authorsByRelay, answeredBy, pending.toSet())
     }
 
-    /**
-     * A relay may answer a profile REQ with anything it likes: accept only
-     * events the filter actually asked for. A forged author would let one
-     * relay rewrite the account's name, picture and saved relay list, and a
-     * far-future created_at would pin the saved relay list watermark forever.
-     */
-    @Suppress("NoComments")
     internal fun matchesFilter(event: Event, filter: Filter): Boolean {
         val authors = filter.authors
         if (!authors.isNullOrEmpty() && event.pubKey !in authors) return false

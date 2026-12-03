@@ -178,7 +178,6 @@ private fun BunkerMultiEventContent(
     }
 }
 
-@Suppress("NoComments")
 @Composable
 private fun rememberAppInfos(
     batchRequests: List<AmberBunkerRequest>,
@@ -187,8 +186,6 @@ private fun rememberAppInfos(
     val appInfos = remember { mutableStateMapOf<RequestAppKey, RequestAppInfo>() }
     val load by rememberUpdatedState(loadSavedApp)
 
-    // Skipped in previews: encrypted storage and the Amber singleton don't
-    // exist in the preview renderer.
     if (!LocalInspectionMode.current) {
         LaunchedEffect(batchRequests) {
             batchRequests.map { it.appKey }.distinct().forEach { appKey ->

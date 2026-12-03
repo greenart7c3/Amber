@@ -4,7 +4,6 @@ import androidx.paging.PagingSource
 import androidx.room.Dao
 import androidx.room.Query
 
-/** Pages of the request history for the activity list, optionally searched and filtered by outcome. */
 @Dao
 interface HistoryPagingDao {
     @Query(

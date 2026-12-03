@@ -57,24 +57,12 @@ object DataStoreAccess {
         return SecureCryptoHelper.decrypt(encrypted)
     }
 
-    /**
-     * Raw read: returns the still-encrypted value without decrypting. Used by
-     * [SecureCryptoHelper.rotateKey] to avoid mutex reentrancy (the public
-     * [getEncryptedKey] calls SecureCryptoHelper.decrypt which acquires the
-     * mutex that rotateKey already holds).
-     */
     suspend fun getEncryptedRaw(context: Context, npub: String, key: Preferences.Key<String>): String? {
         val prefs = getDataStore(context, npub).data.first()
         if (prefs.asMap().keys.isEmpty()) return null
         return prefs[key]
     }
 
-    /**
-     * Raw compare-and-set: replaces the stored ciphertext with [encryptedValue]
-     * only if it still equals [expected], so a key-rotation sweep never
-     * overwrites a value written concurrently. Returns whether it replaced.
-     * Used by [SecureCryptoHelper.rotateKey] to avoid mutex reentrancy.
-     */
     suspend fun replaceEncryptedRaw(context: Context, npub: String, key: Preferences.Key<String>, expected: String, encryptedValue: String): Boolean {
         var replaced = false
         getDataStore(context, npub).edit { prefs ->
@@ -106,13 +94,11 @@ object DataStoreAccess {
         return SecureCryptoHelper.decrypt(encrypted)
     }
 
-    /** Raw read for the PIN — see [getEncryptedRaw] for rationale. */
     suspend fun getPinRaw(context: Context): String? {
         val prefs = getAppDataStore(context).data.first()
         return prefs[PIN]
     }
 
-    /** Raw compare-and-set for the PIN — see [replaceEncryptedRaw]. */
     suspend fun replacePinRaw(context: Context, expected: String, encryptedValue: String): Boolean {
         var replaced = false
         getAppDataStore(context).edit { prefs ->

@@ -35,9 +35,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -73,12 +73,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-@Suppress("NoComments")
 private fun ManagedActivityResultLauncher<String, Boolean>.tryLaunchPostNotifications() {
     try {
         launch("android.permission.POST_NOTIFICATIONS")
     } catch (_: IllegalStateException) {
-        // Launcher unregistered (composable left composition); skip silently.
     }
 }
 
@@ -186,8 +184,6 @@ class AccountActions(
     val onDismissRestore: () -> Unit,
 )
 
-/** [route] is read through a function so that only this screen recomposes when it is consumed. */
-@SuppressLint("ConfigurationScreenWidthHeight")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
@@ -208,7 +204,7 @@ fun MainScreen(
     val appContext = LocalContext.current.applicationContext
     val notificationSubscription = LocalNotificationSubscription.current
     val pendingReports = LocalPendingReports.current
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp.dp
+    val screenWidthDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     val margin = screenWidthDp - screenWidthDp * 0.93f
     NotificationPermissionPrompt()
     val startDestination = rememberStartRoute(requests, route, onConsumeRoute)

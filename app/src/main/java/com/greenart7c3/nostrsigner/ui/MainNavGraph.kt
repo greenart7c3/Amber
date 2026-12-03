@@ -80,12 +80,6 @@ internal fun Modifier.scrollingScreenAboveKeyboard(layout: MainLayout, scrollSta
     .padding(top = layout.margin * 1.5f)
     .imePadding()
 
-/**
- * The requests the main screen shows: the queued NIP-55 intents and NIP-46 bunker requests,
- * the app that sent them ([packageName], [appName]; null for bunker requests) and whether
- * another app opened Amber for them, and whether an intent is still being read
- * ([isReadingRequest]) so the screen waits instead of saying there is nothing to approve.
- */
 @Immutable
 class IncomingRequests(
     val intents: ImmutableList<IntentData>,

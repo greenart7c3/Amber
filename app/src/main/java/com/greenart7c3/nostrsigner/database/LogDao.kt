@@ -25,23 +25,12 @@ abstract class LogDao(private val database: LogDatabase) {
     @Transaction
     protected abstract suspend fun insertLog(logEntity: LogEntity)
 
-    /**
-     * Inserts a log entry unless privacy mode is on, in which case the write is
-     * dropped. All call sites that record non-essential relay/bunker/request
-     * logs should use this instead of [insertLog].
-     */
     @Transaction
     open suspend fun insertLogIfEnabled(logEntity: LogEntity) {
         if (database.settingsStore.settings.privacyMode) return
         insertOrCollapse(logEntity)
     }
 
-    /**
-     * Relays repeat the same lifecycle events (Connecting, Connected, Sent...)
-     * constantly. Instead of one row per event, an entry identical to one
-     * logged within [COLLAPSE_WINDOW_MILLIS] bumps that row's [LogEntity.repeatCount]
-     * and moves it to the latest time, so the noise doesn't crowd out the rest.
-     */
     @Transaction
     open suspend fun insertOrCollapse(logEntity: LogEntity) {
         val boundedMessage = truncateMessage(logEntity.message)

@@ -35,27 +35,12 @@ import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
 import org.jetbrains.kotlin.psi.psiUtil.getStrictParentOfType
 import org.jetbrains.kotlin.psi.psiUtil.parents
 
-/** A Kotlin source to analyze. Declarations are only collected from [declares] sources (not tests). */
 class Source(val path: String, val text: String, val declares: Boolean)
 
 class Finding(val path: String, val line: Int, val message: String) {
     override fun toString() = "$path:$line: $message"
 }
 
-/**
- * Name-based dead-code finder over syntax trees: a non-private declaration is
- * unused when its name is referenced nowhere, neither in any Kotlin source
- * (tests included) nor in [otherTokens] (identifiers from XML, ProGuard rules,
- * Gradle scripts and the Rust JNI side). Matching by name never reports code
- * that is used, at the cost of missing an unused declaration whose name is
- * also used for something else.
- *
- * Entry points the build reaches by convention are never reported: overrides,
- * operators, `main`, companion objects, constructor properties, previews,
- * tests and annotation-processor targets, nor the entries of an enum that
- * the sources look up by name or list (`valueOf`, `entries`, `values()`). `@Suppress("unused")` on a
- * declaration, an enclosing one, or the file opts out on purpose.
- */
 @OptIn(CoreEnvironmentDeprecation::class, CompilerConfiguration.Internals::class, ExperimentalCompilerApi::class)
 class UnusedCodeAnalyzer {
     private val disposable = Disposer.newDisposable()

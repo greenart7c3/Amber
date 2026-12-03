@@ -1,7 +1,6 @@
 package com.greenart7c3.nostrsigner.ui
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -67,10 +66,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource as androidStringResource
 import androidx.compose.ui.res.vectorResource
@@ -151,9 +150,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 
-@SuppressLint("ConfigurationScreenWidthHeight")
 @Composable
-private fun loginPadding(): Dp = LocalConfiguration.current.screenWidthDp.dp * 0.07f
+private fun loginPadding(): Dp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } * 0.07f
 
 @Composable
 fun MainPage(
@@ -291,26 +289,13 @@ private fun SourceCodeFooter() {
     )
 }
 
-@Suppress("NoComments")
-// The application ids an offline Amber can carry: the one shared with the online
-// app (every offline APK released up to 6.6.9) and the one of the separate
-// "Amber Offline" Zapstore listing (7.0.0-pre and later).
 private val OFFLINE_APP_PACKAGES = listOf(
     "com.greenart7c3.nostrsigner",
     "com.greenart7c3.nostrsigner.offline",
 )
 
-/**
- * The package of an installed offline Amber that is not this app, or null.
- *
- * Only the INTERNET permission separates an offline install from the online
- * Amber, which keeps its accounts to itself and needs no notice.
- */
-@Suppress("NoComments")
 private fun previousOfflineInstall(context: Context): String? {
     if (!BuildFlavorChecker.isOfflineFlavor()) return null
-    // This app holds one of those ids too, and pointing at itself explains
-    // nothing to a user who is looking at an empty install.
     return OFFLINE_APP_PACKAGES
         .filter { it != context.packageName }
         .firstOrNull { isOfflineInstall(context, it) }
@@ -326,13 +311,6 @@ private fun isOfflineInstall(context: Context, packageName: String): Boolean {
     return !permissions.orEmpty().contains(Manifest.permission.INTERNET)
 }
 
-/**
- * The offline app can end up next to an install that still holds the accounts,
- * when the two use different application ids: an update then arrives as a
- * separate, empty app, because its data cannot be read across packages. Point
- * the user at the app that has the accounts instead of showing them a first run.
- */
-@Suppress("NoComments")
 @Composable
 private fun PreviousOfflineInstallNotice(modifier: Modifier = Modifier) {
     val context = LocalContext.current

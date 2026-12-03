@@ -11,11 +11,6 @@ import com.greenart7c3.nostrsigner.models.IntentData
 import com.greenart7c3.nostrsigner.models.toPermissionType
 import com.vitorpamplona.quartz.utils.TimeUtils
 
-/**
- * The saved grant of the app [key] that answers [intentData] on the single-request
- * screen, or null when none does (the user is asked). [relayUrl] is the relay host
- * of a NIP-42 auth event (kind 22242).
- */
 fun intentPermission(
     application: ApplicationWithPermissions?,
     key: String,
@@ -60,5 +55,4 @@ internal fun eventGrant(grants: List<ApplicationPermissionsEntity>, type: String
 
 internal const val RELAY_AUTH_KIND = 22242
 
-/** Whether [permission] decides a request without asking under [signPolicy]: true accept, false reject, null ask. */
 fun isRemembered(signPolicy: Int?, permission: ApplicationPermissionsEntity?): Boolean? = rememberedDecision(signPolicy, permission?.activeDecision(TimeUtils.now()))

@@ -35,11 +35,6 @@ import com.greenart7c3.nostrsigner.desktop.core.RelayConnections
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * Connected/available relay counter with a click-to-reconnect action — the
- * desktop counterpart of the relay widget in the Android `AmberTopAppBar`.
- * Hidden while the client has no relays at all, like on Android.
- */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RelayStatusWidget(modifier: Modifier = Modifier) {

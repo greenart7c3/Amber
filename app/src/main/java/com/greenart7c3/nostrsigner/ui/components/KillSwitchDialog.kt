@@ -25,17 +25,8 @@ import com.greenart7c3.nostrsigner.ui.theme.amoledBorder
 import com.greenart7c3.nostrsigner.ui.theme.outlineIfAny
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * A connect (NIP-46) request can only be answered while Amber is connected to
- * its relays, but with the kill switch enabled every relay connection is
- * dropped. When a connect request is being displayed in that state, ask the
- * user once whether to disable the kill switch (reusing [KillSwitchReceiver],
- * the same path as the Applications screen banner and the notification action).
- */
-@Suppress("NoComments")
 @Composable
 fun KillSwitchConnectPrompt(hasConnectRequest: Boolean) {
-    // The preview renderer provides no settings.
     if (LocalInspectionMode.current) return
 
     val killSwitch by LocalSettingsStore.current.settings.killSwitch.collectAsStateWithLifecycle()

@@ -12,11 +12,6 @@ data class AccountInfo(
     val hasPrivKey: Boolean,
 )
 
-/**
- * The accounts Amber holds (npubs only, no keys), which one is current and which are
- * favorites, kept in the app-wide preference file and cached for the process.
- * Renaming one of its preference keys loses the stored value.
- */
 object SavedAccounts {
     private const val COMMA = ","
 
@@ -75,10 +70,6 @@ object SavedAccounts {
         if (npub in accounts) replace(context, accounts - npub)
     }
 
-    /**
-     * The npubs the user marked as favorites, which the account pickers list first. Keyed by
-     * npub, so renaming an account keeps it and logging it out clears it.
-     */
     fun favorites(context: Context): StateFlow<Set<String>> = favoritesFlow(context)
 
     @Synchronized

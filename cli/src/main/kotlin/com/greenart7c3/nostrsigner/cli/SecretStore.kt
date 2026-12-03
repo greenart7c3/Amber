@@ -11,13 +11,7 @@ import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
-/**
- * Where the key that encrypts the connections file lives. The point is that it
- * sits in the OS credential store, which only this user's session can read, so
- * another app cannot copy the saved client key and hijack the connection.
- */
 interface SecretStore {
-    /** Where the key is kept, for the messages the user reads. */
     val description: String
 
     fun read(): ByteArray?
@@ -27,14 +21,8 @@ interface SecretStore {
     fun delete()
 
     companion object {
-        /** `file` or `keyring`: which backend a store uses, over what it recorded. */
         const val KEY_STORE_ENV = "AMBER_CLI_KEY_STORE"
 
-        /**
-         * The OS credential store when this machine has one, a private key file
-         * next to the connections file otherwise (containers, CI, headless hosts
-         * with no Secret Service running), chosen once per store: see [PinnedSecretStore].
-         */
         fun default(
             directory: Path,
             env: (String) -> String? = { System.getenv(it) },
@@ -42,19 +30,6 @@ interface SecretStore {
     }
 }
 
-/**
- * Picks the backend for the store in [directory] once and keeps it. Whether an
- * OS credential store answers can change between runs (a Secret Service that
- * starts with a desktop login, a different D-Bus environment under cron), and
- * choosing afresh each time locked a store out of the key it was created with.
- *
- * The choice is [SecretStore.KEY_STORE_ENV] when set, else the one recorded in
- * the `key-store` file beside the connections the first time the key was saved
- * or read. A store from before that file uses the key file if there is one and
- * the credential store otherwise; a new one the credential store when
- * [keyring] finds a working one. A recorded credential store that is not
- * reachable fails with that reason, not as a missing key.
- */
 class PinnedSecretStore(
     private val directory: Path,
     private val env: (String) -> String?,
@@ -123,20 +98,12 @@ class PinnedSecretStore(
 @Volatile
 internal var keyringTimeoutSeconds: Long = 120
 
-/**
- * Runs [block] (a call into the OS credential store) for at most [seconds]. A
- * locked GNOME keyring answers only once the user unlocks it in a prompt, which
- * an unattended script would wait on forever; this fails with [Exit.TIMEOUT]
- * instead. It never falls back to a key file: a locked store still holds the key.
- */
-@Suppress("NoComments")
 internal fun <T> withKeyringTimeout(
     seconds: Long,
     what: String,
     block: () -> T,
 ): T {
     val task = FutureTask(block)
-    // A daemon: a call that never returns must not keep the process alive.
     Thread(task, "amber-cli-keyring").apply { isDaemon = true }.start()
     return try {
         task.get(seconds, TimeUnit.SECONDS)
@@ -152,11 +119,6 @@ internal fun <T> withKeyringTimeout(
     }
 }
 
-/**
- * macOS Keychain, Windows Credential Manager or a freedesktop Secret Service
- * (GNOME Keyring, KWallet), the same store the desktop app keeps its keystore
- * password in. Every call is bounded by [keyringTimeoutSeconds].
- */
 class KeyringSecretStore(
     private val service: String = "amber-cli",
     private val account: String = "connections-key",
@@ -169,11 +131,6 @@ class KeyringSecretStore(
         withKeyringTimeout(keyringTimeoutSeconds, "opening it") { runCatching { Keyring.create() }.getOrNull() }
     }
 
-    /**
-     * Whether this backend can actually serve requests (a session without a Secret
-     * Service cannot). One that does not answer in time is there but locked: that
-     * fails, so a new store is not quietly put in a key file.
-     */
     @Suppress("NoComments")
     fun works(): Boolean {
         val ring = keyring ?: return false
@@ -220,7 +177,6 @@ class KeyringSecretStore(
     }
 }
 
-/** Fallback for hosts with no OS credential store: a 0600 file only this user can read. */
 class FileSecretStore(
     private val file: Path,
 ) : SecretStore {

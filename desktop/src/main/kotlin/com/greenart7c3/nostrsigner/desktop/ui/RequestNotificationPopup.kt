@@ -83,22 +83,6 @@ private val isLinux = !isMac && !isWindows
 
 private class PopupAction(val label: String, val onClick: () -> Unit)
 
-/**
- * Amber's own notification for an incoming request, with Approve / Reject
- * buttons, drawn to look like the OS's native notification: a Windows 11
- * toast (bottom-right) or a macOS alert-style notification (top-right). Used
- * only where the OS-native notification cannot show the request with buttons
- * (see [com.greenart7c3.nostrsigner.desktop.core.Notifier.nativeButtons]):
- * Linux daemons that never draw action buttons (toast layout, top-right), a
- * macOS app that is unsigned or not allowed to notify, and a native post
- * that failed.
- *
- * It follows the OS light/dark appearance, never takes focus, opens Amber when
- * its body is clicked, and closes itself after [POPUP_TIMEOUT_MS] unless the
- * pointer rests on it ([hover] reports that, so the caller can keep it open
- * while it is being clicked). Only low-risk requests get Approve (see
- * [allowsQuickApprove]); the rest only get Reject and are approved on the card.
- */
 @Composable
 fun RequestNotificationPopup(
     request: PendingBunkerRequest,
@@ -156,15 +140,10 @@ fun RequestNotificationPopup(
     }
 }
 
-@Suppress("NoComments")
 private fun popupPosition(windowSize: DpSize): WindowPosition {
     val bounds = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
     val margin = SCREEN_MARGIN.value.toInt()
     val x = bounds.x + bounds.width - windowSize.width.value.toInt() - margin
-    // Where the OS shows its own notifications: above the taskbar on
-    // Windows, under the menu bar / top panel on macOS and Linux.
-    // Wayland compositors give XWayland no work area, so leave room for
-    // a top bar when the reported one starts at the screen edge.
     val top = if (isLinux && bounds.y == 0) UNSEEN_WAYLAND_TOP_BAR_HEIGHT.value.toInt() else bounds.y
     val y = if (isWindows) bounds.y + bounds.height - windowSize.height.value.toInt() - margin else top + margin
     return WindowPosition(x.dp, y.dp)
@@ -186,20 +165,12 @@ private fun DismissAfterTimeout(
     }
 }
 
-@Suppress("NoComments")
 @Composable
 private fun LinuxPopupWindow(
     position: WindowPosition,
     cardSize: DpSize,
     content: @Composable (Dp) -> Unit,
 ) {
-    // Compose windows are JFrames, which X11 always hands to the window
-    // manager: Hyprland & co. would border, and focus, them as a normal
-    // window. A plain AWT POPUP JWindow is override-redirect instead —
-    // never managed, framed or focused, like a real notification surface —
-    // so host the card in one through a ComposePanel. AWT still types it
-    // NORMAL, which Hyprland focuses on map, hence markAsX11Popup.
-    // Without a transparent margin there is no drop shadow; the shape rounds it.
     val currentContent by rememberUpdatedState(content)
     DisposableEffect(Unit) {
         val pad = SHADOW_PADDING.value.toInt()
@@ -213,7 +184,6 @@ private fun LinuxPopupWindow(
             setBounds(position.x.value.toInt() + pad, position.y.value.toInt() + pad, width, height)
             shape = RoundRectangle2D.Double(0.0, 0.0, width.toDouble(), height.toDouble(), 16.0, 16.0)
             contentPane.add(ComposePanel().apply { setContent { currentContent(0.dp) } })
-            // Create the native window first so it can be typed before it maps.
             addNotify()
             markAsX11Popup(this)
             keepBounds(this)
@@ -363,15 +333,6 @@ private fun CloseGlyph(color: Color, label: String, onClick: () -> Unit, modifie
     }
 }
 
-/**
- * Puts the popup back where and how big it was placed whenever the compositor
- * moves or resizes it. Hyprland applies window rules even to override-redirect
- * XWayland windows, so a rule that floats, sizes and centers every new window
- * (Omarchy's floating workspace layout) turned the toast into a large window in
- * the middle of the screen. An override-redirect window owns its geometry, so
- * the compositor accepts the bounds it sets back.
- */
-@Suppress("NoComments")
 private fun keepBounds(window: java.awt.Window) {
     val wanted = window.bounds
     window.addComponentListener(
@@ -387,15 +348,7 @@ private fun keepBounds(window: java.awt.Window) {
     )
 }
 
-/**
- * Makes AWT announce the popup as `_NET_WM_WINDOW_TYPE_POPUP_MENU`. AWT writes
- * the X11 window type from its peer right before mapping the window, and on
- * XWayland that peer still says NORMAL for a POPUP window — which compositors
- * such as Hyprland focus when it maps, taking focus from whatever the user is
- * typing in. Setting the peer's own type fixes what AWT writes. Needs
- * `--add-opens=java.desktop/sun.awt.X11` (set in build.gradle.kts) and must
- * run after addNotify, before the window is shown.
- */
+// AWT writes NORMAL for POPUP JWindows on XWayland, stealing focus on map; set XWindowPeer.windowType after addNotify().
 @Suppress("NoComments")
 private fun markAsX11Popup(window: java.awt.Window) {
     runCatching {

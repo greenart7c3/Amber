@@ -1,6 +1,5 @@
 package com.greenart7c3.nostrsigner.ui
 
-import android.annotation.SuppressLint
 import android.net.Uri
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -58,7 +57,6 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import org.jetbrains.compose.resources.stringResource
 
-@SuppressLint("StateFlowValueCalledInComposition", "UnrememberedMutableState")
 @Composable
 fun AccountScreen(
     accountStateViewModel: AccountStateViewModel,
@@ -137,7 +135,6 @@ private class ExternalRequestSource(
     val referrer: Uri?,
 )
 
-@SuppressLint("UnrememberedMutableState")
 @Composable
 private fun LoggedInScreen(
     state: AccountState.LoggedIn,

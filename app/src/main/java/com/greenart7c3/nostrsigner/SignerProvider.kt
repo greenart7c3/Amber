@@ -99,7 +99,6 @@ class SignerProvider : ContentProvider() {
         }
     }
 
-    @Suppress("LongParameterList")
     private fun runProviderQuery(
         ctx: Context,
         amber: Amber,

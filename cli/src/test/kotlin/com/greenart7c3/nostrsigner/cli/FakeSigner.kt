@@ -25,12 +25,6 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 
-/**
- * The signer side of NIP-46, as small as the CLI needs it: one connection key
- * answering kind-24133 requests for its own p tag, the account key doing the
- * actual signing. Runs against the local relay in the end-to-end tests, so
- * nothing touches the network.
- */
 class FakeSigner(
     relayUrl: String,
     val connectionKey: KeyPair = KeyPair(),
@@ -53,7 +47,6 @@ class FakeSigner(
     @Volatile
     var switchRelaysTo: List<String>? = null
 
-    /** The requests this signer received, in order, for assertions. */
     val received = java.util.Collections.synchronizedList(mutableListOf<String>())
 
     private val ownSubscriptionEose = CountDownLatch(1)
@@ -90,7 +83,6 @@ class FakeSigner(
         }
     }
 
-    /** Approves a nostrconnect URI: the signer answers with the URI's secret. */
     fun approve(uri: String) {
         val clientPubKey = uri.substringAfter("nostrconnect://").substringBefore('?')
         val uriSecret = Regex("[?&]secret=([^&]+)").find(uri)?.groupValues?.get(1)

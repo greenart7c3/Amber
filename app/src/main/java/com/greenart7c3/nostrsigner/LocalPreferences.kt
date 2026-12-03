@@ -61,17 +61,12 @@ internal inline fun <reified T : Enum<T>> SharedPreferences.enumOr(key: Settings
     default
 }
 
-/**
- * The app settings as one [AmberSettings]: loading and saving them, the reload after a
- * change, the Tor/proxy settings a load applies, and the profile fetch interval.
- */
 object LocalPreferences {
     internal lateinit var settingsStore: SettingsStore
         private set
     internal lateinit var accountRepository: AccountRepository
         private set
 
-    /** Called from Amber's constructor, before anything reads the settings. */
     fun install(settings: SettingsStore, accounts: AccountRepository) {
         settingsStore = settings
         accountRepository = accounts
@@ -115,13 +110,6 @@ object LocalPreferences {
         settingsStore.settings.language?.let { AppLanguage.apply(it) }
     }
 
-    /**
-     * Synchronously presets the OkHttp proxy from plain (unencrypted) prefs, before any
-     * dial can happen. The full settings load is async; until it lands, the relay/Coil
-     * factories treat torMode as unknown and route through the proxy client — which only
-     * protects Tor users if that client already carries the SOCKS proxy (fail-closed
-     * placeholder for BUILTIN, the configured port for ORBOT).
-     */
     fun presetProxyFromPrefs(context: Context) {
         val prefs = sharedPrefs(context)
         applyProxy(prefs.enumOr(SettingsKeys.TOR_MODE, TorMode.DISABLED), prefs.getInt(SettingsKeys.PROXY_PORT.key, 9050))
@@ -132,14 +120,6 @@ object LocalPreferences {
         return readSettings(context)
     }
 
-    /**
-     * Loads the settings in `Amber.onCreate`, on the main thread, before any
-     * activity, service or ContentProvider call can read them. Otherwise, an
-     * approval screen or provider call on a cold start saw the data-class
-     * defaults (an empty auth whitelist, rate limits on, Tor off…) until the
-     * async [reloadApp] landed. They are plain SharedPreferences, like
-     * [presetProxyFromPrefs], so this is a small synchronous read.
-     */
     fun loadSettingsAtStartup(context: Context): AmberSettings = readSettings(context)
 
     private fun readSettings(context: Context): AmberSettings {

@@ -133,11 +133,6 @@ fun EncryptDecryptData(
     }
 }
 
-/**
- * Scope for an encrypt/decrypt permission.
- * [SPECIFIC] means the permission applies only to this specific content type (e.g., clear text, tag array, event).
- * [ALL] means the permission applies to all content types for this NIP (e.g., NIP-04 or NIP-44 in full).
- */
 enum class DecryptTypeScope {
     SPECIFIC,
     ALL,

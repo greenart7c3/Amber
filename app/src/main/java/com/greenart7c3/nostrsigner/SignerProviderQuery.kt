@@ -34,18 +34,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
-/**
- * Holds the signing/encryption logic that backs [SignerProvider].
- *
- * The same logic is reached two ways:
- *  - [SignerProvider] (a [android.content.ContentProvider]) for external IPC callers, and
- *  - in-process callers such as [com.greenart7c3.nostrsigner.service.EventNotificationConsumer]
- *    (the NIP-46 relay path), which call [query] directly instead of going through
- *    a same-app [android.content.ContentResolver] round-trip.
- *
- * A ContentProvider query answers synchronously, so the crypto and PSBT operations
- * block on the signer.
- */
 class SignerProviderQuery(
     private val settingsStore: SettingsStore,
     private val accountRepository: AccountRepository,
@@ -93,27 +81,6 @@ class SignerProviderQuery(
         }
     }
 
-    /**
-     * Runs a signer operation and returns its result as a [Cursor], mirroring the
-     * column layout the [SignerProvider] ContentProvider exposes to external apps.
-     *
-     * @param context an application [Context] used for storage and PackageManager lookups.
-     * @param requesterId who the request is attributed to for permission checks,
-     *   history and logs. For IPC requests this is the caller's Android package name;
-     *   for NIP-46 relay requests it is the client's pubkey (hex). This is always
-     *   derived by Amber, never taken from caller-supplied arguments, so external
-     *   apps cannot impersonate another requester.
-     * @param callerPackageName the installed Android package whose launcher icon/name
-     *   should be captured onto the saved app, or null when there is no installed
-     *   caller (e.g. NIP-46 relay requests).
-     * @param operationUri identifies the operation to run, e.g. `content://<appId>.SIGN_EVENT`.
-     * @param arguments the operation's input values; their meaning depends on
-     *   [operationUri]: SIGN_EVENT [0] = event JSON, [2] = npub; SIGN_PSBT [0] = PSBT
-     *   hex, [2] = npub; the NIP-04 / NIP-44 encrypt and decrypt operations and
-     *   DECRYPT_ZAP_EVENT [0] = content, [1] = peer pubkey, [2] = npub, and for NIP-44
-     *   v3 also [3] = kind, [4] = scope; PING [0] = npub, optional (without it, the
-     *   first account that knows the requester).
-     */
     fun query(
         context: Context,
         requesterId: String,
@@ -307,7 +274,6 @@ class SignerProviderQuery(
 
     private fun Event.isAnonymousZapRequest(): Boolean = kind == ZapRequestEvent.KIND && tags.any { tag -> tag.any { it == "anon" } }
 
-    @Suppress("NoComments")
     private fun rememberedSignDecision(
         caller: Caller,
         account: Account,
@@ -320,16 +286,8 @@ class SignerProviderQuery(
             ""
         }
 
-        // Authorization below decides on the first relay tag alone; a second
-        // relay tag would be signed without ever being granted. NIP-42
-        // defines exactly one relay per auth event, so refuse the rest.
         if (hasAmbiguousRelayTags(event.kind, event.tags)) return false
 
-        // The auth whitelist is only a relay constraint: when non-empty, relays
-        // outside the list are auto-rejected. Membership never authorizes signing
-        // by itself — a requester-scoped permission (or user prompt) is still
-        // required, otherwise any app/NIP-46 client could silently obtain
-        // relay-auth signatures (GHSA-vx4h-56qj-wcp7).
         if (isRelayAuth && isBlockedByAuthWhitelist(event.kind, relayHost, settingsStore.settings.authWhitelist)) return false
 
         val requesterId = caller.requesterId
@@ -402,29 +360,6 @@ class SignerProviderQuery(
         }
     }
 
-    /**
-     * Pre-authorization (GHSA-8844-q5vh-9j8f, I1): do not invoke
-     * the decrypt key before we know the caller has *any*
-     * relevant permission, otherwise an unauthorized caller
-     * triggers a key-use / timing / error oracle even though
-     * the result is withheld. If no relevant grant exists and
-     * the per-app signPolicy is not "accept all",
-     * short-circuit: the existing no-permission behavior is to
-     * return null (relay path → prompt; IPC path → caller
-     * surfaces its own approval flow), so returning null here
-     * is externally identical, but the private key is never
-     * touched for an unknown caller. The classified-specific
-     * grant case (e.g. an accept for DECRYPT_EVENT only) is
-     * preserved: any row of a relevant type that can accept
-     * counts, so we still decrypt + classify, and the final
-     * per-type check honors accept/reject precisely.
-     * Rows that can only reject do not count: decrypting for
-     * them could only end in "rejected" or "no grant", and
-     * which one it is would tell the caller how the plaintext
-     * classified. Returning null without decrypting keeps that
-     * hidden; the intent flow still applies the rejection.
-     */
-    @Suppress("NoComments")
     private fun isDecryptPreAuthorized(
         caller: Caller,
         account: Account,
@@ -545,19 +480,6 @@ class SignerProviderQuery(
         }
     }
 
-    /**
-     * I1 pre-authorization gate (GHSA-8844-q5vh-9j8f): returns true when the
-     * requester has *any* permission row that could decide a decrypt of this
-     * type — generic ([type.toString()]), any of the V2 classified content
-     * types, the NIP-level grant, or (for V3) the kind-scoped / all-kinds rows.
-     * Used to short-circuit a decrypt request *before* the private key is
-     * invoked, closing a key-use / timing / error oracle. Only rows whose
-     * active decision is accept count: a caller that holds nothing but
-     * rejections (or always-ask rows) can never receive a result, and
-     * decrypting for it would reveal the plaintext's classification through
-     * the rejected-versus-null response.
-     */
-    @Suppress("NoComments")
     private fun hasAnyAcceptingDecryptPermission(
         permDao: PermissionLookupDao,
         requesterId: String,
@@ -567,18 +489,11 @@ class SignerProviderQuery(
     ): Boolean {
         val now = TimeUtils.now()
         val lazyLookupsUntilOneAccepts: List<() -> ApplicationPermissionsEntity?> = if (v3Kind != null) {
-            // Kind-scoped like the final V3 lookup: the kind-agnostic
-            // getPermission(key, type) would match a grant for any other kind,
-            // and a kind-B request then decrypted only to answer "rejected" on
-            // failure versus null on success, a ciphertext-validity oracle.
             listOf(
                 { permDao.getPermission(requesterId, type.toString(), v3Kind) },
                 { permDao.getPermissionAllKinds(requesterId, type.toString()) },
             )
         } else {
-            // The generic grant, the V2 classified content-type grants (the set of
-            // possible types comes from permissionTypeFromContent / EncryptedDataKind),
-            // then the NIP-level fallback grant the final lookup also consults.
             val nip = when (stringType) {
                 "NIP04_DECRYPT" -> 4
                 "NIP44_DECRYPT" -> 44

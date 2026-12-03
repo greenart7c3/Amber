@@ -14,12 +14,6 @@ import okhttp3.Response
 import okhttp3.WebSocket as OkHttpWebSocket
 import okhttp3.WebSocketListener as OkHttpListener
 
-/**
- * OkHttp behind Quartz's [WebSocket] interface, the one piece Quartz does not
- * ship (the Android and desktop apps each carry their own copy for the same
- * reason). Everything protocol-level — REQ/EVENT/OK framing, NIP-42, event
- * parsing and verification, reconnects — is [com.vitorpamplona.quartz.nip01Core.relay.client.NostrClient]'s.
- */
 class OkHttpWebsocketBuilder(
     private val http: OkHttpClient,
     private val scope: CoroutineScope,
@@ -44,9 +38,6 @@ class OkHttpRelaySocket(
     @Volatile
     private var dialing = false
 
-    @Suppress("NoComments")
-    // Incoming messages are handed to Quartz one at a time, in order, and off
-    // OkHttp's reader thread: a slow consumer must not stall the socket.
     private val incoming = Channel<String>(capacity = 1024)
 
     init {
@@ -115,13 +106,11 @@ class OkHttpRelaySocket(
             incoming.trySend(text)
         }
 
-        @Suppress("NoComments")
         override fun onClosing(
             webSocket: OkHttpWebSocket,
             code: Int,
             reason: String,
         ) {
-            // OkHttp reports onClosed only once both sides sent a close frame.
             webSocket.close(1000, null)
         }
 

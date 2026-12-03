@@ -9,11 +9,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import org.xml.sax.InputSource
 
-/**
- * What the Windows and macOS request notifications are built from: the parts
- * that take client-chosen text (the app name is the title) and can be checked
- * without the OS.
- */
 class NativeNotificationFormatTest {
     private fun parse(xml: String) = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(InputSource(StringReader(xml))).documentElement
 

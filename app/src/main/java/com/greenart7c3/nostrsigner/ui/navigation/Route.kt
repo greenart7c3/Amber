@@ -262,10 +262,6 @@ sealed class Route(
     )
 }
 
-/**
- * Resolves the route title against the supplied context so it always reflects the
- * current locale. Returns an empty string when the route has no title.
- */
 fun Route.title(): String = titleResId?.let { getStringBlocking(it) } ?: ""
 
 val routes = listOf(
@@ -304,13 +300,6 @@ val routes = listOf(
     Route.ApplicationsBackup,
 )
 
-/**
- * The only routes another app may open through the exported activities'
- * "route" extra: the ones Amber's own notifications and launcher shortcut send. Anything else would
- * let any app jump straight to an internal screen, with arguments of its
- * choosing (e.g. QrCode/{content}, NewNsecBunkerCreated/{key}).
- */
-@Suppress("NoComments")
 private val EXTERNAL_ROUTES = setOf(Route.IncomingRequest.route, Route.UpdateSettings.route, Route.NewApplication.route)
 
 fun externalRoute(route: String?): String? = route?.takeIf { it in EXTERNAL_ROUTES }

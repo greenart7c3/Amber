@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** What the configuration screen edits of a saved app. */
 data class AppConfiguration(
     val key: String,
     val name: String,
@@ -29,11 +28,6 @@ data class AppConfiguration(
     val showRelays: Boolean,
 )
 
-/**
- * Loads one saved app for the configuration screen and applies its three
- * actions: update the name, relays and close-app setting, reset a bunker
- * connection (new secret and key), or delete the app.
- */
 class EditConfigurationViewModel(
     private val appContext: Context,
     private val accountRepository: AccountRepository,

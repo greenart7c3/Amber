@@ -89,7 +89,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 
-/** @param loadConnectionName the saved name of the connection a bunker:// secret belongs to, in the chosen account. */
 @Composable
 fun BunkerConnectRequestScreen(
     horizontalPadding: Dp,

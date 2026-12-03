@@ -6,26 +6,16 @@ import java.io.File
 import java.security.SecureRandom
 import java.util.Base64
 
-/** Where the keystore password can be kept. */
 interface PasswordStore {
-    /** Shown in the Settings screen so users know where their secret lives. */
     val description: String
 
-    /** Returns the stored password, or null when absent/unavailable. */
     fun load(): String?
 
-    /** Persists the password; returns false when the backend is unavailable. */
     fun store(secret: String): Boolean
 
     fun delete()
 }
 
-/**
- * OS-native credential storage: macOS Keychain, Windows Credential Manager,
- * or the freedesktop Secret Service (GNOME Keyring / KWallet) on Linux.
- * Unavailable backends (e.g. Linux without a D-Bus secret daemon) surface as
- * load() == null / store() == false so callers fall back to the file store.
- */
 class OsCredentialStore(
     private val service: String = SERVICE,
     private val account: String = ACCOUNT,
@@ -45,12 +35,9 @@ class OsCredentialStore(
         else -> "Secret Service (GNOME Keyring / KWallet)"
     }
 
-    @Suppress("NoComments")
     override fun load(): String? = try {
         keyring?.getPassword(service, account)
     } catch (_: PasswordAccessException) {
-        // Thrown both for "no entry" and "backend broken"; either way there is
-        // nothing usable here.
         null
     } catch (e: Throwable) {
         AmberLogger.e("OsCredentialStore", "Failed to read from the credential store", e)
@@ -72,13 +59,11 @@ class OsCredentialStore(
     }
 
     companion object {
-        /** Debug runs get their own entry: a reset there deletes it (see [DesktopKeyStore]). */
         val SERVICE = "com.greenart7c3.nostrsigner" + if (BuildVariant.isDebug) ".debug" else ""
         const val ACCOUNT = "keystore-password"
     }
 }
 
-/** Legacy/fallback storage: an owner-only file next to the keystore. */
 class FilePasswordStore(private val file: File) : PasswordStore {
     override val description: String = "local file (${file.name})"
 
@@ -95,13 +80,6 @@ class FilePasswordStore(private val file: File) : PasswordStore {
     }
 }
 
-/**
- * Resolves the keystore password, preferring the OS credential store and
- * migrating any legacy password file into it. The file remains the fallback
- * on systems without a secret daemon. Whenever the OS store holds the working
- * password, any file copy is deleted, so the data directory alone is no longer
- * enough to unlock the keys.
- */
 object KeystorePassword {
     data class Resolved(val password: String, val source: PasswordStore)
 
@@ -111,10 +89,6 @@ object KeystorePassword {
         return Base64.getEncoder().withoutPadding().encodeToString(bytes)
     }
 
-    /**
-     * @param keystoreExists whether an encrypted keystore already exists on disk
-     * @param opens returns true when the candidate password unlocks that keystore
-     */
     fun resolve(
         osStore: PasswordStore,
         fileStore: PasswordStore,

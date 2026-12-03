@@ -17,7 +17,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 object NostrConnectUtils {
-    /** Queues the connect a `nostrconnect://` intent asks for (parsed by the shared [NostrConnectUri]). */
     fun getIntentFromNostrConnect(
         intent: Intent,
         account: Account,

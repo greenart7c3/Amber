@@ -82,7 +82,6 @@ fun SignPolicySettingsScreen(
     }
 }
 
-@Suppress("NoComments")
 @Composable
 private fun SignPolicyOptionRow(
     option: TitleExplainer,
@@ -93,7 +92,6 @@ private fun SignPolicyOptionRow(
     Row(
         modifier
             .fillMaxWidth()
-            // Clipped before the click, so the ripple keeps the rounded shape.
             .clip(RoundedCornerShape(8.dp))
             .border(
                 width = 1.dp,

@@ -41,7 +41,7 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         amber.setMainActivity(this)
-        mainViewModel = MainViewModel(applicationContext)
+        mainViewModel = MainViewModel(application)
         val launchReferrer = safeReferrer()
         intent?.let { mainViewModel.onNewIntent(it, callingPackage, launchReferrer, handleRoute = savedInstanceState == null) }
         setContent {

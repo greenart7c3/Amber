@@ -55,12 +55,8 @@ fun DisplayCrashMessages(
     }
 }
 
-@Suppress("NoComments")
-private fun pendingExitRecords(appContext: Context, exceptionReportHasDeviceTable: Boolean): String? {
-    // ANRs, low-memory kills and native crashes only appear in Android's exit records.
-    return detectBeforeReadingPendingExits(appContext)?.takeIf { it.isNotBlank() }
-        ?.let { if (exceptionReportHasDeviceTable) it else ReportAssembler().buildExitReport(it) }
-}
+private fun pendingExitRecords(appContext: Context, exceptionReportHasDeviceTable: Boolean): String? = detectBeforeReadingPendingExits(appContext)?.takeIf { it.isNotBlank() }
+    ?.let { if (exceptionReportHasDeviceTable) it else ReportAssembler().buildExitReport(it) }
 
 private fun detectBeforeReadingPendingExits(appContext: Context): String? {
     ExitReasons.detect(appContext)

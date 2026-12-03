@@ -38,12 +38,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * The nsec to show, or null after telling the user it could not be exported. Caught
- * because a throw here (device locked, or a WorkManager cold start before settings
- * load) would cancel the composition scope and crash the app.
- */
-@Suppress("NoComments")
 private suspend fun exportNsec(
     account: Account,
     context: Context,

@@ -30,16 +30,11 @@ import javax.net.SocketFactory
 import okhttp3.OkHttpClient
 
 object HttpClientManager {
-    @Suppress("NoComments")
     private val rootClient by lazy {
         OkHttpClient
             .Builder()
             .followRedirects(true)
             .followSslRedirects(true)
-            // Tags the sockets OkHttp opens so StrictMode's untagged-socket
-            // detector stays quiet. TaggedSocketFactory covers DIRECT/HTTP
-            // routes; TaggingInterceptor (+ fastFallback(false) below) covers
-            // SOCKS proxy routes, which bypass the SocketFactory.
             .socketFactory(TaggedSocketFactory(SocketFactory.getDefault()))
             .addInterceptor(TaggingInterceptor())
             .build()
@@ -48,16 +43,6 @@ object HttpClientManager {
     val DEFAULT_TIMEOUT_ON_WIFI: Duration = Duration.ofSeconds(10L)
     val DEFAULT_TIMEOUT_ON_MOBILE: Duration = Duration.ofSeconds(30L)
 
-    /**
-     * How often OkHttp should send WebSocket pings to detect half-closed connections.
-     * Without pings OkHttp accepts writes to a half-closed WebSocket (`send()` returns
-     * `true`) and only notices on a TCP write timeout ~40-60s later, leaving REQ/EVENT
-     * messages stranded; a ping turns the half-close into `onFailure`, so the reconnect
-     * path rebuilds the socket and `NostrClient.onConnected → syncFilters` re-issues the
-     * subscriptions. Kept relatively long to avoid waking the radio every few seconds on
-     * the always-on relay connection.
-     */
-    @Suppress("NoComments")
     private val PING_INTERVAL: Duration = Duration.ofSeconds(90L)
 
     private var defaultTimeout = DEFAULT_TIMEOUT_ON_WIFI
@@ -68,13 +53,6 @@ object HttpClientManager {
 
     private var currentProxy: Proxy? = null
 
-    /**
-     * Fail-closed placeholder for built-in Tor: a SOCKS proxy on loopback port
-     * 0 that can never connect. Re-installed when Tor releases its port so a
-     * stop or failure cannot leave OkHttp dialing a loopback port that another
-     * app may then bind.
-     */
-    @Suppress("NoComments")
     private val failClosedProxy: Proxy by lazy {
         Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", 0))
     }
@@ -89,25 +67,12 @@ object HttpClientManager {
         }
     }
 
-    /**
-     * Drops every cached client so each is rebuilt lazily on its next get. Rebuilding
-     * eagerly would force OkHttp to create the default SSLSocketFactory (a ~55ms
-     * StrictMode "slow call") on whatever thread changes a setting — often the main
-     * thread — while the getters only run on network/background threads.
-     */
-    @Suppress("NoComments")
     private fun invalidateAllClients() {
         defaultHttpClient = null
         defaultHttpClientWithoutProxy = null
         localHttpClient = null
     }
 
-    /**
-     * Re-installs the fail-closed placeholder when the currently configured
-     * proxy still points at [port]. A no-op when the proxy was switched to
-     * something else already (Orbot port, direct), so that choice is not
-     * overwritten by a concurrent Tor teardown.
-     */
     fun releaseProxyPort(port: Int) {
         val address = currentProxy?.address() as? InetSocketAddress
         if (address != null && address.port == port) {
@@ -131,7 +96,6 @@ object HttpClientManager {
         }
     }
 
-    @Suppress("NoComments")
     private fun buildHttpClient(
         proxy: Proxy?,
         timeout: Duration,
@@ -152,15 +116,6 @@ object HttpClientManager {
             .addNetworkInterceptor(LoggingInterceptor())
             .addNetworkInterceptor(EncryptedBlobInterceptor(cache))
 
-        // SOCKS proxy (Tor) sockets are built via Socket(proxy), bypassing our
-        // SocketFactory, and the relay path is WebSockets, whose connection
-        // call drops our EventListener. Disabling fast fallback routes
-        // connection setup through SequentialExchangeFinder, which connects
-        // synchronously on the call thread — the same thread TaggingInterceptor
-        // already tagged — so the socket gets tagged. Only proxied clients need
-        // this; a single localhost SOCKS route gains nothing from fast fallback
-        // anyway. Direct clients keep it (Happy Eyeballs) and rely on
-        // TaggedSocketFactory.
         if (proxy != null) {
             builder.disableFastFallback()
         }
@@ -168,15 +123,9 @@ object HttpClientManager {
         return builder.build()
     }
 
-    /**
-     * Turns off OkHttp 5's fast fallback (parallel IPv4/IPv6 connect racing on
-     * background threads). Reflective because the offline flavor compiles
-     * against OkHttp 4 (pulled in transitively by Coil), which has no
-     * `fastFallback` and already connects sequentially — so doing nothing there
-     * is correct.
-     */
     @Suppress("NoComments")
     private fun OkHttpClient.Builder.disableFastFallback() {
+        // Reflective because the offline flavor compiles against OkHttp 4 (via Coil), which has no fastFallback(Boolean).
         runCatching {
             OkHttpClient.Builder::class.java
                 .getMethod("fastFallback", Boolean::class.javaPrimitiveType)
@@ -196,12 +145,6 @@ object HttpClientManager {
         defaultHttpClientWithoutProxy!!
     }
 
-    /**
-     * Direct client for URLs classified as private (local network), which skip
-     * Tor. It never follows redirects: a hop is dialed before any interceptor
-     * could re-check it, so a local host redirecting to a public one would send
-     * that request around Tor and reveal the user's IP.
-     */
     fun getLocalHttpClient(): OkHttpClient {
         if (localHttpClient == null) {
             localHttpClient = buildHttpClient(null, defaultTimeout, followRedirects = false)
@@ -209,11 +152,8 @@ object HttpClientManager {
         return localHttpClient!!
     }
 
-    /** Current timeout, already scaled per connection type by callers that need
-     * dedicated clients (see WebDavService). */
     fun getDefaultTimeout(): Duration = defaultTimeout
 
-    /** The active SOCKS proxy, or null when connecting directly. */
     fun getCurrentProxy(): Proxy? = currentProxy
 
     fun setDefaultProxyOnPort(port: Int) {

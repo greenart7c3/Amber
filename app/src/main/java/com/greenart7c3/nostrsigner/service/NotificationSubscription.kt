@@ -48,7 +48,6 @@ import kotlinx.coroutines.sync.withLock
 
 private const val BUNKER_SUB_KEY = "bunker"
 
-@Suppress("LongParameterList")
 class NotificationSubscription(
     val client: NostrClient,
     val appContext: Context,
@@ -86,15 +85,6 @@ class NotificationSubscription(
         super.onSent(relay, cmdStr, cmd, success)
     }
 
-    /**
-     * Call this method every time the relay list or the user list changes.
-     *
-     * Every endpoint shares one subscription: each relay gets a single REQ whose `#p` list
-     * holds the pubkey of every connection (with its own localKey) that uses that relay, plus
-     * the account pubkey when the account still has legacy connections without a localKey.
-     * Relays cap REQs per socket (strfry: 20), so one REQ per connection left the newest
-     * ones deaf (#644). Requests are routed to their account by the tagged key.
-     */
     suspend fun updateFilter() {
         val generationAtCall = synchronized(subIds) { closeGeneration }
         refreshMutex.withLock {
@@ -161,31 +151,13 @@ class NotificationSubscription(
         }
     }
 
-    /**
-     * Served from CachingApplicationDao's per-account LRU. updateFilter re-runs on every
-     * relay refresh (explicit refreshes plus the periodic ConnectivityService safety net),
-     * and an uncached getAll re-decrypts every application row through AndroidKeyStore
-     * (a keystore2 binder round-trip per encrypted field) each cycle — previously the
-     * app's dominant native allocator.
-     */
-    @Suppress("NoComments")
     private suspend fun cachedConnections(account: Account): List<ApplicationEntity> = accountRepository.daos(account.npub).applicationDao.getAll(account.hexKey)
 
-    /**
-     * Dead relays are left out so Quartz stops opening a socket to them on every refresh;
-     * they come back once RelayHealthTracker is reset (network change / manual reconnect)
-     * or they connect successfully again.
-     */
-    @Suppress("NoComments")
     private fun Iterable<NormalizedRelayUrl>.withoutDeadRelays(): List<NormalizedRelayUrl> = filterNot { RelayHealthTracker.isDead(it) }
 
-    @Suppress("NoComments")
     private fun computeSince(): Long {
         val now = TimeUtils.now()
         val latest = synchronized(notificationCache) { notificationCache.snapshot().values.maxOrNull() ?: 0L }
-        // The cache holds sender-chosen created_at values recorded before any
-        // authorization; never let one push `since` past the real clock, or
-        // relays would drop every legitimate request until then.
         return if (latest > 0) minOf(latest, now) else now
     }
 }

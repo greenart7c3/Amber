@@ -29,10 +29,8 @@ class ApplicationBackupCryptoTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var account: Account
 
-    @Suppress("NoComments")
     @Before
     fun setUp() {
-        // decryptContent's failure path logs; android.util.Log is not mocked on the JVM.
         mockkObject(AmberLog)
         every { AmberLog.e(any(), any(), any()) } returns Unit
         val identity = KeyPair()

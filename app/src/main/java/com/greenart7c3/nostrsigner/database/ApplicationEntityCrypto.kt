@@ -16,51 +16,14 @@ private fun String.decryptFieldOrKeepCiphertext(): String {
     }
 }
 
-/**
- * Encrypts [secret] and [localKey] for Room persistence. Inverse of [decryptFromStorage].
- *
- * Envelope-encrypts the two NIP-46 secret columns of [ApplicationEntity]
- * ([ApplicationEntity.secret] and [ApplicationEntity.localKey]) using the Keystore-backed
- * AES-256-GCM key in [SecureCryptoHelper].
- *
- * Mitigates GHSA-5fjp-ghh8-wch8 (CWE-312): both columns previously lived as
- * cleartext Room TEXT on the per-account `amber_db_<npub>` database, so any
- * reader of the app's internal storage (rooted device, privilege-escalating
- * malware, or a future bug exporting the DB) recovered every bunker connection
- * secret and every locally generated connection private key.
- *
- * Sentinel rule for empty values: `""` stays `""` at rest. Mirrors the WebDAV
- * password idiom at `LocalPreferences.kt:661-681` and preserves:
- * - `ApplicationDao` `WHERE localKey != ''` semantics
- *   (used by `NotificationSubscription.kt:90-96` to enumerate connections).
- * - `ApplicationEntity.localPubKey` derivation
- *   (`if (localKey.isNotEmpty()) localPubKeyFromPrivKey(localKey) else ""`).
- * - `ApplicationEntity.shouldShowRelays` (`secret.isNotEmpty()`).
- *
- * The mappers are applied at the DAO boundary so every consumer of
- * `ApplicationEntity` / `ApplicationWithPermissions` continues to see the
- * plaintext values it already expects. The only at-rest reader is Room itself.
- */
 fun ApplicationEntity.encryptForStorage(): ApplicationEntity = copy(
     secret = secret.encryptField(),
     localKey = localKey.encryptField(),
 )
 
-/**
- * Decrypts [secret] and [localKey] after a Room read. Inverse of [encryptForStorage].
- *
- * Failure mode: if [SecureCryptoHelper.decryptBlocking] throws (e.g. the
- * AndroidKeyStore key has become permanently unusable after a device KeyMint
- * upgrade), the row is returned with the raw ciphertext in place rather than
- * crashing the DAO read. The caller will then treat the secret as a non-matching
- * string (lookup miss) and the corrupted localKey as a non-hex value, which
- * surfaces as a connection failure rather than a crash — matching the
- * `InvalidKeyException`/log-and-skip convention in `AccountStorage.load`.
- */
 fun ApplicationEntity.decryptFromStorage(): ApplicationEntity = copy(
     secret = secret.decryptFieldOrKeepCiphertext(),
     localKey = localKey.decryptFieldOrKeepCiphertext(),
 )
 
-/** Decrypts the embedded [ApplicationWithPermissions.application] after a Room read. */
 fun ApplicationWithPermissions.decryptFromStorage(): ApplicationWithPermissions = copy(application = application.decryptFromStorage())

@@ -37,11 +37,6 @@ import com.greenart7c3.nostrsigner.ui.theme.PreviewsLightDark
 import com.greenart7c3.nostrsigner.ui.theme.previewAccount
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * Scope for a kind 22242 relay authentication permission.
- * [SPECIFIC] means the permission applies only to the specific relay URL in the event.
- * [ALL] means the permission applies to all relays (wildcard "*").
- */
 enum class RelayAuthScope {
     SPECIFIC,
     ALL,

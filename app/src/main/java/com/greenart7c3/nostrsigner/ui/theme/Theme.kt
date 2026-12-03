@@ -2,11 +2,13 @@ package com.greenart7c3.nostrsigner.ui.theme
 
 import android.app.Activity
 import android.os.Build
+import android.view.Window
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -59,10 +61,6 @@ private val DarkColorPalette =
         onSecondaryContainer = Color.Black,
     )
 
-@Suppress("NoComments")
-// Pure black at every elevation for AMOLED screens. Surface tint is transparent so
-// tonal elevation can't lift cards and sheets to gray; they are told apart by an
-// [amoledOutline] border instead (see [amoledBorder]).
 private val amoledOutline = Color(0xFF3D3D3D)
 
 private val AmoledColorPalette =
@@ -96,23 +94,16 @@ private val LightColorPalette =
 private val LocalDarkTheme = staticCompositionLocalOf { false }
 private val LocalAmoledTheme = staticCompositionLocalOf { false }
 
-/** Whether Amber's own theme is dark, which can differ from the system setting. */
 @Composable
 @ReadOnlyComposable
 fun isAmberDarkTheme(): Boolean = LocalDarkTheme.current
 
-/**
- * A border for neutral containers (cards, dialogs, sheets) under the AMOLED theme,
- * where they are as black as the screen behind them; null in the other themes.
- */
 @Composable
 @ReadOnlyComposable
 fun amoledBorder(): BorderStroke? = if (LocalAmoledTheme.current) BorderStroke(1.dp, amoledOutline) else null
 
-/** Draws [border] (from [amoledBorder]) around the content, or nothing when null. */
 fun Modifier.outlineIfAny(border: BorderStroke?, shape: Shape): Modifier = if (border == null) this else this.border(border, shape)
 
-@Suppress("DEPRECATION")
 @Composable
 fun NostrSignerTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -149,17 +140,18 @@ fun NostrSignerTheme(
             val window = (view.context as Activity).window
             val insetsController = WindowCompat.getInsetsController(window, view)
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                if (darkTheme) {
-                    window.statusBarColor = colors.background.toArgb()
-                } else {
-                    window.statusBarColor = colors.surface.toArgb()
-                }
-                window.navigationBarColor = colors.surface.toArgb()
+                applyLegacySystemBarColors(window, colors, darkTheme)
             }
             insetsController.isAppearanceLightStatusBars = !darkTheme
             insetsController.isAppearanceLightNavigationBars = !darkTheme
         }
     }
+}
+
+@Suppress("DEPRECATION")
+private fun applyLegacySystemBarColors(window: Window, colors: ColorScheme, darkTheme: Boolean) {
+    window.statusBarColor = (if (darkTheme) colors.background else colors.surface).toArgb()
+    window.navigationBarColor = colors.surface.toArgb()
 }
 
 fun Color.Companion.fromHex(colorString: String) = try {

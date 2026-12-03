@@ -19,7 +19,6 @@ import com.vitorpamplona.quartz.nip34Git.repository.GitRepositoryEvent
 import com.vitorpamplona.quartz.nip65RelayList.AdvertisedRelayListEvent
 import com.vitorpamplona.quartz.utils.TimeUtils
 
-/** Files feedback as a NIP-34 issue on Amber's repository, over the app's relay client. */
 class FeedbackSender(
     private val relayClient: RelayClient,
     private val settingsStore: SettingsStore,
@@ -27,11 +26,6 @@ class FeedbackSender(
     private val client get() = relayClient.client
     private val settings get() = settingsStore.settings
 
-    /**
-     * Signs the issue with [account] and publishes it to the repository's relays, which the
-     * relay client connects to for this publish even when they are not among its own relays,
-     * and disconnects from afterwards unless another filter uses them.
-     */
     suspend fun send(
         subject: String,
         body: String,
@@ -65,13 +59,6 @@ class FeedbackSender(
         return client.publishAndConfirm(event, relays, publishTimeoutSeconds, untilFirstAccept = true)
     }
 
-    /**
-     * NIP-34: a repository announcement's `relays` tag lists the relays its
-     * issues live on. The announcement itself is published on the author's own
-     * relays, so resolve those from their NIP-65 relay list first, then ask
-     * for the announcement. Returns null when either step finds nothing.
-     */
-    @Suppress("NoComments")
     private suspend fun fetchAmberRepositoryEvent(usingTor: Boolean): GitRepositoryEvent? {
         val fetchTimeoutMs = if (usingTor) FEEDBACK_TOR_FETCH_TIMEOUT_MS else FEEDBACK_FETCH_TIMEOUT_MS
 

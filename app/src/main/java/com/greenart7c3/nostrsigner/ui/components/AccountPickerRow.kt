@@ -54,11 +54,6 @@ import com.greenart7c3.nostrsigner.ui.theme.primaryVariant
 import com.greenart7c3.nostrsigner.ui.verticalScrollbar
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * Single tappable account row with avatar + name + Switch pill.
- * When [accounts] has more than one entry, tapping the row opens a bottom-sheet
- * picker. With a single account the row is inert and the Switch pill is hidden.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountPickerRow(
@@ -266,7 +261,6 @@ private fun AccountPickerList(
     }
 }
 
-@Suppress("NoComments")
 @Composable
 private fun AccountPickerItem(
     account: Account,
@@ -279,7 +273,6 @@ private fun AccountPickerItem(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            // Clipped before the click, so the ripple keeps the rounded shape.
             .clip(RoundedCornerShape(10.dp))
             .background(
                 color = if (isSelected) {

@@ -4,10 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/**
- * The exported activities used to navigate to any "route" extra another app
- * sent, including routes that take arguments.
- */
 class ExternalRouteTest {
     @Test
     fun amberOwnNotificationRoutesAreAllowed() {

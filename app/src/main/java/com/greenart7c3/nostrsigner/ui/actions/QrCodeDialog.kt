@@ -24,15 +24,11 @@ import com.greenart7c3.nostrsigner.ui.QrCodeDrawer
 import com.greenart7c3.nostrsigner.ui.components.CloseButton
 import com.greenart7c3.nostrsigner.ui.theme.Size35dp
 
-@Suppress("NoComments")
 @Composable
 fun QrCodeScreen(
     content: String,
     modifier: Modifier = Modifier,
 ) {
-    // Defense-in-depth (GHSA-8844-q5vh-9j8f, L4): this screen renders the
-    // raw nsec/ncryptsec as a QR code (via Route.QrCode). Prevent
-    // screenshots/screen recording for the lifetime of the screen.
     val context = LocalContext.current
     DisposableEffect(Unit) {
         val window = (context as? Activity)?.window
@@ -64,7 +60,6 @@ fun QrCodeScreen(
     }
 }
 
-@Suppress("NoComments")
 @Composable
 fun QrCodeDialog(
     content: String,
@@ -79,9 +74,6 @@ fun QrCodeDialog(
         window?.attributes = window.attributes?.apply {
             screenBrightness = 1f
         }
-        // Defense-in-depth (GHSA-8844-q5vh-9j8f, L4): this dialog renders the
-        // raw nsec as a QR code. Prevent screenshots/screen recording for the
-        // lifetime of the dialog. Mirrors SeedWordsPage/RandomPinInput.
         window?.setFlags(
             WindowManager.LayoutParams.FLAG_SECURE,
             WindowManager.LayoutParams.FLAG_SECURE,

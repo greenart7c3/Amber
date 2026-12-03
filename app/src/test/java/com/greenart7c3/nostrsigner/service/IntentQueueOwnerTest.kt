@@ -8,11 +8,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * NV-02: each calling app gets its own SignerActivity, but they shared one
- * request queue, so a second app's screen showed and returned the first
- * app's pending request. Requests now carry the screen that queued them.
- */
 class IntentQueueOwnerTest {
     private fun intent(id: String, owner: String) = IntentData(
         data = "",

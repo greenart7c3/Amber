@@ -46,7 +46,6 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
@@ -74,12 +73,6 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.skia.Image as SkiaImage
 
-/**
- * A function that copies its text to the system clipboard. Compose's [Clipboard] is suspending,
- * so the returned function launches the copy in the composition's scope.
- * ClipEntry's constructor is experimental, but it is the only way to put text
- * on the desktop clipboard through it.
- */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun rememberCopyText(): (String) -> Unit {
@@ -95,11 +88,9 @@ private val amberIconBitmapFromClasspath: ImageBitmap by lazy {
     SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap()
 }
 
-/** The app icon, for windows, the tray and the notification popup. */
 @Composable
 fun amberIconPainter(): Painter = remember { BitmapPainter(amberIconBitmapFromClasspath) }
 
-/** Global snackbar feed, the desktop stand-in for the mobile ToastManager. */
 object Toaster {
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
@@ -108,12 +99,6 @@ object Toaster {
     }
 }
 
-/**
- * TabRow with readable colors in both themes. The Material default paints the
- * tab container with `surface`, which the light palette sets to amber — making
- * the amber-tinted labels unreadable. Use the screen background instead, with
- * high-contrast label colors and the orange accent as the indicator.
- */
 @Composable
 fun AmberTabRow(
     selectedTabIndex: Int,
@@ -147,11 +132,6 @@ fun AmberTabRow(
     }
 }
 
-/**
- * Amber's primary button. Sized to its content like a native desktop control;
- * pass [fillWidth] for the few centered forms (login/unlock) that want the
- * mobile-style full-width action.
- */
 @Composable
 fun AmberButton(
     text: String,
@@ -171,11 +151,6 @@ fun AmberButton(
     }
 }
 
-/**
- * TextButton with a readable accent in both themes. The Material default uses
- * `primary` — our light amber — which is unreadable on the light background,
- * so pick the dark orange variant there and keep amber on dark surfaces.
- */
 @Composable
 fun AmberTextButton(
     text: String,
@@ -212,7 +187,6 @@ fun AmberOutlinedButton(
     }
 }
 
-/** "Remember my choice" selector shared by the approval cards. */
 @Composable
 fun RememberTypeSelector(
     value: RememberType,
@@ -272,10 +246,6 @@ fun QrCodeImage(
     )
 }
 
-/**
- * Hosts a scrollable [content] with a desktop [VerticalScrollbar] along its right edge, reserving
- * a gutter so the bar never covers the content. [content] should fill the box (`fillMaxSize()`).
- */
 @Composable
 fun ScrollbarBox(
     adapter: ScrollbarAdapter,
@@ -291,11 +261,6 @@ fun ScrollbarBox(
     }
 }
 
-/**
- * Sign policy for a new connection, mirroring the Android `ChooseSignPolicy`:
- * 0 = approve basic actions, 1 = manually approve each permission,
- * 2 = fully trust the application.
- */
 @Composable
 fun SignPolicySelector(
     selected: Int,
@@ -330,7 +295,6 @@ fun SignPolicySelector(
     }
 }
 
-/** "Delete after" chips for a new connection, mirroring the Android setting row. */
 @Composable
 fun DeleteAfterSelector(
     selected: DeleteAfterType,

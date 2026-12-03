@@ -5,17 +5,7 @@ import com.vitorpamplona.quartz.utils.TimeUtils
 import kotlin.system.measureNanoTime
 import org.junit.Test
 
-/**
- * Benchmark tests for IntentUtils hot-path functions.
- *
- * These tests run each function under load and print throughput/latency to stdout.
- * They do not assert specific timing thresholds (which would be flaky across machines),
- * but they make regressions visible during local profiling and CI log review.
- *
- * Run with: ./gradlew test --tests "*.IntentUtilsBenchmarkTest" --no-daemon
- */
 class IntentUtilsBenchmarkTest {
-
     @Test
     fun `benchmark isUrlEncoded - percent-encoded input`() {
         val input = "nostrsigner%3Ahello%20world%26param%3Dvalue%3D1"

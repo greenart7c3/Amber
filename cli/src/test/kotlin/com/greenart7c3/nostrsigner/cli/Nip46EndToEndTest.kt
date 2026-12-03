@@ -16,11 +16,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/**
- * The whole CLI against a relay and a signer on this machine: no network, no
- * Amber. [FakeSigner] plays the signer half of NIP-46 the way Amber does (a
- * per-connection key, responses p-tagged to the client, NIP-44).
- */
 class Nip46EndToEndTest {
     private companion object {
         const val SECRET = "s3cr3t-from-amber"

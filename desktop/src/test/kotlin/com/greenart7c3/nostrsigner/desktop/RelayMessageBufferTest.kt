@@ -6,11 +6,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/**
- * The relay message hand-off is bounded: on overflow the oldest buffered
- * message is dropped instead of the queue growing (which OOMed the app under
- * a flood), the drop is counted, and the reader-side `offer` never blocks.
- */
 class RelayMessageBufferTest {
     @Test
     fun `overflow drops the oldest and keeps the newest`() = runBlocking {

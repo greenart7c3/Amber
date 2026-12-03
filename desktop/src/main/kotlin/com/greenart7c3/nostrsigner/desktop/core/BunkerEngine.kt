@@ -65,21 +65,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/**
- * The saved connection that approving [req] for [accountNpub] would replace:
- * a nostrconnect:// connect whose client key is already saved. A bunker://
- * reconnect under the same key is the normal flow and is not a replacement.
- */
 fun connectionToReplace(req: PendingBunkerRequest, accountNpub: String): AppWithPermissions? {
     if (!req.isNostrConnectUri || req.type != SignerType.CONNECT) return null
     return AmberDesktop.store(accountNpub).lookup.getByKey(req.localKey)
 }
 
-/**
- * A NIP-46 request waiting for the user's decision. The response payload is
- * precomputed when the request arrives (mirroring the Android flow, which
- * signs/encrypts up-front so the approval screen can preview the result).
- */
 data class PendingBunkerRequest(
     val request: BunkerRequest,
     val type: SignerType,
@@ -93,115 +83,55 @@ data class PendingBunkerRequest(
     val requestedPermissions: List<Permission> = emptyList(),
     val kind: Int? = null,
     val preview: String = "",
-    /** A seal in [preview], opened for the approval preview only; "" when there is none. */
     val sealPreview: String = "",
     val result: String = "",
     val encryptionType: EncryptionType = EncryptionType.NIP44,
     val isNostrConnectUri: Boolean = false,
     val signerPrivKey: String = "",
-    /** What an NIP-04/NIP-44 encrypt/decrypt payload holds; drives its content-type permission. */
     val encryptedContent: EncryptedContent? = null,
-    /** NIP-44 v3 context scope string (params[2]); the context kind is [kind]. */
     val nip44v3Scope: String = "",
-    /** Relay auth (kind 22242) only: the "host[:port]" of the relay being authenticated to. */
     val relayHost: String = "",
-    /**
-     * Unix seconds after which the request is dropped from the queue, or null
-     * to keep it until answered. NIP-46 gives no signal when a client stops
-     * waiting, so relay requests get a generous TTL (or their NIP-40
-     * expiration, if sooner) instead of lingering forever.
-     */
     val expiresAt: Long? = null,
-    /**
-     * Set for NIP-5F local socket requests: answers the client directly over
-     * its socket instead of a kind-24133 event (see [LocalSigner]).
-     */
     val responder: (suspend (BunkerResponse) -> Unit)? = null,
-    /** Socket connect only: hash of the secret the client receives once approved. */
     val socketSecretHash: String = "",
-    /** Socket connect only: the client did not name an account, so any can be picked. */
     val allowAccountSwitch: Boolean = false,
 ) {
     val isLocalSocket: Boolean get() = responder != null
 
-    /**
-     * Whether a connect can be approved for a different account than the one
-     * it arrived on: only when the client talks to a per-connection key (a
-     * nostrconnect:// URI or a bunker:// connection key), not the account key.
-     */
     val canSwitchAccount: Boolean
         get() = type == SignerType.CONNECT && (isNostrConnectUri || signerPrivKey.isNotEmpty() || allowAccountSwitch)
 
-    /**
-     * Kind a remembered choice is stored under. NIP-44 v3: this kind for
-     * [EncryptionScope.SPECIFIC], or no kind (all kinds) for ALL, like Android.
-     */
     fun permissionKind(scope: EncryptionScope): Int? = if (type in nip44v3SignerTypes && scope == EncryptionScope.ALL) null else kind
 
-    /** A NIP-42 relay auth: granted per relay ([relayHost]) or for all relays, never per NIP. */
     val isRelayAuth: Boolean get() = type == SignerType.SIGN_EVENT && kind == RELAY_AUTH_KIND
 
-    /** Whether the approval card offers a scope choice ("S" toggles it). */
     val hasScopeChoice: Boolean get() = type in contentScopedSignerTypes || type in nip44v3SignerTypes || isRelayAuth
 
-    /**
-     * Relay a remembered relay-auth choice is stored under, like Android:
-     * this relay for [EncryptionScope.SPECIFIC], "*" (every relay) for ALL.
-     */
     fun permissionRelay(scope: EncryptionScope): String = when {
         !isRelayAuth -> ""
         scope == EncryptionScope.ALL -> "*"
         else -> relayHost
     }
 
-    /**
-     * Scope the approval card starts on, like Android: NIP-44 v3 this kind
-     * only, relay auth this relay only, NIP-04/NIP-44 the whole NIP.
-     */
     val defaultScope: EncryptionScope
         get() = if (type in nip44v3SignerTypes || isRelayAuth) EncryptionScope.SPECIFIC else EncryptionScope.ALL
 
-    /**
-     * Whether a choice made with [scope] may be remembered: a "this relay
-     * only" relay auth whose event names no relay is applied once only,
-     * since a blank relay would read as a grant for every relay.
-     */
     fun canRemember(scope: EncryptionScope): Boolean = !isRelayAuth || canRememberRelayAuth(scope == EncryptionScope.ALL, relayHost)
 
-    /**
-     * Queue identity for dedup/removal. Relay clients choose their own request
-     * ids, so keying on the id alone would let one connection's queued request
-     * swallow another connection's request with the same id; key on
-     * (account, connection, id) instead. Socket requests already carry unique
-     * `socket-…` ids.
-     */
     fun isSameEntry(other: PendingBunkerRequest): Boolean = account.npub == other.account.npub && localKey == other.localKey && request.id == other.request.id
 
-    /**
-     * Stable UI identity of this queued entry: the same (account, connection,
-     * id) triple [isSameEntry] dedups on. The client-chosen request id alone
-     * is not unique across accounts or connections, so the UI must never key
-     * selection or per-request choices on it.
-     */
     val queueKey: String get() = "${account.npub}|$localKey|${request.id}"
 }
 
 private const val BUNKER_SUB_KEY = "bunker"
 private const val MAX_REMEMBERED_EVENT_IDS = 512
 
-/**
- * Desktop port of `NotificationSubscription` + `EventNotificationConsumer` +
- * `BunkerRequestUtils`: keeps the kind-24133 subscriptions alive, auto-accepts
- * or auto-rejects per the stored permissions, and queues everything else in
- * [pending] for the approval UI.
- */
 class BunkerEngine(
     val client: NostrClient,
     val scope: CoroutineScope,
 ) : RelayConnectionListener {
     val pending = kotlinx.coroutines.flow.MutableStateFlow<List<PendingBunkerRequest>>(emptyList())
 
-    /** Emits when an approval's reply never reached the client and the approval was taken back. */
     val failedReplies = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     internal var publishReplyEvent: suspend (Event, Set<NormalizedRelayUrl>) -> Boolean = { event, relaySet ->
@@ -285,13 +215,6 @@ class BunkerEngine(
         }
     }
 
-    /**
-     * Mirrors `Amber.checkForNewRelaysAndUpdateAllFilters`: call after anything
-     * that changes the relay set (apps added/removed, app or default relays
-     * edited, accounts added/removed). Re-subscribes on the current relays —
-     * Quartz then drops sockets no subscription needs any more and opens the
-     * new ones — and wakes the client if it was idle.
-     */
     suspend fun checkForNewRelaysAndUpdateAllFilters(shouldReconnect: Boolean = false) {
         if (PassphraseLock.isLocked()) return
         val wasActive = client.isActive()
@@ -300,7 +223,6 @@ class BunkerEngine(
         if (shouldReconnect) client.reconnect(wasActive)
     }
 
-    /** Mirrors `NotificationSubscription.updateFilter`. */
     suspend fun updateFilter() {
         if (PassphraseLock.isLocked()) return
         updateFilterLocked()
@@ -344,11 +266,9 @@ class BunkerEngine(
         connectionByPubKey = indexEntries.toMap()
     }
 
-    @Suppress("NoComments")
     internal fun computeSince(): Long = synchronized(seenEvents) {
         val now = TimeUtils.now()
         val latestSenderChosenCreatedAt = seenEvents.values.maxOrNull() ?: 0L
-        // Never past the real clock: relays would drop legitimate requests.
         val since = if (latestSenderChosenCreatedAt > 0) minOf(latestSenderChosenCreatedAt, now) else now
         val deferred = lockDeferredSince
         lockDeferredSince = null
@@ -362,7 +282,6 @@ class BunkerEngine(
         }
     }
 
-    /** Mirrors `EventNotificationConsumer.consume` + `notify`. */
     suspend fun consume(event: Event, relay: NormalizedRelayUrl) {
         if (!isNewRequest(event)) return
         val taggedKey = event.taggedUsers().firstOrNull() ?: return
@@ -390,15 +309,6 @@ class BunkerEngine(
         return synchronized(seenEvents) { seenEvents.putIfAbsent(event.id, event.createdAt) == null }
     }
 
-    /**
-     * Unknown senders are rate-limited: their events force decrypt/log work and
-     * signed error replies, so a flood must cost them silence. Stored connections
-     * bypass the limiter entirely: an approved app legitimately bursts (bulk
-     * NIP-44 decrypt batches, rapid signing) and must never be silently dropped.
-     * Checked after verify() and keyed on the proven signer pubkey, so forged
-     * events cannot drain a legitimate sender's budget.
-     */
-    @Suppress("NoComments")
     private fun isRateLimited(store: AccountStore, event: Event, relay: NormalizedRelayUrl): Boolean = store.lookup.getByKey(event.pubKey)?.takeUnless { it.app.isExpired() } == null &&
         !rateLimiter.allow("${relay.url}|${event.pubKey}", System.currentTimeMillis())
 
@@ -512,7 +422,6 @@ class BunkerEngine(
         }
     }
 
-    @Suppress("LongParameterList")
     private class AdmittedRequest(
         val bunkerRequest: BunkerRequest,
         val event: Event,
@@ -588,22 +497,17 @@ class BunkerEngine(
         return true
     }
 
-    @Suppress("NoComments")
     private fun storedDecision(a: AdmittedRequest, permissionType: AppPermissionRecord?): Boolean? {
-        // A first-time connect always asks: approving it is what migrates the bunker
-        // placeholder to the client key and grants the default permissions.
         if (a.type == SignerType.CONNECT) return null
         return isRemembered(a.app?.app?.signPolicy, permissionType)
     }
 
-    @Suppress("NoComments")
     private suspend fun computeOrRefuse(a: AdmittedRequest): ComputedResult? = try {
         computeResult(a.bunkerRequest, a.type, a.acc)
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: Exception) {
         a.store.addLog(a.relay.url, "bunker", "Rejecting request that cannot be fulfilled: ${e.message}")
-        // Generic, so a failed decrypt doesn't leak the ciphertext's embedded context.
         val error = if (a.type == SignerType.NIP44_V3_DECRYPT) NIP44V3_DECRYPT_FAILED else "could not process the request"
         reply(a, "", error)
         null
@@ -636,12 +540,10 @@ class BunkerEngine(
     private fun parsePermissionsParam(permissions: String?): List<Permission> = parseRequestedPermissions(permissions.orEmpty()) { it.containsNip() }.map { Permission(it.type, it.kind) }
 
     companion object {
-        /** How long a relay request waits for a decision before it is dropped. */
         const val PENDING_TTL_SECONDS = 10 * 60L
     }
 }
 
-/** Convenience accessor mirroring `ApplicationEntity.localPubKey`. */
 fun AppRecord.localPubKey(): String = if (localKey.isNotEmpty()) localPubKeyFromPrivKey(localKey) else ""
 
 private fun AppWithPermissions.toNip46Connection() = Nip46Connection(

@@ -7,11 +7,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * A client chooses its own name (nostrconnect `name`, connect metadata, the
- * NIP-55 `appName`); it must not fake extra lines or reversed text on an
- * approval sheet or notification.
- */
 class AppNameSanitizerTest {
     @Test
     fun `a client-chosen name cannot fake lines or direction`() {

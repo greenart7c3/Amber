@@ -13,10 +13,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/**
- * The saved-account list lives in the app-wide preference file under keys every
- * install already has; these pin the stored format so a refactor cannot lose accounts.
- */
 class SavedAccountsTest {
     private val prefs = FakePreferences()
     private val context = mockk<Context> { every { getSharedPreferences("prefs", Context.MODE_PRIVATE) } returns prefs }

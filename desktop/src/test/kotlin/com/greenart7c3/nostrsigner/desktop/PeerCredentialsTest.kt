@@ -12,11 +12,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-/**
- * The local sockets (NIP-5F signer, URI hand-off) accept only peers running
- * as the user that owns the socket. Where peer credentials exist, a check
- * that cannot be completed must refuse the peer, not let it in.
- */
 class PeerCredentialsTest {
     private fun <T> withConnectedPair(block: (accepted: SocketChannel, path: java.nio.file.Path) -> T): T {
         val dir = Files.createTempDirectory("amber-peer")

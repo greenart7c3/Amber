@@ -14,7 +14,6 @@ import com.vitorpamplona.quartz.nip49PrivKeyEnc.Nip49
 import com.vitorpamplona.quartz.utils.Hex
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/** Desktop counterpart of the Android `Account`. */
 class DesktopAccount(
     val signer: NostrSignerInternal,
     val hexKey: String,
@@ -49,16 +48,7 @@ class DesktopAccount(
     }
 }
 
-/**
- * Creates, stores and loads accounts. The private key is stored as hex text
- * (the original format), converted between raw bytes and hex bytes without an
- * intermediate String, so every copy of the key can be wiped.
- */
 object AccountManager {
-    /**
-     * Parses a user-supplied key: nsec, ncryptsec (with [password]),
-     * BIP-39 mnemonic, or raw hex. Mirrors `AccountStateViewModel.isValidKey`.
-     */
     fun parseKey(key: String, password: String = ""): Result<KeyPair> = runCatching {
         val trimmed = key.trim()
         if (trimmed.startsWith("ncryptsec")) {
@@ -81,11 +71,6 @@ object AccountManager {
         }
     }
 
-    /**
-     * Stores [keyPair]'s key and returns the cached account for it. Consumes
-     * the key pair: its private key bytes are wiped once they are encrypted,
-     * so the only live copy is the cached account's (wiped on lock).
-     */
     suspend fun addAccount(
         keyPair: KeyPair,
         name: String = "",
@@ -109,11 +94,6 @@ object AccountManager {
         return AmberDesktop.account(npub)!!
     }
 
-    /**
-     * The account stored for [npub], or null when its key cannot be decrypted
-     * or belongs to a different account: never sign as one identity under
-     * another account's name and permissions.
-     */
     suspend fun loadAccount(npub: String): DesktopAccount? {
         val record = AccountsStore.get(npub) ?: return null
         val privKey = try {

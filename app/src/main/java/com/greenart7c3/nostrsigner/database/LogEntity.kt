@@ -6,12 +6,6 @@ import androidx.room.Index
 import androidx.room.Index.Order
 import androidx.room.PrimaryKey
 
-/**
- * One entry of an account's log.
- *
- * @property repeatCount number of identical (url, type, message) entries merged into this row;
- * see [LogDao.insertOrCollapse]. [time] is the latest occurrence.
- */
 @Entity(
     tableName = "amber_log",
     indices = [

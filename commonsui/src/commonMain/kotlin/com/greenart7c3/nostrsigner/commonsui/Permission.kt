@@ -13,51 +13,37 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** The text to show for a permission: a string resource, or the raw type. */
 @Immutable
 sealed interface PermissionText {
-    /** The string [resource], formatted with [args] (`%1$s`, …). */
     data class Resource(val resource: StringResource, val args: List<String> = emptyList()) : PermissionText {
         constructor(resource: StringResource, arg: String) : this(resource, listOf(arg))
     }
 
-    /** Text shown as is: a permission type Amber has no description for. */
     data class Literal(val text: String) : PermissionText
 }
 
-/** The text in the UI language, recomposing when it changes. */
 @Composable
 fun PermissionText.localized(): String = when (this) {
     is PermissionText.Literal -> text
     is PermissionText.Resource -> stringResource(resource, *args.toTypedArray())
 }
 
-/** The text in the UI language, for code outside composition. */
 fun PermissionText.localizedBlocking(): String = when (this) {
     is PermissionText.Literal -> text
     is PermissionText.Resource -> getStringBlocking(resource, *args.toTypedArray())
 }
 
-/** What [this] permission lets an app do (see [Permission.description]). */
 @Composable
 fun Permission.localized(shouldTranslateConnect: Boolean = false): String = description(shouldTranslateConnect).localized()
 
-/** What [this] permission lets an app do, for code outside composition. */
 fun Permission.localizedBlocking(shouldTranslateConnect: Boolean = false): String = description(shouldTranslateConnect).localizedBlocking()
 
-/**
- * A permission an app asks for or holds: a request method ([type]) and, for
- * `sign_event` / `nip`, the event [kind] or NIP number. Shared by the Android
- * and desktop apps, with its JSON form (`{"type": …, "kind": …}`) and what it
- * means to the user ([description]).
- */
 @Immutable
 data class Permission(
     val type: String,
     val kind: Int?,
     var checked: Boolean = true,
 ) {
-    /** The JSON form apps send and receive: `{"type": …}` plus `"kind"` when there is one; [checked] is not part of it. */
     fun toJsonObject(): JsonObject = JsonObject(
         buildMap {
             put("type", JsonPrimitive(type))
@@ -73,7 +59,6 @@ data class Permission(
             isLenient = true
         }
 
-        /** Reads one permission; a `kind` that is not a number (or a string of digits) reads as none. */
         fun fromJsonObject(jsonObject: JsonObject): Permission = Permission(
             type = jsonObject.getValue("type").jsonPrimitive.content.intern(),
             kind = (jsonObject["kind"] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content?.toIntOrNull(),
@@ -86,11 +71,6 @@ data class Permission(
         fun listFromJson(text: String): List<Permission> = json.parseToJsonElement(text).jsonArray.map { fromJsonObject(it.jsonObject) }
     }
 
-    /**
-     * What this permission lets an app do, as the string to show (see
-     * [localized] / [localizedBlocking]). With [shouldTranslateConnect], `connect` is the short
-     * "Connect" label instead of the full sentence.
-     */
     // Kinds last checked against https://github.com/nostr-protocol/nips/tree/14ec14dac92d891715239bfb83ed1c9bdf2ac382
     fun description(shouldTranslateConnect: Boolean = false): PermissionText = when (val normalized = type.trim().lowercase()) {
         "sign_event" -> eventKindDescription(kind)
@@ -121,7 +101,6 @@ private val kindIndependentTypeStrings: Map<String, StringResource> = mapOf(
     "decrypt_tag_array" to Res.string.decrypt_tag_array,
 )
 
-/** The NIP that defines [kind], when Amber has a description for it. */
 fun nipDescription(kind: Int?): PermissionText.Resource? = kind?.let { nipStrings[it] }?.let { PermissionText.Resource(it) }
 
 private fun eventKindDescription(kind: Int?): PermissionText {
@@ -679,7 +658,6 @@ val supportedKindNumbers = listOf(
     Permission("get_public_key", null),
 )
 
-/** What "approve basic actions" (sign policy 0) grants a new connection, in both apps. */
 val basicPermissions = listOf(
     Permission("get_public_key", null),
     Permission("encrypt_clear_text", null),

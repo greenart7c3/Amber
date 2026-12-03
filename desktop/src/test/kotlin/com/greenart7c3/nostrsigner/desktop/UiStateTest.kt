@@ -22,7 +22,6 @@ import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.Test
 
-/** Selection + remember-cycling logic behind the incoming-requests shortcuts. */
 class UiStateTest {
     companion object {
         @JvmStatic

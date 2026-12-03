@@ -28,15 +28,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/**
- * The app's relay connections: the Quartz client, how it dials (Tor or not), its status, and
- * the connect / reconnect / reset logic. The subscriptions on top of it are passed in as
- * functions, since they take this client themselves.
- *
- * @param appContext the Application; [AmberRelayStats] builds the relay-status notification with it.
- * @param isSettingsLoaded false until the stored settings are loaded; until then every dial goes through the proxy.
- * @param updateSubscriptions sends the current relay lists to the subscriptions (the profile one only while the UI is visible).
- */
 class AppRelayClient(
     appContext: Context,
     private val settingsStore: SettingsStore,
@@ -45,16 +36,10 @@ class AppRelayClient(
     private val updateSubscriptions: suspend () -> Unit,
     private val closeSubscriptions: () -> Unit,
 ) : RelayClient {
-    @Suppress("NoComments")
     override val factory = OkHttpWebSocket.Builder(
         httpClient = { url ->
             if (PrivateAddress.isPrivate(url.url)) return@Builder HttpClientManager.getLocalHttpClient()
             val useProxy = when {
-                // Settings load asynchronously; until they land, torMode's default (DISABLED)
-                // is a guess, not a decision. Route through the proxy client — preset from
-                // plain prefs in onCreate — so a BUILTIN/ORBOT user's pre-Tor dials (network
-                // callbacks, profile fetches) hit the fail-closed placeholder instead of the
-                // clearnet.
                 !isSettingsLoaded() -> true
                 else -> settingsStore.settings.torMode != TorMode.DISABLED
             }
@@ -153,7 +138,6 @@ class AppRelayClient(
         client.disconnect()
     }
 
-    @Suppress("NoComments")
     override fun reconnect() {
         if (settingsStore.settings.killSwitch.value) {
             return
@@ -162,9 +146,6 @@ class AppRelayClient(
         RelayHealthTracker.reset()
         client.resetBackoff()
         val wasActive = client.isActive()
-        // Always call connect() so that failed relays (socket == null) are retried
-        // directly, bypassing BasicRelayClient's internal backoff delay. For relays
-        // that are already connected (socket != null), connect() is a safe no-op.
         client.connect()
         client.reconnect(wasActive)
         if (!BuildFlavorChecker.isOfflineFlavor()) {
@@ -172,20 +153,6 @@ class AppRelayClient(
         }
     }
 
-    /**
-     * Drops every relay socket and dials again from scratch. Called when the device's
-     * network identity changes (Wi-Fi <-> mobile, a VPN coming up or going down, the
-     * network regaining internet access).
-     *
-     * Sockets opened on the previous network are bound to routes that may no longer
-     * exist: they keep reporting "connected" and only fail once OkHttp's ping times out,
-     * minutes later. Relays that failed while the device was offline also carry state
-     * that would keep them down on the new network: Quartz's per-relay backoff (up to
-     * five minutes, set at once on an unresolved host) and RelayHealthTracker's dead
-     * list, which removes them from the subscriptions entirely. All of it is about the
-     * old network, so it is cleared here.
-     */
-    @Suppress("NoComments")
     override suspend fun resetRelayConnections(reason: String) {
         if (BuildFlavorChecker.isOfflineFlavor()) return
         if (settingsStore.settings.killSwitch.value) return
@@ -194,7 +161,6 @@ class AppRelayClient(
         RelayHealthTracker.reset()
 
         disconnectIntentionally()
-        // disconnect() also clears each relay's backoff; this covers relays without a socket.
         client.resetBackoff()
         client.connect()
 

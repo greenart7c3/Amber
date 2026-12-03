@@ -5,7 +5,6 @@ import androidx.core.content.edit
 import com.greenart7c3.nostrsigner.models.UpdateChannel
 import com.greenart7c3.nostrsigner.models.UpdateCheckFrequency
 
-/** The self-update settings: whether, how often and on which channel Amber checks, and when it last did. */
 object UpdateCheckSettings {
     fun updateAutoCheckUpdates(context: Context, enabled: Boolean) {
         appPreferences(context).edit {

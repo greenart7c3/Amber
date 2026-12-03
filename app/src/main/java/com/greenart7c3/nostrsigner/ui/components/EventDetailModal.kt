@@ -38,7 +38,6 @@ import com.vitorpamplona.quartz.nip01Core.core.Event
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-/** A copy action that runs on the calling composable's scope, like the other copy buttons. */
 @Composable
 fun rememberCopyToClipboard(): (String) -> Unit {
     val clipboard = LocalClipboard.current
@@ -52,7 +51,6 @@ fun rememberCopyToClipboard(): (String) -> Unit {
     }
 }
 
-/** The raw event a request asks to sign; its kind is named by its alt tag when Amber has no name for it. */
 @Composable
 fun EventDetailModal(
     event: Event,

@@ -28,7 +28,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 
-/** How long a publish/wait may take; `amber --timeout` sets it. */
 class Deadline(
     seconds: Long,
 ) {
@@ -37,15 +36,6 @@ class Deadline(
     fun remainingMillis(): Long = (end - System.nanoTime()) / 1_000_000L
 }
 
-/**
- * The client half of NIP-46, built on Quartz's own implementation: the
- * `NostrClient` both apps use for relays, and [NostrSignerRemote] for the
- * protocol (connect, get_public_key, sign_event, nip04/nip44, ping, logout).
- * This class only adds what a command line tool needs around it: the throwaway
- * client key that is saved per connection, the `nostrconnect://` approval wait
- * that Quartz's address-based signer has no flow for, `--timeout`, and the
- * exit codes.
- */
 class Nip46Client(
     clientKey: KeyPair,
     private val relays: List<NormalizedRelayUrl>,
@@ -80,11 +70,6 @@ class Nip46Client(
         relayClient.connect()
     }
 
-    /**
-     * `login`: Quartz parses the `bunker://` URI (relays, secret, the signer's
-     * connection key) and runs the NIP-46 handshake. Returns the signer's key,
-     * the user's key and the relays the connection uses.
-     */
     fun login(bunkerUri: String): Login {
         val signer = runCatching {
             NostrSignerRemote.fromBunkerUri(bunkerUri, connectionKeySigner, relayClient, onAuthUrl = ::authUrl)
@@ -99,17 +84,6 @@ class Nip46Client(
         return Login(signer.remotePubkey, userPubKey, signer.relays.map { it.url })
     }
 
-    /**
-     * Waits for Amber to approve a `nostrconnect://` URI: it answers with the
-     * URI's secret, and that answer's author is the connection key to talk to
-     * from now on.
-     *
-     * NIP-46 events are ephemeral, so relays do not replay an answer that
-     * arrived before the subscription: [onListening] is where the URI may
-     * leave the process, and it runs only once a relay has answered the
-     * subscription with EOSE and every other relay has too, failed, or had a
-     * few seconds more to (see [RelaysListening]), never before.
-     */
     fun awaitNostrConnectApproval(
         secret: String,
         onListening: () -> Unit,
@@ -195,10 +169,6 @@ class Nip46Client(
     }
 
     private companion object {
-        @Suppress("NoComments")
-        // A relay behind a firewall never answers and waits out the connect timeout, so it must
-        // not hold the URI back. Healthy relays subscribe within a second or two of the first;
-        // a human then still takes longer than that to paste the URI and approve it.
         const val LATE_RELAY_GRACE_MILLIS = 3_000L
 
         const val LONG_LIVED_SOCKET_NO_READ_TIMEOUT = 0L
@@ -206,7 +176,6 @@ class Nip46Client(
         const val IDLE_NAT_KEEPALIVE_PING_SECONDS = 30L
     }
 
-    /** Continues a saved connection. */
     fun open(
         signerPubKey: String,
         userPubKey: String,
@@ -223,10 +192,8 @@ class Nip46Client(
         remote = signer
     }
 
-    /** The signer's connection key, after [login] or [open]. */
     fun signerPubKey(): String? = remote?.remotePubkey
 
-    /** The connection's relays: the URI's after [login], the given ones for a saved connection. */
     fun relayUrls(): List<String> = (remote?.relays?.map { it.url } ?: relays.map { it.url }).sorted()
 
     fun awaitRelays() {
@@ -239,10 +206,8 @@ class Nip46Client(
         if (connected == null) throw unreachable()
     }
 
-    /** The requests to the paired signer, after [login] or [open]. */
     val requests = SignerRequests()
 
-    /** One NIP-46 request per function, each bounded by `--timeout` and mapped to an exit code. */
     inner class SignerRequests {
         fun getPublicKey(): String = requestWithinTimeout("get_public_key") { requireSigner().getPublicKey() }
 
@@ -268,11 +233,6 @@ class Nip46Client(
             ciphertext: String,
         ): String = requestWithinTimeout("nip04_decrypt") { requireSigner().nip04Decrypt(ciphertext, pubKey) }
 
-        /**
-         * A ping is, by definition, only answered by a live signer. Quartz's
-         * `PingResult` carries the request id rather than the pong, so the answer
-         * itself is "Amber replied"; this reports the round trip, not that value.
-         */
         fun ping() {
             requestWithinTimeout("ping") { requireSigner().ping() }
         }
@@ -295,7 +255,6 @@ class Nip46Client(
         http.connectionPool.evictAll()
     }
 
-    /** What pairing a `bunker://` URI produced. */
     data class Login(
         val signerPubKey: String,
         val userPubKey: String,

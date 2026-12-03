@@ -25,14 +25,12 @@ internal fun startRoute(isExternalRequest: Boolean, pendingRoute: String?, hasRe
     else -> Route.Applications.route
 }
 
-/** The main screen's actions that outlive a click: switching how Amber reaches relays through Tor. */
 class MainScreenViewModel(
     private val appContext: Context,
     private val settingsStore: SettingsStore,
     private val relayClient: RelayClient,
     private val appScope: CoroutineScope,
 ) : ViewModel() {
-    /** Routes relays through Orbot's SOCKS [port], stopping built-in Tor; [onDone] runs on the main thread. */
     fun useOrbot(port: Int, onDone: () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
             if (settingsStore.settings.torMode == TorMode.BUILTIN) {
@@ -44,7 +42,6 @@ class MainScreenViewModel(
         }
     }
 
-    /** Routes relays through built-in Tor, dropping an Orbot proxy; [onDone] runs on the main thread. */
     fun useBuiltinTor(onDone: () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
             if (settingsStore.settings.torMode == TorMode.ORBOT) {

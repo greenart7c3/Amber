@@ -15,21 +15,13 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.GZIPOutputStream
 import kotlin.io.encoding.Base64
 
-/** The platform-free part of answering a `nostrsigner:` request: what is stored and what is sent back. */
 object IntentResponse {
-    /**
-     * What the history keeps of a request: always the encrypted form, never the
-     * plaintext. An accepted encrypt stores its ciphertext output ([value]); a
-     * rejected one was never performed, so it stores nothing. A decrypt stores
-     * the ciphertext it was asked to open, and a signature its [event].
-     */
     fun historyContent(intentData: IntentData, accepted: Boolean, event: String, value: String): String = when {
         intentData.type in encryptSignerTypes -> if (accepted) value else ""
         accepted && intentData.type == SignerType.SIGN_EVENT -> event
         else -> intentData.data
     }
 
-    /** The history row of a request; the peer key is kept only when there is ciphertext it decrypts on demand. */
     fun historyEntry(
         intentData: IntentData,
         key: String,
@@ -52,7 +44,6 @@ object IntentResponse {
         )
     }
 
-    /** What a web app's callback URL receives (before URL encoding): the signature, the event, or the gzipped event. */
     fun callbackPayload(intentData: IntentData, event: String, value: String): String = when {
         intentData.returnType == ReturnType.SIGNATURE -> value
         intentData.compression == CompressionType.GZIP -> "Signer1" + gzipBase64(event)
@@ -64,7 +55,6 @@ object IntentResponse {
         Base64.encode(bos.toByteArray())
     }
 
-    /** A first-seen app, saved under [key] for [account] when it gets its first answer. */
     fun newApplication(
         key: String,
         name: String,

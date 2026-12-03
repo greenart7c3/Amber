@@ -14,12 +14,6 @@ internal fun batchAccountNpub(currentAccount: String, activeNpub: String): Strin
 
 internal fun batchAccountNpubs(currentAccounts: List<String>, activeNpub: String): List<String> = currentAccounts.map { batchAccountNpub(it, activeNpub) }.distinct()
 
-/**
- * The accounts a batch confirm signs as. Confirm signs and records each
- * request under its own account, so a single-account batch shows it once at
- * the top ([SigningAsHeader]) and a mixed one shows on each card the account
- * that card is signed as ([forCard]).
- */
 class BatchAccounts(
     private val activeNpub: String,
     private val npubs: List<String>,
@@ -32,7 +26,6 @@ class BatchAccounts(
         if (!isMixed) npubs.firstOrNull()?.let { accounts[it] }?.let { SigningAs(it) }
     }
 
-    /** The account to show on a card, or null when the header shows it. */
     fun forCard(currentAccount: String): Account? = if (isMixed) accounts[batchAccountNpub(currentAccount, activeNpub)] else null
 }
 

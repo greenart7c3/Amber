@@ -33,16 +33,6 @@ import com.greenart7c3.nostrsigner.ui.theme.AmberPreview
 import com.greenart7c3.nostrsigner.ui.theme.PreviewsLightDark
 import kotlin.math.roundToInt
 
-/**
- * A segmented toggle that lays its options out as equal-width segments with an
- * animated indicator sliding to the selected option.
- *
- * When the segments would become too narrow to fit their labels (many options on a
- * small screen) the row falls back to a fixed minimum segment width and becomes
- * horizontally scrollable, so every option stays usable. In that case a thin
- * scrollbar is shown below the row to signal that it scrolls. Otherwise, the
- * segments stretch to fill the available width.
- */
 @Composable
 fun <T> AmberToggles(
     selected: T,

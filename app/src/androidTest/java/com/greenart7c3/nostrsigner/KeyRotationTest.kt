@@ -10,11 +10,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * Wrapping-key rotation against the real AndroidKeyStore (GHSA-wv7c-hq2j-ppc5):
- * stored secrets survive each rotation, the key moves to the other alias, and
- * the previous key is deleted once the sweep has finished.
- */
 @RunWith(AndroidJUnit4::class)
 class KeyRotationTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext

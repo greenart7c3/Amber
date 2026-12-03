@@ -7,11 +7,6 @@ import com.greenart7c3.nostrsigner.models.ReturnType
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * The batch screen used to show only the active account while confirm signed
- * and recorded each request under its own. Both now resolve accounts the same
- * way, so the header lists every account confirm acts as.
- */
 class BatchAccountsTest {
     private fun intent(id: String, account: String) = IntentData(
         data = "",

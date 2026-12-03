@@ -56,12 +56,10 @@ class IntentRejectionTest {
         encryptedData = null,
     )
 
-    @Suppress("NoComments")
     @Before
     fun setUp() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         IntentUtils.install(accounts, scope, EphemeralPayloadStore(scope)) { activity }
-        // The rejection result is an Intent; the JVM test stubs do not implement putExtra.
         mockkConstructor(Intent::class)
         every { anyConstructed<Intent>().putExtra(any<String>(), any<Boolean>()) } answers { self as Intent }
         every { anyConstructed<Intent>().putExtra(any<String>(), any<String>()) } answers { self as Intent }

@@ -8,14 +8,6 @@ import com.greenart7c3.nostrsigner.common.textOf
 import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * Per-caller sliding-window rate limiter for incoming `nostrsigner://` intents.
- *
- * Gated only at [com.greenart7c3.nostrsigner.SignerActivity.onCreate] (the "new screen" path).
- * Intents that merge into an already-open approval UI via `onNewIntent` are the legitimate
- * batch flow and are never throttled here. One instance lives in `Amber`, so the buckets
- * outlive each activity; [config] is read on every check, so settings changes apply at once.
- */
 class IntentRateLimiter(
     private val config: () -> Config,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -93,11 +85,6 @@ class IntentRateLimiter(
     }
 }
 
-/**
- * Best-effort extractor that derives a [IntentRateLimiter.BucketKey] from a raw [Intent]
- * cheaply enough to run on the UI thread at the top of `onCreate`. Returns `null` when the
- * intent cannot be classified — unclassifiable intents will be rejected downstream anyway.
- */
 object IntentRateLimitInspector {
     internal const val MAX_INSPECT_CHARS = 64 * 1024
 

@@ -17,13 +17,6 @@ import org.junit.Assume.assumeFalse
 import org.junit.Before
 import org.junit.Test
 
-/**
- * F-12: when built-in Tor stops or fails, the OkHttp proxy must not keep
- * pointing at the released loopback SOCKS port — another app could bind it
- * and receive Amber's proxied dials. The released port is replaced with a
- * fail-closed placeholder (127.0.0.1:0), but only while the configured proxy
- * still names that port, so a concurrent switch to Orbot or DIRECT survives.
- */
 class TorProxyReleaseTest {
     private val releasedPort = 41189
 

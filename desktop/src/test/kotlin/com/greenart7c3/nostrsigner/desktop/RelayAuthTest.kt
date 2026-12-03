@@ -34,11 +34,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * NIP-42 relay auth (kind 22242) requests behave like on Android: grants are
- * per relay ("this relay only") or for every relay, and a non-empty auth
- * whitelist rejects other relays without asking.
- */
 class RelayAuthTest {
     private val relay = RelayUrlNormalizer.normalizeOrNull("wss://relay.invalid/")!!
     private val background = CoroutineScope(Dispatchers.IO + SupervisorJob())

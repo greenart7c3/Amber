@@ -7,14 +7,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Job
 
-/**
- * One profile REQ, sent to several relays for several accounts at once, until every relay
- * has answered with EOSE (or could not be reached) or it times out.
- *
- * Events are only accepted for what the REQ asked: an author and kind of this batch, asked
- * at the relay that sent it, and not dated in the future, so one relay cannot rewrite
- * another account's name or pin its created_at watermark forever.
- */
 class ProfileFetchBatch(
     val subId: String,
     val authorsByRelay: Map<NormalizedRelayUrl, List<String>>,
@@ -41,10 +33,8 @@ class ProfileFetchBatch(
         answeredBy.getOrPut(event.pubKey to event.kind) { ConcurrentHashMap.newKeySet() }.add(relay)
     }
 
-    /** Whether [relay] was the last one this batch waited for. */
     fun relayDone(relay: NormalizedRelayUrl): Boolean = waitingFor.remove(relay) && waitingFor.isEmpty()
 
-    /** True only for the first caller, so a batch is wound up once. */
     fun finish(): Boolean = finished.compareAndSet(false, true)
 
     fun report(author: String): String {

@@ -9,22 +9,6 @@ import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/**
- * The lifecycle of the AES-256 master key [DesktopKeyStore] encrypts with: loaded from the
- * PKCS12 keystore before a passphrase is set, installed and evicted by [PassphraseLock] after.
- *
- * Invariants:
- * - `masterKeyForWrapping` (which creates the key through the keystore path when none exists)
- *   must only be called while the passphrase lock is disabled or unlocked.
- * - `removeUnprotectedCopies` must only run after the passphrase lock has taken ownership of the
- *   master key (its wrapped blob is written); deleting the copies before that loses every key.
- * - [PassphraseLock.enable] writes the wrapped-key blob before deleting the unprotected copies,
- *   so a crash in between leaves both on disk. The blob's presence means the lock is enabled,
- *   so `cleanupUnprotectedCopiesIfWrapped` deletes any remaining unprotected copy (keystore file,
- *   password file, OS credential entry); it runs whenever key storage initializes.
- * - The keystore is replaced atomically ([AppDirs.writeAtomically]): a crash mid-write must never
- *   corrupt the only keystore, which would mean total key loss.
- */
 object DesktopMasterKey {
     private const val KEY_ALIAS = "AMBER_AES_KEY"
     internal val mutex = Mutex()
@@ -35,7 +19,6 @@ object DesktopMasterKey {
     private var cachedKey: SecretKey? = null
     private var sourceDescription: String? = null
 
-    /** Where the master key/its password is kept, for display in Settings. */
     val passwordSourceDescription: String?
         get() = sourceDescription
 
@@ -103,7 +86,6 @@ object DesktopMasterKey {
         return loadOrCreateFromKeystore()
     }
 
-    /** True when the master key is in memory (or loadable without a passphrase). */
     fun isMasterKeyAvailable(): Boolean = cachedKey != null || !PassphraseLock.isEnabled()
 
     private fun loadOrCreateFromKeystore(): SecretKey {

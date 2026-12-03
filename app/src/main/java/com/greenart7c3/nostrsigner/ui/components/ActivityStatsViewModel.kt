@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 
-/** How many requests were accepted and rejected in one time window. */
 data class WindowStats(
     val labelRes: StringResource,
     val accepted: Long,
@@ -29,11 +28,6 @@ data class WindowStats(
     val total: Long get() = accepted + rejected
 }
 
-/**
- * The accepted/rejected counts the statistics card shows, for one account and,
- * with a `pkKey`, one app. Loaded once, the first time the card is opened, and
- * forgotten when it leaves the screen, as the card's own state was.
- */
 class ActivityStatsViewModel(
     private val accountRepository: AccountRepository,
 ) : ViewModel() {
@@ -49,7 +43,6 @@ class ActivityStatsViewModel(
         }
     }
 
-    /** Drops the counts when the card leaves the screen, so coming back shows fresh ones. */
     fun forget() {
         job?.cancel()
         job = null

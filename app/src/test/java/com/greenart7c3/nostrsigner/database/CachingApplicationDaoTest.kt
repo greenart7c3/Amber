@@ -17,13 +17,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/**
- * Verifies the per-account getAll() read-through cache introduced because
- * NotificationSubscription.updateFilter() re-runs getAll on every ~30s relay
- * refresh and each call used to re-decrypt every application row through
- * AndroidKeyStore. The delegate must be hit once per cache lifetime, and every
- * application-table mutation must evict the cached list.
- */
 class CachingApplicationDaoTest {
     private lateinit var raw: ApplicationDaos
     private lateinit var daos: ApplicationDaos

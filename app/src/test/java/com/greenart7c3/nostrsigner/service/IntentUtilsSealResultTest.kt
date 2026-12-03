@@ -23,11 +23,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 
-/**
- * A kind-13 seal wrapping data the account encrypted to itself (e.g. private
- * NIP-51 list items) must never turn an encrypt or decrypt request into a
- * disclosure of that self-encrypted plaintext.
- */
 class IntentUtilsSealResultTest {
     private val kp = KeyPair()
     private val account = Account(

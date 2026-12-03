@@ -1,11 +1,11 @@
 package com.greenart7c3.nostrsigner
 
-import android.annotation.SuppressLint
+import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Stable
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.greenart7c3.nostrsigner.models.IntentData
 import com.greenart7c3.nostrsigner.service.BunkerRequestUtils
@@ -24,28 +24,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 @Stable
-@SuppressLint("StaticFieldLeak")
-class MainViewModel(val context: Context) : ViewModel() {
-    /** The allowed "route" extra of the last intent, until [RouteNavigationEffect] opens it. */
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    val context: Context get() = getApplication()
     val pendingRoute = MutableStateFlow<String?>(null)
 
-    /**
-     * Intent IDs added by this ViewModel instance, so onDestroy removes only the intents
-     * this activity owns and never those a newer SignerActivity instance already added.
-     */
     val addedIntentIds = mutableSetOf<String>()
 
-    /** Tags the requests this screen queues; see [IntentData.owner]. */
     val ownerId: String = UUID.randomUUID().toString()
 
-    /** The queued requests this screen owns. */
     fun ownIntents(): List<IntentData> = IntentUtils.intents.value.filter { it.owner == ownerId }
 
-    /**
-     * The account to show: the saved one [userFromIntent] names, else the one the first
-     * queued request (intent or bunker) signs as, else the current saved account or the
-     * first saved one. Falls back to the last two when a key does not decode.
-     */
     fun getAccount(userFromIntent: String?): String? {
         val account = try {
             savedAccount(userFromIntent) ?: requestedAccount() ?: fallbackAccount()
@@ -91,11 +79,6 @@ class MainViewModel(val context: Context) : ViewModel() {
         }
     }
 
-    /**
-     * Switches to the saved account [requested] (an npub or a hex key) names when it is
-     * not the current one, opening its incoming requests. A blank or unknown key changes
-     * nothing. Shared by the activities and [showBunkerRequests].
-     */
     fun switchToRequestedAccount(requested: String?, accountStateViewModel: AccountStateViewModel?) {
         val currentAccount = SavedAccounts.current(context) ?: return
         if (requested.isNullOrBlank() || requested == currentAccount) return
@@ -106,11 +89,6 @@ class MainViewModel(val context: Context) : ViewModel() {
         }
     }
 
-    /**
-     * Queues [intent]'s request, and its allowed "route" extra in [pendingRoute] when
-     * [handleRoute] is set. An activity recreated from saved state passes false, since its
-     * back stack is restored and the route was already followed.
-     */
     fun onNewIntent(
         intent: Intent,
         callingPackage: String?,
@@ -135,10 +113,6 @@ class MainViewModel(val context: Context) : ViewModel() {
     }
 }
 
-/**
- * The screens to open, in order, for an allowed external [route]: a screen reached from a
- * list opens on top of that list, so Back goes there.
- */
 fun routeBackStack(route: String): List<String> = when (route) {
     Route.UpdateSettings.route -> listOf(Route.Settings.route, Route.UpdateSettings.route)
     Route.NewApplication.route -> listOf(Route.Applications.route, Route.NewApplication.route)

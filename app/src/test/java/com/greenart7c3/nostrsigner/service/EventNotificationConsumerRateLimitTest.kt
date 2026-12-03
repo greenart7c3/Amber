@@ -39,12 +39,6 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 
-/**
- * Every verified kind-24133 event from a sender that is not a stored
- * connection used to cost a Room write, a decrypt and usually a signed reply.
- * Such senders must be dropped once over budget, before any of that work,
- * while stored connections are never limited.
- */
 class EventNotificationConsumerRateLimitTest {
     private val amber = mockk<Amber>(relaxed = true)
 

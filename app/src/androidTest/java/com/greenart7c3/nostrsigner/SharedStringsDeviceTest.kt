@@ -15,11 +15,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The strings are Compose resources shared with the desktop (:commonsui),
- * packed as Android assets: outside composition they follow the default
- * locale, which AppLanguage sets with the in-app language.
- */
 @RunWith(AndroidJUnit4::class)
 class SharedStringsDeviceTest {
     private val original = Locale.getDefault()

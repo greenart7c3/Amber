@@ -30,14 +30,6 @@ import com.greenart7c3.nostrsigner.ui.theme.AmberPreview
 import com.greenart7c3.nostrsigner.ui.theme.PreviewsLightDark
 import java.io.File
 
-/**
- * App avatar resolved in priority order:
- *   1. [iconUrl] — a remote NIP-46 client icon (skipped on the offline flavor,
- *      which has no network image loading, and when the user turned off
- *      loading app icons), or a native app's icon Amber stored itself.
- *   2. [packageName] — a native Android app's launcher icon, via PackageManager.
- *   3. A letter placeholder built from [name] for apps without any icon.
- */
 @Composable
 fun AppAvatar(
     modifier: Modifier = Modifier,
@@ -92,15 +84,6 @@ fun AppAvatar(
     }
 }
 
-/**
- * The image model for a stored icon string, or null when it must not be loaded.
- * A native app's launcher icon is a file Amber wrote to its own icon store;
- * a remote client icon is never stored, only fetched over https. Local files
- * always load (no network); remote URLs only when [loadRemoteIcons]. Remote
- * clients choose the icon string, so anything that is neither
- * (another local path, plain http, other schemes) is ignored.
- */
-@Suppress("NoComments")
 internal fun avatarModel(iconUrl: String?, loadRemoteIcons: Boolean, isStoredIcon: (String) -> Boolean): Any? = when {
     iconUrl.isNullOrBlank() -> null
     isRemoteIconUrl(iconUrl) -> if (loadRemoteIcons) iconUrl else null

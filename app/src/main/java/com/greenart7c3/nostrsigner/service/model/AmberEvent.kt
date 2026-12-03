@@ -14,8 +14,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 
-@Suppress("LongParameterList", "NoComments")
-// The seven fields are the NIP-01 event, in its order; grouping them would hide the wire format.
 @Immutable
 open class AmberEvent(
     var id: HexKey,
@@ -41,12 +39,6 @@ open class AmberEvent(
     )
 
     companion object {
-        /**
-         * Reads an event an app asked to sign with the same leniency earlier versions had: a missing `id`,
-         * `pubkey`, `sig` or `tags` is empty, a missing `created_at` is now, and a value of the
-         * wrong type reads as its text (or 0 for a number), so the event signed is the same one
-         * earlier versions signed for the same request.
-         */
         fun fromJson(json: String): AmberEvent = fromJsonObject(AmberJson.parse(json).jsonObject)
 
         private fun fromJsonObject(jsonObject: JsonObject): AmberEvent = AmberEvent(

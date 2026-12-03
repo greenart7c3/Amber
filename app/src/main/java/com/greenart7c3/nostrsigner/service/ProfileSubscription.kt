@@ -69,16 +69,6 @@ private val FIRST_STAGE_KINDS = listOf(MetadataEvent.KIND, AdvertisedRelayListEv
 
 private val OWN_RELAYS_KINDS = listOf(MetadataEvent.KIND)
 
-/**
- * Fetches the profiles (name and picture) of the accounts Amber shows, in batches.
- *
- * Accounts asked for within [flushDelay] of each other share one REQ per relay: the
- * default profile relays are asked for every account's kind 0 and kind 10002 at once, and
- * each account's saved relays for that account only. A kind 0 is applied as soon as any
- * relay sends it. A newer relay list sends one more kind-0 REQ to the relays it adds.
- * A batch lives until every relay sent EOSE or [eoseTimeout], not as long as the screen
- * that asked for it, so closing the account list does not cancel the fetch (#801).
- */
 class ProfileSubscription(
     val client: NostrClient,
     val appContext: Context,
@@ -88,11 +78,6 @@ class ProfileSubscription(
     private val flushDelay: Duration = FLUSH_DELAY,
     private val eoseTimeout: Duration = EOSE_TIMEOUT,
 ) : RelayConnectionListener {
-    @Suppress("NoComments")
-    // Iteration (updateFilters) is wrapped in synchronized(this map) and every mutation
-    // (put/remove/clear) takes the same monitor, so the weakly-consistent CHM iterator
-    // can never run off the end and throw NoSuchElementException when the map shrinks
-    // mid-iteration. Single-key reads stay lock-free.
     private val accounts = ConcurrentHashMap<String, Account>()
 
     private val batches = ConcurrentHashMap<String, ProfileFetchBatch>()
@@ -101,7 +86,6 @@ class ProfileSubscription(
     private val refreshingBatches = AtomicInteger()
     private val refreshing = MutableStateFlow(false)
 
-    /** True from [refreshAll] until the batch it started has finished. */
     val isRefreshing: StateFlow<Boolean> = refreshing.asStateFlow()
 
     init {
@@ -133,14 +117,6 @@ class ProfileSubscription(
         }
     }
 
-    /**
-     * Applies [event]'s name and picture to [account] unless an equal or newer
-     * kind-0 was already applied. Every queried relay may answer, in any order,
-     * and any of them can serve an older (still validly signed) profile, which
-     * must not overwrite a newer one. Locked per account: events for the same
-     * account arrive concurrently from several relays' I/O threads.
-     */
-    @Suppress("NoComments")
     internal fun applyMetadata(account: Account, event: MetadataEvent) {
         synchronized(account) {
             if (event.createdAt <= AccountPreferences.getMetadataCreatedAt(appContext, account.npub)) return
@@ -171,11 +147,6 @@ class ProfileSubscription(
         }
     }
 
-    /**
-     * Starts the throttled, one-shot metadata fetch for [account], batched with the other
-     * accounts asked for at about the same time. Tracks the account so incoming events
-     * update its StateFlows; safe to call from any composable displaying the account.
-     */
     fun updateFilter(account: Account) {
         if (BuildFlavorChecker.isOfflineFlavor()) return
 
@@ -188,10 +159,6 @@ class ProfileSubscription(
         scheduleFlush()
     }
 
-    /**
-     * Fetches the profiles of [accounts] now, whatever the fetch interval says, and sets
-     * [isRefreshing] until the fetch is done.
-     */
     fun refreshAll(accounts: List<Account>) {
         if (BuildFlavorChecker.isOfflineFlavor() || accounts.isEmpty()) return
         track(accounts)
@@ -227,7 +194,6 @@ class ProfileSubscription(
         }
     }
 
-    /** Sends what was asked for since the last flush; runs [flushDelay] after the first request. */
     fun flush() {
         val queued = queue.drain()
         if (queued.authors.isNotEmpty()) {
@@ -307,18 +273,11 @@ class ProfileSubscription(
         return relays.toSet()
     }
 
-    /**
-     * Re-runs the fetch for every currently tracked account. Call when the relay list changes.
-     */
     fun updateFilters() {
         val snapshot = synchronized(accounts) { accounts.values.toList() }
         snapshot.forEach { updateFilter(it) }
     }
 
-    /**
-     * Stops every fetch and forgets every account (e.g. under the kill switch or after a
-     * backup restore).
-     */
     fun closeSub() {
         queue.clear()
         batches.values.toList().forEach { close(it) }

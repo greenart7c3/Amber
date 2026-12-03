@@ -20,14 +20,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * Instrumented coverage for the GHSA-5fjp-ghh8-wch8 fix — envelope encryption
- * of [ApplicationEntity.secret] and [ApplicationEntity.localKey] at the DAO
- * boundary, plus the [MIGRATION_19_20] row re-encryption.
- *
- * Lives under `androidTest/` because [SecureCryptoHelper] depends on the
- * AndroidKeyStore provider, which is unavailable under JVM unit tests.
- */
 @RunWith(AndroidJUnit4::class)
 class ApplicationEntityCryptoTest {
     private lateinit var db: AppDatabase
@@ -174,12 +166,6 @@ class ApplicationEntityCryptoTest {
         assertEquals("empty", found?.key)
     }
 
-    /**
-     * Key-rotation write path (SecureCryptoHelper.rotateKey sweep): the DAO
-     * must accept already-encrypted column values so the wrapper reads
-     * decrypt them back to plaintext, and only when the column still holds
-     * the expected ciphertext.
-     */
     @Test
     fun replaceRaw_rewritesRowCiphertext_readBackThroughWrapper() = runBlocking {
         daos.applicationWriteDao.insertApplication(newEntity(key = "rot"))
@@ -270,14 +256,6 @@ class ApplicationEntityCryptoTest {
         FrameworkSQLiteOpenHelperFactory(),
     )
 
-    /**
-     * Verifies MIGRATION_19_20 envelope-encrypts existing plaintext columns.
-     *
-     * Creates a v19 DB (schema loaded from app/schemas/19.json), inserts
-     * plaintext `secret`/`localKey` rows directly via SQL, runs the migration
-     * to v20, and asserts the raw columns now hold ciphertext that decrypts
-     * to the original values.
-     */
     @Test
     fun migration_19_20_encryptsPlaintextSecrets() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext

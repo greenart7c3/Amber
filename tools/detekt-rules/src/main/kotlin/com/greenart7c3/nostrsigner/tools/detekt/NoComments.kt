@@ -12,11 +12,6 @@ import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
 import org.jetbrains.kotlin.psi.psiUtil.getParentOfType
 
-/**
- * Reports comments the code could say instead, through names, types or structure;
- * [CommentPolicy] lists the ones that may stay. A comment about a constraint outside
- * this code goes under `@Suppress("NoComments")` on its declaration.
- */
 class NoComments(config: Config) :
     Rule(
         config,
@@ -38,7 +33,7 @@ class NoComments(config: Config) :
 
     private companion object {
         const val MESSAGE = "Comment: say it through names, types or structure, or delete it. " +
-            "Allowed: public API KDoc, license headers, tool directives and issue, RFC or NIP links; " +
+            "Allowed: license headers, tool directives and issue, RFC or NIP links; " +
             "@Suppress(\"NoComments\") marks a constraint outside this code."
     }
 }

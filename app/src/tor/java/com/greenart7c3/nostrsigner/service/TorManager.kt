@@ -1,7 +1,6 @@
 package com.greenart7c3.nostrsigner.service
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -46,10 +45,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/**
- * Built-in Tor, backed by Arti (Tor in Rust) running in-process through
- * [ArtiNative]. Shared by the `free` and `benchmark` flavors.
- */
 object TorManager {
     private const val TAG = "TorManager"
     private const val TOR_NOTIFICATION_ID = 3
@@ -140,7 +135,6 @@ object TorManager {
         }
     }
 
-    @SuppressLint("MissingPermission")
     private fun showNotification(text: String, progress: Int? = null, ongoing: Boolean = true) {
         val ctx = appContext ?: return
         if (ActivityCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
@@ -176,11 +170,6 @@ object TorManager {
         appContext?.let { showNotification(getStringBlocking(Res.string.tor_retrying)) }
     }
 
-    /**
-     * Shows the terminal failure state (used after the bounded startup retries
-     * in Amber.runMigrations give up). Non-ongoing so the user can swipe it
-     * away; the Restart action is the way back to a connection attempt.
-     */
     fun showFailed() {
         updateStatus(TorStatus.Failed(null))
     }
@@ -235,18 +224,13 @@ object TorManager {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            // Throwable: a missing/broken native library surfaces as an Error
-            // (UnsatisfiedLinkError, ExceptionInInitializerError).
+            // Catch Throwable: JNI load failures throw Error (e.g. UnsatisfiedLinkError).
             AmberLog.e(TAG, "Failed to start built-in Tor", e)
             fail(e.message)
         }
     }
 
-    @Suppress("NoComments")
     internal suspend fun reportConnectedOnceBootstrapped() {
-        // The proxy accepts connections right away (each one waits for its
-        // circuit), but report Connected only once Arti can carry traffic,
-        // like the C tor daemon's bootstrap did.
         val bootstrapped = withTimeoutOrNull(bootstrapTimeoutMs.milliseconds) {
             while (currentCoroutineContext().isActive) {
                 if (checkBootstrapped() == 1) {
@@ -268,7 +252,6 @@ object TorManager {
         }
     }
 
-    @Suppress("NoComments")
     private suspend fun bindSocksProxy(): Int? {
         val context = currentCoroutineContext()
         tagProbeSocketForStrictMode()
@@ -281,7 +264,6 @@ object TorManager {
                 ArtiNative.startSocksProxy(port, username, password)
             }
             if (result == 0) {
-                // Published before the port, so no dial can reach the listener without them.
                 TorSocksAuthenticator.set(port, username, password)
                 return port
             }
@@ -297,13 +279,6 @@ object TorManager {
         }
     }
 
-    /**
-     * Drops the SOCKS port and, while OkHttp still dials through it, replaces
-     * the proxy with a fail-closed placeholder. Without this, the released
-     * loopback port stays configured until Tor rebinds, and a co-installed app
-     * that binds it first receives Amber's proxied dials.
-     */
-    @Suppress("NoComments")
     private fun releaseSocksPort() {
         val released = _socksPort.value
         _socksPort.value = 0
@@ -328,10 +303,6 @@ object TorManager {
         }
     }
 
-    /**
-     * Restarts from scratch: besides the SOCKS listener, the Tor client itself
-     * is rebuilt (fresh circuits), as restarting the old tor daemon did.
-     */
     fun restart(context: Context, scope: CoroutineScope) {
         if (restarting) return
         restarting = true
@@ -349,10 +320,6 @@ object TorManager {
         }
     }
 
-    /**
-     * Stops the SOCKS listener and destroys the Tor client so background guard
-     * and directory tasks stop running.
-     */
     fun stop() {
         cancelJobAndResetState()
         destroyArtiClient()

@@ -100,10 +100,6 @@ private fun customKindInput(
     return CustomKindInput(text, kind, alreadyAdded, addEnabled)
 }
 
-/**
- * Bottom sheet that lets the user pick permissions from the full supported list to
- * be approved automatically, excluding the ones the application already has.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddPermissionsSheet(

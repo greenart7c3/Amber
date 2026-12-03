@@ -22,7 +22,6 @@ import com.greenart7c3.nostrsigner.commonsui.refreshing_profiles
 import com.greenart7c3.nostrsigner.ui.LocalProfileSubscription
 import org.jetbrains.compose.resources.stringResource
 
-/** Fetches every account's profile again on click, and spins while that fetch runs. */
 @Composable
 fun RefreshProfilesButton(
     onRefresh: () -> Unit,

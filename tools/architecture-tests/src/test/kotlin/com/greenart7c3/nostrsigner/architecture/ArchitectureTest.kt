@@ -6,14 +6,6 @@ import com.lemonappdev.konsist.api.declaration.KoFunctionDeclaration
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Layering rules the compiler cannot check. Every allow-list here is a ratchet:
- * an entry has to disappear when the code it excuses is fixed (the test fails
- * when a listed file stops violating the rule), and nothing may be added to it
- * without deleting the offending code.
- *
- * The target layering is described in docs/architecture.md.
- */
 class ArchitectureTest {
     private fun KoFileDeclaration.relativePath(): String {
         val normalized = path.replace('\\', '/')

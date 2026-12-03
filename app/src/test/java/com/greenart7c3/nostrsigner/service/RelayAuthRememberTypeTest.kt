@@ -4,12 +4,6 @@ import com.greenart7c3.nostrsigner.ui.RememberType
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * F-15: a relay-less kind-22242 request approved with the SPECIFIC scope must
- * not be remembered — the blank relay reads as the all-relays wildcard in the
- * permission lookups, so remembering it would auto-sign relay auth for every
- * relay instead of "this relay only".
- */
 class RelayAuthRememberTypeTest {
     @Test
     fun `blank relay with specific scope is downgraded to just this time`() {

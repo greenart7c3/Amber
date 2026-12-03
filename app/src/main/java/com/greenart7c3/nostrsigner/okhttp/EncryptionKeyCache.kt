@@ -23,12 +23,6 @@ package com.greenart7c3.nostrsigner.okhttp
 import android.util.LruCache
 import com.vitorpamplona.crypto.SymmetricCipher
 
-/**
- * Neigther ExoPlayer, nor Coil support passing key and nonce to the Interceptor via
- * Request.tag, which would be the right way to do this.
- *
- * This class serves as a key cache to decrypt the body of HTTP calls that need it.
- */
 class EncryptionKeyCache {
     private val cache = LruCache<String, SymmetricCipher>(100)
 

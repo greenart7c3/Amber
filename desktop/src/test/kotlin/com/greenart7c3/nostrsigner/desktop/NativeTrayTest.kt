@@ -5,11 +5,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The tray builder must never throw and must degrade to null when no tray
- * backend exists (as in a headless CI environment) — the app relies on that
- * to fall back to background/quit behavior.
- */
 class NativeTrayTest {
     @Test
     fun `create does not throw whether or not a tray host exists`() {

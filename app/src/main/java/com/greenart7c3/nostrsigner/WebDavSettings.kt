@@ -4,10 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import androidx.core.content.edit
 
-/**
- * The WebDAV server cloud backups go to, in the app-wide preference file; the password
- * is encrypted. Renaming one of its preference keys loses the stored value.
- */
 object WebDavSettings {
     private const val URL = "webdav_url"
     private const val USERNAME = "webdav_username"
@@ -18,7 +14,6 @@ object WebDavSettings {
 
     fun username(context: Context): String = appPreferences(context).getString(USERNAME, "") ?: ""
 
-    /** The decrypted password, or "" when none is saved or it cannot be decrypted. */
     suspend fun password(context: Context): String {
         val encrypted = encryptedPassword(context)
         return if (encrypted.isBlank()) {
@@ -32,17 +27,8 @@ object WebDavSettings {
         }
     }
 
-    /**
-     * Returns the still-encrypted password (raw SharedPreferences value). Used by
-     * [SecureCryptoHelper.rotateKey] to avoid mutex reentrancy.
-     */
     fun encryptedPassword(context: Context): String = appPreferences(context).getString(PASSWORD_ENCRYPTED, "") ?: ""
 
-    /**
-     * Durably replaces the encrypted password with [encryptedPassword] only if it still
-     * equals [expected]. Used by [SecureCryptoHelper.rotateKey]. Not the KTX `edit {}`:
-     * it discards `commit()`'s result (see [KeystorePolicy.commitActiveAlias]).
-     */
     @Synchronized
     @SuppressLint("UseKtx")
     fun replaceEncryptedPassword(context: Context, expected: String, encryptedPassword: String): Boolean = encryptedPassword(context) == expected &&

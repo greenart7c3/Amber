@@ -10,14 +10,6 @@ object TrustScoreUrlPolicy {
         return host.contains('.') && !isIpAddress
     }
 
-    /**
-     * The canonical URL of a public relay to send to the ratings API, or null when [value]
-     * must never be sent: not ws/wss, private, home-network and anonymity hosts, IP literals,
-     * and URLs with credentials, a query or a fragment (per-user data). Paths are dropped
-     * rather than rejected, since many public relays live at non-root paths and only the
-     * host identifies the relay. Default ports are dropped too, so `wss://relay.example`
-     * and `wss://relay.example:443` share one cache key and one API query.
-     */
     fun publicRelayUrl(value: String): String? = runCatching {
         val uri = URI(value)
         val scheme = uri.scheme?.lowercase() ?: return null

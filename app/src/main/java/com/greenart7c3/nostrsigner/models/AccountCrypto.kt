@@ -4,7 +4,6 @@ import com.greenart7c3.nostrsigner.common.nip44v3.Nip44v3
 import com.vitorpamplona.quartz.nip01Core.core.hexToByteArray
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 
-/** NIP-04, NIP-44 and NIP-44 v3 encryption with the account key, each checking key access first. */
 class AccountCrypto internal constructor(
     private val signer: NostrSignerInternal,
     private val requirePrivateKeyAccess: () -> Unit,

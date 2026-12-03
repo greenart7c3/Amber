@@ -50,7 +50,6 @@ class UpdateCheckWorker(appContext: Context, workerParams: WorkerParameters) : C
     }
 
     companion object {
-        /** Checks Zapstore for an update once a day (never in the offline flavor or the F-Droid build). */
         fun schedule(context: Context) {
             if (BuildFlavorChecker.isOfflineFlavor() || BuildFlavorChecker.isFdroidBuild()) return
 

@@ -16,45 +16,21 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/**
- * macOS notifications with buttons, through `UNUserNotificationCenter` (JNA
- * over the Objective-C runtime, no helper binary): the AWT tray notification
- * can neither carry Approve / Reject nor be taken down again.
- *
- * It only works inside the packaged app: the notification center identifies
- * the sender by its bundle, and throws for a bare `java` process such as
- * `./gradlew :desktop:run` ([usable] is false there). macOS asks the user once
- * to allow Amber's notifications; until they do, and whenever they turn them
- * off, [authorized] is false and the caller shows the request some other way.
- *
- * Buttons are notification *categories* (a fixed set of actions registered
- * ahead of time), so one is registered per combination of button labels in
- * use. Clicks come back through the center's delegate, an Objective-C class
- * built at runtime whose methods are JNA callbacks.
- *
- * Every call into Objective-C runs on [worker] inside an autorelease pool;
- * macOS calls the delegate on a thread of its own and the click is handed to
- * [callbacks] so the delegate returns at once.
- */
 @Suppress("NoComments")
 internal object MacNotifications {
     const val DEFAULT_ACTION = "default"
 
     private const val APPLE_DEFAULT_ACTION = "com.apple.UNNotificationDefaultActionIdentifier"
 
-    /** `UNAuthorizationOptionAlert`. */
     private const val AUTHORIZATION_ALERT = 4L
 
-    /** `UNNotificationPresentationOptionList | …Banner` (macOS 11+), else the older `…Alert`. */
     private const val PRESENT_LIST_AND_BANNER = 24L
     private const val PRESENT_ALERT = 4L
 
     private const val CLOSE_TIMEOUT_SECONDS = 2L
 
-    /** `BLOCK_IS_GLOBAL`: a block that is never copied or freed. */
     private const val BLOCK_IS_GLOBAL = 1 shl 28
 
-    /** Offset of the `invoke` function pointer in a block: isa, flags, reserved. */
     private const val BLOCK_INVOKE_OFFSET = 16L
 
     @Suppress("FunctionName")
@@ -72,7 +48,6 @@ internal object MacNotifications {
         fun invoke(block: Pointer?, granted: Byte, error: Pointer?)
     }
 
-    /** Both delegate methods: (self, _cmd, center, notification or response, completion block). */
     private fun interface DelegateMethod : Callback {
         fun invoke(self: Pointer?, selector: Pointer?, center: Pointer?, subject: Pointer?, completion: Pointer?)
     }
@@ -89,10 +64,8 @@ internal object MacNotifications {
 
     private val handlers = ConcurrentHashMap<String, (String) -> Unit>()
 
-    /** Registered categories: identifier → its (action, label) buttons. Only touched on [worker]. */
     private val categories = LinkedHashMap<String, List<Pair<String, String>>>()
 
-    /** The notification center, or null when it cannot be used. Only touched on [worker]. */
     private var center: Pointer? = null
     private var setUp = false
 
@@ -116,12 +89,10 @@ internal object MacNotifications {
         completion?.let { invokeBlock(it) }
     }
     private val willPresent = DelegateMethod { _, _, _, _, completion ->
-        // Show it even while Amber is the frontmost app (its tray window, say).
         completion?.let { invokeBlock(it, if (macOsMajor() >= 11) PRESENT_LIST_AND_BANNER else PRESENT_ALERT) }
     }
     private var authorizationBlock: Memory? = null
 
-    /** Native memory the block above points at. */
     private val pinned = mutableListOf<Memory>()
 
     private fun macOsMajor(): Int = System.getProperty("os.version").orEmpty().substringBefore('.').toIntOrNull() ?: 0
@@ -134,7 +105,6 @@ internal object MacNotifications {
         msgSend.invoke(Void.TYPE, arrayOf(receiver, objc.sel_registerName(selector), *args))
     }
 
-    /** An autoreleased NSString; the bytes are passed NUL-terminated, never as a platform-encoded string. */
     private fun nsString(text: String): Pointer? = send(cls("NSString"), "stringWithUTF8String:", text.replace("\u0000", "").toByteArray(Charsets.UTF_8) + 0)
 
     private fun string(nsString: Pointer?): String = nsString?.let { send(it, "UTF8String") }?.getString(0, "UTF-8").orEmpty()
@@ -165,11 +135,6 @@ internal object MacNotifications {
         throw e.cause ?: e
     }
 
-    /**
-     * The notification center with Amber's delegate installed, or null outside
-     * an app bundle, where asking for it raises an Objective-C exception (which
-     * would take the JVM down).
-     */
     private fun center(): Pointer? {
         if (setUp) return center
         setUp = true
@@ -189,8 +154,6 @@ internal object MacNotifications {
         objc.objc_registerClassPair(delegateClass)
         // The center does not retain its delegate; this instance is never released.
         sendVoid(shared, "setDelegate:", send(send(delegateClass, "alloc"), "init"))
-        // Requests do not outlive the process: what an earlier run left in
-        // Notification Center (it was killed, or crashed) answers nothing now.
         sendVoid(shared, "removeAllDeliveredNotifications")
 
         // A global block (isa, flags, reserved, invoke, descriptor{reserved, size}).
@@ -218,12 +181,6 @@ internal object MacNotifications {
         false
     }
 
-    /**
-     * Whether the user allows Amber's notifications. The first call makes
-     * macOS ask; while that prompt is open (and whenever the answer is no)
-     * this is false. Asking again later only reports the current setting.
-     * Blocks for at most [waitMs].
-     */
     fun authorized(waitMs: Long = 500): Boolean = try {
         val answered = CountDownLatch(1)
         val asked = onWorker {
@@ -238,12 +195,6 @@ internal object MacNotifications {
         false
     }
 
-    /**
-     * Post a notification with [actions] as (key, label) buttons and run
-     * [onAction] with the key the user picks ([DEFAULT_ACTION] for a click on
-     * the notification). Returns what takes it down again, from the screen and
-     * Notification Center. Throws when the notification center is unusable.
-     */
     fun show(title: String, message: String, actions: List<Pair<String, String>>, onAction: (String) -> Unit): () -> Unit {
         val id = UUID.randomUUID().toString()
         onWorker {
@@ -262,8 +213,6 @@ internal object MacNotifications {
         }
         return {
             handlers.remove(id)
-            // Waits for the removal, so a notification closed while Amber
-            // quits is really gone before the process ends.
             try {
                 worker.submit {
                     val pool = objc.objc_autoreleasePoolPush()
@@ -281,11 +230,6 @@ internal object MacNotifications {
         }
     }
 
-    /**
-     * The category whose buttons are [actions], registering it first when it
-     * is new. Setting the categories replaces the whole set, so every one in
-     * use is passed again.
-     */
     private fun category(shared: Pointer, actions: List<Pair<String, String>>): String {
         categories.entries.firstOrNull { it.value == actions }?.let { return it.key }
         val id = categoryId(actions)

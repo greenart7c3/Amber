@@ -18,10 +18,6 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 
-/**
- * A nostrconnect:// URI names the client key that becomes the connection's
- * identity; only a lowercase hex public key may queue a connect request.
- */
 class NostrConnectKeyTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
 

@@ -418,13 +418,6 @@ fun RestoreBackupDialog(
     )
 }
 
-/**
- * Which of a backup's applications the user picked to restore. Expired ones
- * (deleteAfter already passed) are left out, as the cleanup worker would
- * delete them; the rest start selected. Indexed by position rather than key:
- * a backup is untrusted input and may repeat a key.
- */
-@Suppress("NoComments")
 private class BackupSelection(val applications: List<BackupApplication>) {
     val checked = mutableStateListOf<Boolean>().apply { repeat(applications.size) { add(true) } }
 

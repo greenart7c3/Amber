@@ -29,11 +29,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
 import org.junit.Test
 
-/**
- * An unauthenticated sender picks a NIP-46 event's created_at; a future value
- * must never become the subscription `since`, or relays would filter out every
- * legitimate request until the clock catches up.
- */
 class NotificationSinceClampTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 

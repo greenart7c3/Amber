@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.core.content.edit
 import com.greenart7c3.nostrsigner.models.ThemeMode
 
-/** How Amber runs on this device: the theme, the permission prompts already answered and starting at boot. */
 object DevicePreferences {
     fun shouldShowRationale(context: Context): Boolean? {
         if (!appPreferences(context).contains(SettingsKeys.RATIONALE.key)) {
@@ -21,7 +20,6 @@ object DevicePreferences {
         }
     }
 
-    /** Read synchronously so the first frame of each activity already uses the chosen theme. */
     fun getThemeMode(context: Context): ThemeMode = appPreferences(context).enumOr(SettingsKeys.THEME_MODE, ThemeMode.SYSTEM)
 
     fun updateThemeMode(context: Context, mode: ThemeMode) {

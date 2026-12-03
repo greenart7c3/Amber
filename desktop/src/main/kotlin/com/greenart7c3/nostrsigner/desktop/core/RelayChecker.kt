@@ -20,31 +20,15 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
-/**
- * Validates a relay before adding it, mirroring the mobile `onAddRelay` flow:
- * publish a throwaway kind-24133 event with a fresh key and confirm the relay
- * both accepts it and serves it back through a `#p` subscription — proving it
- * is actually usable as a bunker relay, not just reachable.
- */
 object RelayChecker {
     enum class Outcome {
-        /** Relay accepted and returned the test event (or is already in use). */
         OK,
-
-        /** Could not open a connection to the relay at all. */
         CANNOT_CONNECT,
-
-        /** Connected, but the relay rejected the event or won't serve the filter. */
         FILTER_FAILED,
     }
 
-    /** Local relay (localhost / LAN / VPN address); see [LocalRelays.isLocal]. */
     fun isPrivateIp(url: String): Boolean = LocalRelays.isLocal(url)
 
-    /**
-     * Mirrors the mobile URL preparation: bare hosts get `wss://`, except
-     * `.onion` and private addresses which get plain `ws://`.
-     */
     fun normalizeUserInput(url: String): NormalizedRelayUrl? {
         val trimmed = url.trim()
         if (trimmed.isBlank() || trimmed == "/") return null

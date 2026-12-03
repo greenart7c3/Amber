@@ -22,12 +22,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
-/**
- * Quartz parses a request whose params are missing or malformed into a
- * BunkerRequestInvalid that keeps its method, so it reaches the request path as
- * that method. Even from a fully trusted app it must be refused with an error
- * reply, never signed, crashed on or left waiting for approval.
- */
 class InvalidParamsTest {
     private val relay = RelayUrlNormalizer.normalizeOrNull("wss://relay.invalid/")!!
 

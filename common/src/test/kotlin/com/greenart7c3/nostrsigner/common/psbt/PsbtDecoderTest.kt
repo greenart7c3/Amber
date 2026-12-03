@@ -17,7 +17,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Change is decided by the script paid, never by PSBT metadata. */
 class PsbtDecoderTest {
     private val userKp = KeyPair(ByteArray(32) { 1 })
     private val attackerKp = KeyPair(ByteArray(32) { 2 })

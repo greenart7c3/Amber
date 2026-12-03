@@ -4,10 +4,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The batch screens let a relay auth for a relay outside the auth whitelist be
- * approved. Every path now decides it with the same rule.
- */
 class AuthWhitelistRuleTest {
     private val whitelist = listOf("relay.example.com", "nos.lol")
 

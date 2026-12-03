@@ -88,12 +88,7 @@ fun ApplicationsScreen(
         mutableStateOf(settingsStore.settings.sortApplicationsAlphabetically)
     }
 
-    @Suppress("NoComments")
     val applications = remember(account.hexKey, sortAlphabetically) {
-        // remember: without it every recomposition (killSwitch / backup-warning
-        // state flips) builds a new Pager + cold flow and re-runs the initial
-        // load from scratch. Keyed on the account and on the sort toggle so
-        // switching either reloads.
         viewModel.applications(account.npub, account.hexKey, sortAlphabetically)
     }
     val lazyPagingItems = applications.collectAsLazyPagingItems()
@@ -166,12 +161,7 @@ private fun disableKillSwitch(appContext: Context, npub: String) {
     SavedAccounts.switchTo(appContext, npub)
 }
 
-@Suppress("NoComments")
 private fun openPermissions(navController: NavHostController, key: String) {
-    // Only navigate when we are still on the Applications screen. A second
-    // tap (or a tap landing while the NavHost graph is being recreated) can
-    // otherwise fire navigate() against a graph that no longer contains the
-    // Permission destination, crashing with IllegalArgumentException.
     if (navController.currentDestination?.route == Route.Applications.route) {
         runCatching {
             navController.navigate("Permission/$key")

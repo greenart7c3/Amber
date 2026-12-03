@@ -3,20 +3,7 @@ package com.greenart7c3.nostrsigner.desktop.core
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/**
- * The UI language. Strings are the Compose resources of the `:commonsui`
- * module, shared with the Android app: composables read them with
- * `stringResource(Res.string.<name>)`, other code with `getString` or
- * `getStringBlocking`.
- *
- * Compose resources pick the translation from the JVM default locale, so the
- * selected language is applied with [Locale.setDefault]; the
- * [Locale.Category.FORMAT] locale stays the OS one, so dates and numbers keep
- * the user's regional format. The window content is keyed on
- * [currentLanguage], so a change recomposes every string.
- */
 object Strings {
-    /** Languages that ship a translation, by IETF-ish tag (the stored setting). */
     val supportedLanguages = listOf(
         "en" to "English",
         "en-GB" to "English (UK)",
@@ -38,7 +25,6 @@ object Strings {
     private val systemLocale: Locale = Locale.getDefault()
     private val formatLocale: Locale = Locale.getDefault(Locale.Category.FORMAT)
 
-    /** Current language tag; the window content recomposes when it changes. */
     val currentLanguage = MutableStateFlow(resolveInitialLanguage())
 
     private fun resolveInitialLanguage(): String {
@@ -47,7 +33,6 @@ object Strings {
         return matchSystemLanguage()
     }
 
-    /** Best-effort match of [locale] (the OS one) to a shipped translation. */
     @Suppress("NoComments")
     fun matchSystemLanguage(locale: Locale = systemLocale): String {
         // forLanguageTag normalizes legacy codes ("in" is "id" on Java 17+).
@@ -60,7 +45,6 @@ object Strings {
         return "en"
     }
 
-    /** Applies the stored (or OS-matched) language; call before any string is read. */
     fun install() {
         applyLocale(currentLanguage.value)
     }

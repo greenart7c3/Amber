@@ -45,7 +45,6 @@ class BackupApplicationsWorker(appContext: Context, workerParams: WorkerParamete
     }
 
     companion object {
-        /** Schedules the daily applications backup, when any account has it on (never in the offline flavor). */
         fun schedule(context: Context) {
             if (BuildFlavorChecker.isOfflineFlavor()) return
             if (!anyAccountBackupEnabled(context)) return

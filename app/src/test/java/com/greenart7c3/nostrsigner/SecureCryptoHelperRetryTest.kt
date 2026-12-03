@@ -8,14 +8,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Retrying a cipher operation that keystore2 pruned while it was open
- * (GHSA regression from `IllegalBlockSizeException` / `INVALID_OPERATION_HANDLE`).
- *
- * The platform `android.security.KeyStoreException` has no public constructor
- * and is missing from the stub `android.jar`, so the injected classifier stands
- * in for it; the cause chain is walked exactly as it is on a device.
- */
 class SecureCryptoHelperRetryTest {
     private class KeystoreInvalidOperationHandle : Exception()
 

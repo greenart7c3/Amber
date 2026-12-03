@@ -3,7 +3,6 @@ package com.greenart7c3.nostrsigner.database
 import androidx.room.Dao
 import androidx.room.Query
 
-/** Counts of accepted and rejected requests since a time, for the activity statistics. */
 @Dao
 interface HistoryStatsDao {
     @Query("SELECT COUNT(*) FROM history WHERE time >= :sinceSeconds AND accepted = 1")

@@ -22,11 +22,6 @@ import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Test
 
-/**
- * A notification or popup shows only the client-chosen app name, so it may
- * offer one-click Approve only for low-risk requests, and names the signing
- * account when there is more than one.
- */
 class NotificationPolicyTest {
     companion object {
         private lateinit var account: DesktopAccount

@@ -5,12 +5,6 @@ import com.vitorpamplona.quartz.utils.LogLevel
 import com.vitorpamplona.quartz.utils.LogSink
 import java.io.PrintStream
 
-/**
- * Quartz logs through its own `Log`, which by default writes every DEBUG line
- * to the console. That is the right default inside the apps and noise for a CLI
- * whose stderr a script reads: keep errors, and send everything to stderr only
- * with `--verbose`.
- */
 object QuartzLogs {
     fun install(
         err: PrintStream,

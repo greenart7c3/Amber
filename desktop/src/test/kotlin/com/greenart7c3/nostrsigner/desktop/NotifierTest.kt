@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-/** The external-process plumbing behind desktop notifications. */
 class NotifierTest {
     @Test
     fun missingBinaryReportsFailureSoTheNextChannelCanBeTried() {

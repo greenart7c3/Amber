@@ -22,16 +22,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * [LegacyStorageMigration] against real `EncryptedSharedPreferences` files and
- * the real AndroidKeyStore: the accounts of a pre-3.4.0 install come back, the
- * private keys only reach the encrypted DataStore, and the legacy files are gone
- * once every account opens again.
- *
- * The app wide account list is emptied for the duration of the test and restored
- * afterwards, so it starts from the state of an install that just updated instead
- * of depending on the accounts of the device it runs on.
- */
 @RunWith(AndroidJUnit4::class)
 class LegacyStorageMigrationDeviceTest {
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext

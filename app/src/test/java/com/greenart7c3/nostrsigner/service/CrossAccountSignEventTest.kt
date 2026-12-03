@@ -35,12 +35,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/**
- * F-11: a sign_event request whose JSON names a second account stored on the
- * device must be signed by the account that authorizes the request, never by
- * the named one, and the approval guard must block that mismatch even for
- * anonymous zap requests (kind 9734 with an "anon" tag).
- */
 class CrossAccountSignEventTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 

@@ -35,18 +35,12 @@ class UnexpectedCrashSaver(
         t: Thread,
         e: Throwable,
     ) {
-        // Synchronous: the default handler kills the process as soon as this
-        // returns, so a report written from a coroutine was usually lost.
+        // Synchronous: the default handler kills the process as soon as this returns.
         cache.saveReport(e)
         defaultUEH?.uncaughtException(t, e)
     }
 
     companion object {
-        /**
-         * Saves every uncaught exception as a crash report, and logs the deaths that never
-         * reach the handler (ANRs, low-memory kills, native crashes), which only Android's
-         * exit records show.
-         */
         fun install(
             context: Context,
             cache: CrashReportCache,

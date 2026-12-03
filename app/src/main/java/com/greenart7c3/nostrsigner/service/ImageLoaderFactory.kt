@@ -24,11 +24,6 @@ import okio.Path.Companion.toOkioPath
 private const val MEMORY_CACHE_BYTES_AVOIDING_DMA_BUF_OOM = 32L * 1024 * 1024
 private const val DISK_CACHE_BYTES = 10L * 1024 * 1024
 
-/**
- * Coil's singleton loader: capped caches, the relays' Tor routing, and a log line per load.
- * [isSettingsLoaded] is false until the stored settings are loaded; until then every load
- * goes through the proxy.
- */
 class ImageLoaderFactory(
     private val settingsStore: SettingsStore,
     private val isSettingsLoaded: () -> Boolean,
@@ -85,11 +80,6 @@ class ImageLoaderFactory(
             .build()
     }
 
-    /**
-     * Clears Coil's bitmap memory cache. Coil 3 registers no ComponentCallbacks of its own,
-     * so the cache would otherwise stay fully resident in this long-lived signer process even
-     * while its UI is not visible. It rebuilds lazily on the next image load.
-     */
     fun trimMemoryCache(context: Context) {
         scope.launch {
             runCatching { SingletonImageLoader.get(context).memoryCache?.clear() }

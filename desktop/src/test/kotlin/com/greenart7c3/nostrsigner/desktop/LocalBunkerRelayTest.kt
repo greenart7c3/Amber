@@ -38,11 +38,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/**
- * The local bunker relay's NIP-01 subset over real WebSockets on the loopback
- * interface: publish/ack, subscription replay, live fan-out, filter matching,
- * tampered events, malformed commands, close handling and shutdown.
- */
 class LocalBunkerRelayTest {
     private val http = OkHttpClient()
     private var port = 0
@@ -358,11 +353,8 @@ class LocalBunkerRelayTest {
         assertEquals("ws://127.0.0.1:$free/", LocalBunkerRelay.relayUrl()?.url)
     }
 
-    @Suppress("NoComments")
     @Test
     fun busyPortIsReportedAsInUse() {
-        // Hold the port on the loopback address the relay binds: on macOS a
-        // wildcard listener does not block a more specific 127.0.0.1 bind.
         ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { busy ->
             LocalBunkerRelay.stop()
             assertEquals(Status.IN_USE, LocalBunkerRelay.start(busy.localPort))

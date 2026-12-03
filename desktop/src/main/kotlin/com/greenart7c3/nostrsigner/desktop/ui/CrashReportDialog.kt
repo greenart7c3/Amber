@@ -36,12 +36,6 @@ import com.greenart7c3.nostrsigner.desktop.core.DesktopAccount
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * Desktop counterpart of the Android `CrashReportScreen`: shows the saved
- * report for review and editing, then sends it to the developer as a NIP-17
- * DM from [account] or anonymously from a throwaway key, copies it, or
- * discards it.
- */
 @Composable
 fun CrashReportDialog(
     report: String,

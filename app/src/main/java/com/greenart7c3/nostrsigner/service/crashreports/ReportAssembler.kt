@@ -32,7 +32,6 @@ class ReportAssembler {
         appendMemory()
     }
 
-    /** Report for exit records (ANR, low-memory kill, native crash), which carry no exception. */
     fun buildExitReport(exits: String): String = buildString {
         appendVersionTitleAndDeviceTable("Abnormal exit")
         appendLine(exits)
@@ -82,13 +81,7 @@ class ReportAssembler {
         appendLine()
     }
 
-    @Suppress("NoComments")
     private fun StringBuilder.appendTrace(e: Throwable) {
-        // Defense-in-depth (GHSA-8844-q5vh-9j8f, L3): exception messages and
-        // stack traces can embed attacker-controlled request data (parser/
-        // crypto exceptions quoting bad input). Redact Nostr key material
-        // (bech32 npub/nsec/etc, 64-char hex keys) and long base64 blobs
-        // before persistence so the crash report cannot leak secrets.
         appendLine("```")
         appendLine(CrashReports.redactKeys(e.toString()))
         e.stackTrace.forEach {
@@ -108,11 +101,6 @@ class ReportAssembler {
         appendLine("```")
     }
 
-    /**
-     * Thread and heap snapshot: for an `OutOfMemoryError` these say which kind
-     * of memory ran out. Numbers only — this runs while memory may be exhausted.
-     */
-    @Suppress("NoComments")
     private fun StringBuilder.appendMemory() {
         appendLine()
         appendLine("| Memory | Value |")
@@ -128,7 +116,6 @@ class ReportAssembler {
         append("MB free=")
         append(mb(runtime.freeMemory()))
         appendLine("MB |")
-        // A report must not fail on a statistic (and this is unmocked in JVM tests).
         runCatching { Debug.getNativeHeapAllocatedSize() }.getOrNull()?.let {
             append("| Native heap | allocated=")
             append(mb(it))

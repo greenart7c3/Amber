@@ -28,46 +28,6 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/**
- * Local bunker relay: a private NIP-01 relay on the loopback interface, so
- * NIP-46 clients on the same device connect to the bunker without public
- * relays. Shared by both apps — the desktop `LocalBunkerRelay` and the Android
- * `LocalBunkerRelayServer` each hold one instance and supply the [logger] and
- * the [approvedSenders].
- *
- * It speaks just enough NIP-01 for the bunker flow (EVENT, REQ, CLOSE plus
- * OK/EOSE/NOTICE): the app itself subscribes to it like any other relay, so
- * requests arriving over it take the same permission and approval path as
- * relay requests, and answers are published back to the relay the request
- * arrived on. New bunker connections list this relay beside the default
- * relays.
- *
- * Trust model: only the local device can reach it (bound to the loopback
- * interface), and it holds only bunker traffic — kind-24133 events encrypted
- * to per-connection keys. Any web origin may connect (real clients like
- * coracle.social are hosted outside localhost): origin says nothing about
- * intent, authorization is the connection secret plus the approval UI. The
- * relay itself rate limits clients that are not an approved connection
- * (denied EVENTs skip signature verification, REQ/malformed floods are cut
- * off per connection); approved connections are never throttled, and the
- * signer rate limits unapproved senders again when processing. Events are
- * verified, capped in count and size, and kept in memory only.
- *
- * [approvedSenders] returns the pubkeys never rate limited: every saved
- * connection's client key plus the keys the signer answers with. It is called
- * from client threads at most every 30 seconds, never on a UI thread.
- *
- * [tagThread] runs on every thread that creates a socket (the caller of
- * [start] and the accept thread) before it does: Android tags them for
- * TrafficStats, as it does all its sockets (StrictMode flags untagged ones).
- *
- * [isAllowed] is false where the relay must never run (the Android offline
- * flavor): [start] then binds nothing.
- *
- * [storesEphemeral] false forwards ephemeral kinds (20000-29999) to live
- * subscriptions only, as most public relays do: tests use it to catch a client
- * that subscribes too late.
- */
 open class LocalRelayServer(
     private val logger: Logger,
     private val approvedSenders: () -> Set<String>,
@@ -77,7 +37,6 @@ open class LocalRelayServer(
 ) {
     enum class Status { STOPPED, RUNNING, IN_USE, FAILED }
 
-    /** Where the relay's log lines go; each app forwards them to its own logger. */
     interface Logger {
         fun d(message: String)
 
@@ -89,25 +48,16 @@ open class LocalRelayServer(
     companion object {
         const val TAG = "LocalBunkerRelay"
 
-        /** Default port; debug builds run one port up so they never fight an installed release. */
         const val DEFAULT_PORT = 7777
         const val DEBUG_PORT = 7778
 
-        /** Largest message a local client may send, to this relay or to the desktop's local socket signer. */
         const val LOCAL_CLIENT_MAX_MESSAGE_BYTES = 1024 * 1024
 
-        /**
-         * 127.0.0.1, the address every relay URL and bunker URI names. Not
-         * `InetAddress.getLoopbackAddress()`: that is ::1 on Android, where an
-         * IPv6-only listener refused every `ws://127.0.0.1` connection.
-         */
-        @Suppress("NoComments")
         private val IPV4_LOOPBACK: InetAddress = InetAddress.getByAddress("localhost", byteArrayOf(127, 0, 0, 1))
     }
 
     val status = MutableStateFlow(Status.STOPPED)
 
-    /** The port actually bound (differs from the request when asked for an ephemeral port, as tests do). */
     @Volatile
     var boundPort: Int = 0
         private set
@@ -115,7 +65,6 @@ open class LocalRelayServer(
     private var server: ServerSocket? = null
     private var core: RelayCore? = null
 
-    /** The relay URL to subscribe to and put in bunker URIs; null unless the server is running. */
     fun relayUrl(): NormalizedRelayUrl? = if (status.value == Status.RUNNING) RelayUrlNormalizer.normalizeOrNull("ws://127.0.0.1:$boundPort/") else null
 
     @Synchronized
@@ -230,19 +179,13 @@ private class RelayCore(
         }, "$tag-accept").apply { isDaemon = true }.start()
     }
 
-    @Suppress("NoComments")
     fun shutdown() {
         shuttingDown = true
-        // Closing the server socket breaks the accept loop (accept() is not
-        // interruptible); closing each client interrupts its read loop.
-        // Not toList(): it reads size, then next(), and a connection ending in
-        // between makes next() throw. The map's own iterator tolerates that.
         connections.values.forEach { it.close() }
         connections.clear()
         synchronized(store) { store.clear() }
     }
 
-    @Suppress("NoComments")
     private fun acceptLoop(socket: ServerSocket) {
         while (!socket.isClosed) {
             val client = try {
@@ -267,8 +210,6 @@ private class RelayCore(
                 connections.remove(id)
                 return
             }
-            // Platform threads (Android has no virtual threads); MAX_CLIENTS
-            // bounds how many exist at once.
             Thread({
                 try {
                     connection.serve()
@@ -482,7 +423,6 @@ private class RelayCore(
             }
         }
 
-        @Suppress("NoComments")
         private fun handleEvent(command: JsonArray) {
             val eventNode = command.getOrNull(1).asJsonObjectOrNull()
             val eventId = eventNode?.get("id").stringValueOrNull() ?: ""
@@ -495,11 +435,6 @@ private class RelayCore(
                 send(ok(eventId, false, "invalid: event could not be parsed"))
                 return
             }
-            // Relay-level rate limiting for senders that are not an approved
-            // connection: denied events skip verification — the signature check
-            // is the CPU cost a flood exploits. Approved senders (saved client
-            // keys + the engine's own connection key) are never limited, like
-            // in BunkerEngine.
             if (event.pubKey !in approvedSenders() && !unapprovedEventSenderLimiter.allow(event.pubKey, System.currentTimeMillis())) {
                 send(ok(event.id, false, "rate limited"))
                 return
@@ -523,7 +458,6 @@ private class RelayCore(
             }
             send(ok(event.id, true, ""))
             if (isNew) {
-                // After the ack so the publisher's round trip is never queued behind our fan-out.
                 connections.values.forEach { it.maybeDeliver(stored) }
             }
         }

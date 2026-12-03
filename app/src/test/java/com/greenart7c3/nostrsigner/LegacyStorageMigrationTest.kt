@@ -5,12 +5,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The decisions of [LegacyStorageMigration] that can be taken without the
- * AndroidKeyStore: which values are copied where, how the two account lists are
- * merged, and which legacy files may be deleted. Deleting a legacy file whose
- * account did not come back would lose the only copy of that user's key.
- */
 class LegacyStorageMigrationTest {
     private val legacyAccount = mapOf(
         "nostr_privkey" to "privkey-hex",

@@ -7,8 +7,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Relation
 import androidx.room.TypeConverter
 import com.greenart7c3.nostrsigner.common.localPubKeyFromPrivKey
+import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
-import com.vitorpamplona.quartz.nip01Core.relay.normalizer.RelayUrlNormalizer
 import com.vitorpamplona.quartz.utils.TimeUtils
 import kotlin.collections.joinToString
 
@@ -88,7 +88,7 @@ class Converters {
             return emptyList()
         }
         return stringListString.split(",").mapNotNull {
-            RelayUrlNormalizer.normalizeOrNull(it)
+            normalizeAsciiRelayUrlOrNull(it)
         }
     }
 

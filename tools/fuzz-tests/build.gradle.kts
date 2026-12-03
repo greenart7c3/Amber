@@ -1,13 +1,15 @@
 // Coverage-guided fuzz tests (Jazzer + JUnit 5) for Amber's untrusted-input
 // boundaries: PSBT decoding & sighash policy, NIP-44 v3 crypto & padding,
 // nostrconnect:// URIs, NIP-46 request/admission/policy logic, NIP-5F local
-// signer JSON-RPC, local WebSocket relay framing & NIP-01 commands, CLI args,
-// and permission JSON.
+// signer lines & JSON-RPC, local WebSocket relay framing & NIP-01 sessions,
+// desktop mDNS answers & request details, CLI args, event input, signer
+// replies & connection store, and permission JSON.
 //
 // `./gradlew test` (or `:fuzz-tests:test`) runs every target in regression mode
 // against the committed seed and crash-reproducer corpora in src/test/resources.
 // `./gradlew :fuzz-tests:fuzz` (or `-PfuzzDuration=2m`) runs every target in
-// live coverage-guided fuzzing mode, one JVM fork per target.
+// live coverage-guided fuzzing mode, one JVM fork per target, failing an input
+// that runs longer than -PfuzzInputTimeoutSeconds (default 10).
 import java.io.File
 
 plugins {
@@ -20,16 +22,28 @@ kotlin {
     jvmToolchain(21)
 }
 
+tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileTestKotlin") {
+    friendPaths.from(
+        rootProject.layout.projectDirectory.file("desktop/build/libs/desktop.jar"),
+        rootProject.layout.projectDirectory.file("cli/build/libs/amber-cli.jar"),
+    )
+}
+
 val fuzzTargets = listOf(
     "PsbtDecode" to "com.greenart7c3.nostrsigner.fuzz.PsbtFuzzTest.fuzzDecodePsbt",
     "PsbtAddress" to "com.greenart7c3.nostrsigner.fuzz.PsbtFuzzTest.fuzzScriptPubKeyToAddress",
     "PsbtSighashPolicy" to "com.greenart7c3.nostrsigner.fuzz.PsbtFuzzTest.fuzzPsbtSighashPolicy",
+    "PsbtBuilt" to "com.greenart7c3.nostrsigner.fuzz.PsbtFuzzTest.fuzzBuiltPsbt",
     "Nip44v3Decrypt" to "com.greenart7c3.nostrsigner.fuzz.Nip44v3FuzzTest.fuzzDecrypt",
     "Nip44v3Unpad" to "com.greenart7c3.nostrsigner.fuzz.Nip44v3FuzzTest.fuzzUnpad",
     "Nip44v3RoundTrip" to "com.greenart7c3.nostrsigner.fuzz.Nip44v3FuzzTest.fuzzRoundTrip",
+    "Nip44v3Tampered" to "com.greenart7c3.nostrsigner.fuzz.Nip44v3FuzzTest.fuzzTamperedCiphertext",
     "NostrConnectUri" to "com.greenart7c3.nostrsigner.fuzz.NostrConnectUriFuzzTest.fuzzParseNostrConnectUri",
+    "RelayUrl" to "com.greenart7c3.nostrsigner.fuzz.NostrConnectUriFuzzTest.fuzzRelayUrl",
     "SanitizeAndRelayAuth" to "com.greenart7c3.nostrsigner.fuzz.NostrConnectUriFuzzTest.fuzzSanitizeAndRelayAuth",
     "Nip46Protocol" to "com.greenart7c3.nostrsigner.fuzz.Nip46ProtocolFuzzTest.fuzzBunkerRequestJson",
+    "Nip46StructuredRequest" to "com.greenart7c3.nostrsigner.fuzz.Nip46ProtocolFuzzTest.fuzzStructuredBunkerRequest",
+    "Nip46Admission" to "com.greenart7c3.nostrsigner.fuzz.Nip46ProtocolFuzzTest.fuzzAdmission",
     "Nip55Uri" to "com.greenart7c3.nostrsigner.fuzz.Nip55FuzzTest.fuzzNip55Uri",
     "Nip55Extras" to "com.greenart7c3.nostrsigner.fuzz.Nip55FuzzTest.fuzzNip55Extras",
     "Nip55EventJson" to "com.greenart7c3.nostrsigner.fuzz.Nip55FuzzTest.fuzzNip55EventJson",
@@ -38,6 +52,13 @@ val fuzzTargets = listOf(
     "LocalRelayHandshake" to "com.greenart7c3.nostrsigner.fuzz.LocalRelayFuzzTest.fuzzHandshake",
     "LocalRelayFrames" to "com.greenart7c3.nostrsigner.fuzz.LocalRelayFuzzTest.fuzzWebSocketFrames",
     "LocalRelayCommands" to "com.greenart7c3.nostrsigner.fuzz.LocalRelayFuzzTest.fuzzRelayCommands",
+    "LocalRelaySession" to "com.greenart7c3.nostrsigner.fuzz.LocalRelayFuzzTest.fuzzRelaySession",
+    "DesktopMdnsAnswers" to "com.greenart7c3.nostrsigner.fuzz.DesktopInputFuzzTest.fuzzMdnsAnswers",
+    "DesktopDetailEvent" to "com.greenart7c3.nostrsigner.fuzz.DesktopInputFuzzTest.fuzzDetailEvent",
+    "DesktopLocalSignerLines" to "com.greenart7c3.nostrsigner.fuzz.DesktopInputFuzzTest.fuzzLocalSignerLines",
+    "CliEventTemplate" to "com.greenart7c3.nostrsigner.fuzz.CliInputFuzzTest.fuzzEventTemplate",
+    "CliSignerMessage" to "com.greenart7c3.nostrsigner.fuzz.CliInputFuzzTest.fuzzSignerMessage",
+    "CliConnectionStore" to "com.greenart7c3.nostrsigner.fuzz.CliInputFuzzTest.fuzzConnectionStore",
     "CliArgs" to "com.greenart7c3.nostrsigner.fuzz.CliArgsAndPermissionFuzzTest.fuzzCliArgs",
     "PermissionJson" to "com.greenart7c3.nostrsigner.fuzz.CliArgsAndPermissionFuzzTest.fuzzPermissionJson",
 )
@@ -64,6 +85,8 @@ tasks.test {
 
 val fuzzDuration = providers.gradleProperty("fuzzDuration").orElse("15s")
 
+val fuzzInputTimeoutSeconds = providers.gradleProperty("fuzzInputTimeoutSeconds").orElse("10")
+
 val fuzzTasks = fuzzTargets.map { (name, targetFqn) ->
     tasks.register<Test>("fuzz$name") {
         group = "verification"
@@ -73,8 +96,10 @@ val fuzzTasks = fuzzTargets.map { (name, targetFqn) ->
         useJUnitPlatform()
         maxHeapSize = "1g"
         environment("JAZZER_FUZZ", "1")
-        systemProperty("jazzer.instrumentation_includes", "com.greenart7c3.nostrsigner.**:com.vitorpamplona.quartz.**")
+        systemProperty("jazzer.instrumentation_includes", "com.greenart7c3.nostrsigner.**:com.vitorpamplona.quartz.**:kotlinx.serialization.json.**")
         systemProperty("jazzer.max_duration", fuzzDuration.get())
+        systemProperty("jazzer.internal.arg.0", "fuzz")
+        systemProperty("jazzer.internal.arg.1", "-timeout=${fuzzInputTimeoutSeconds.get()}")
         configureIsolatedTestHome("fuzz-home-$name")
         filter {
             includeTestsMatching(targetFqn)

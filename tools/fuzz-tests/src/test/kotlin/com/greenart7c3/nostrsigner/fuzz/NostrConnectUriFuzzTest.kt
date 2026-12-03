@@ -1,16 +1,20 @@
 package com.greenart7c3.nostrsigner.fuzz
 
 import com.code_intelligence.jazzer.api.FuzzedDataProvider
+import com.code_intelligence.jazzer.junit.DictionaryEntries
 import com.code_intelligence.jazzer.junit.FuzzTest
 import com.greenart7c3.nostrsigner.common.APP_NAME_MAX
 import com.greenart7c3.nostrsigner.common.CrashReports
 import com.greenart7c3.nostrsigner.common.NostrConnectUri
 import com.greenart7c3.nostrsigner.common.decodeQueryParamValue
+import com.greenart7c3.nostrsigner.common.isAsciiOnly
 import com.greenart7c3.nostrsigner.common.isHexPubKey
+import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.greenart7c3.nostrsigner.common.parseRequestedPermissions
 import com.greenart7c3.nostrsigner.common.relayHostAndPort
 import com.greenart7c3.nostrsigner.common.sanitizeAppName
 import com.greenart7c3.nostrsigner.commonsui.containsNip
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 
@@ -32,6 +36,14 @@ class NostrConnectUriFuzzTest {
         assertTrue(isHexPubKey(parsed.clientPubKey))
         assertTrue(parsed.name.codePointCount(0, parsed.name.length) <= APP_NAME_MAX)
         assertNoDisallowedControlChars(parsed.name)
+    }
+
+    @FuzzTest
+    @DictionaryEntries("wss://", "ws://", "relay.example.com", ":443", "/path", "[::1]", "xn--", "%2F", "?", "#", "@")
+    fun fuzzRelayUrl(data: FuzzedDataProvider) {
+        val normalized = normalizeAsciiRelayUrlOrNull(data.consumeRemainingAsString()) ?: return
+        assertTrue(isAsciiOnly(normalized.url))
+        assertEquals(normalized, normalizeAsciiRelayUrlOrNull(normalized.url))
     }
 
     @FuzzTest

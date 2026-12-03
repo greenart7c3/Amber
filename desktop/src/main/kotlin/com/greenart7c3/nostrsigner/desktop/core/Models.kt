@@ -6,6 +6,7 @@ import com.greenart7c3.nostrsigner.common.activeDecision
 import com.greenart7c3.nostrsigner.common.asJsonArrayOrNull
 import com.greenart7c3.nostrsigner.common.asJsonObjectOrNull
 import com.greenart7c3.nostrsigner.common.contentScopedSignerTypes
+import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.greenart7c3.nostrsigner.common.rememberUntil
 import com.greenart7c3.nostrsigner.common.rememberedDecision
 import com.greenart7c3.nostrsigner.common.stringValueOrNull
@@ -166,7 +167,7 @@ data class AppRecord(
     val transport: String = TRANSPORT_NIP46,
     val socketSecretHash: String = "",
 ) {
-    fun normalizedRelays(): List<NormalizedRelayUrl> = relays.mapNotNull { RelayUrlNormalizer.normalizeOrNull(it) }
+    fun normalizedRelays(): List<NormalizedRelayUrl> = relays.mapNotNull { normalizeAsciiRelayUrlOrNull(it) }
 
     fun displayName(): String = name.ifBlank { key.toShortenHex() }
 

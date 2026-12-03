@@ -3,6 +3,7 @@ package com.greenart7c3.nostrsigner
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.models.AmberSettings
@@ -16,7 +17,6 @@ import com.greenart7c3.nostrsigner.okhttp.HttpClientManager
 import com.greenart7c3.nostrsigner.service.TorManager
 import com.greenart7c3.nostrsigner.ui.parseBiometricsTimeType
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
-import com.vitorpamplona.quartz.nip01Core.relay.normalizer.RelayUrlNormalizer
 import kotlinx.coroutines.flow.MutableStateFlow
 
 internal enum class SettingsKeys(val key: String) {
@@ -174,7 +174,7 @@ object LocalPreferences {
         else -> TorMode.DISABLED
     }
 
-    private fun SharedPreferences.relays(key: SettingsKeys, default: List<NormalizedRelayUrl>): List<NormalizedRelayUrl> = getStringSet(key.key, null)?.mapNotNull { RelayUrlNormalizer.normalizeOrNull(it) } ?: default
+    private fun SharedPreferences.relays(key: SettingsKeys, default: List<NormalizedRelayUrl>): List<NormalizedRelayUrl> = getStringSet(key.key, null)?.mapNotNull { normalizeAsciiRelayUrlOrNull(it) } ?: default
 
     private fun applyProxy(torMode: TorMode, proxyPort: Int) {
         when (torMode) {

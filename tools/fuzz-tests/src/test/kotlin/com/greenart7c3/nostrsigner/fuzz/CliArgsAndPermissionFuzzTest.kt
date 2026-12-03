@@ -38,7 +38,8 @@ class CliArgsAndPermissionFuzzTest {
 
     private fun parsePermissionSilently(raw: String) {
         try {
-            Permission.fromJson(raw)
+            val permission = Permission.fromJson(raw)
+            assertEquals(permission, Permission.fromJson(permission.toJson()))
         } catch (_: SerializationException) {
         } catch (_: IllegalArgumentException) {
         } catch (_: NoSuchElementException) {
@@ -47,7 +48,8 @@ class CliArgsAndPermissionFuzzTest {
 
     private fun parsePermissionListSilently(raw: String) {
         try {
-            Permission.listFromJson(raw)
+            val permissions = Permission.listFromJson(raw)
+            assertEquals(permissions, Permission.listFromJson(Permission.listToJson(permissions)))
         } catch (_: SerializationException) {
         } catch (_: IllegalArgumentException) {
         } catch (_: NoSuchElementException) {

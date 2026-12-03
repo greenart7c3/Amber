@@ -1,7 +1,6 @@
 package com.greenart7c3.nostrsigner.common
 
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
-import com.vitorpamplona.quartz.nip01Core.relay.normalizer.RelayUrlNormalizer
 
 data class RequestedPermission(val type: String, val kind: Int?)
 
@@ -44,7 +43,7 @@ data class NostrConnectUri(
             rawQuery.split("&").forEach { param ->
                 val value = decodeQueryParamValue(param.substringAfter("=", ""))
                 when (val name = param.substringBefore("=")) {
-                    "relay" -> RelayUrlNormalizer.normalizeOrNull(value)?.let { relays.add(it) }
+                    "relay" -> normalizeAsciiRelayUrlOrNull(value)?.let { relays.add(it) }
                     "name", "url", "image", "secret" -> fields[name] = value
                     "perms" -> permissions.addAll(parsePermissionEntries(value))
                     "metadata" -> metadata = value

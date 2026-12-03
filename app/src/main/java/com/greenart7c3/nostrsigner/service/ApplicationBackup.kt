@@ -4,6 +4,7 @@ import com.greenart7c3.nostrsigner.Amber
 import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.BuildFlavorChecker
 import com.greenart7c3.nostrsigner.common.AmberJson
+import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.data.RelayClient
 import com.greenart7c3.nostrsigner.data.SettingsStore
@@ -252,7 +253,7 @@ object ApplicationBackup {
                 val url = tag[1]
                 val marker = tag.getOrNull(2)?.lowercase()
                 if (marker == null || marker == "read") {
-                    RelayUrlNormalizer.normalizeOrNull(url)
+                    normalizeAsciiRelayUrlOrNull(url)
                 } else {
                     null
                 }
@@ -361,7 +362,7 @@ object ApplicationBackupRestore {
             val entity = ApplicationEntity(
                 key = backupApp.key,
                 name = backupApp.name,
-                relays = backupApp.relays.mapNotNull { RelayUrlNormalizer.normalizeOrNull(it) },
+                relays = backupApp.relays.mapNotNull { normalizeAsciiRelayUrlOrNull(it) },
                 url = backupApp.url,
                 icon = backupApp.icon,
                 description = backupApp.description,

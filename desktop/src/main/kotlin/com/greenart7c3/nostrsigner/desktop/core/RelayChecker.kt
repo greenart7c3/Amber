@@ -1,5 +1,6 @@
 package com.greenart7c3.nostrsigner.desktop.core
 
+import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
@@ -10,7 +11,6 @@ import com.vitorpamplona.quartz.nip01Core.relay.commands.toClient.EventMessage
 import com.vitorpamplona.quartz.nip01Core.relay.commands.toClient.Message
 import com.vitorpamplona.quartz.nip01Core.relay.filters.Filter
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
-import com.vitorpamplona.quartz.nip01Core.relay.normalizer.RelayUrlNormalizer
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.nip46RemoteSigner.NostrConnectEvent
 import com.vitorpamplona.quartz.utils.TimeUtils
@@ -34,12 +34,12 @@ object RelayChecker {
         if (trimmed.isBlank() || trimmed == "/") return null
         return if (!trimmed.startsWith("wss://") && !trimmed.startsWith("ws://")) {
             if (LocalRelays.isOnion(trimmed) || isPrivateIp(trimmed)) {
-                RelayUrlNormalizer.normalizeOrNull("ws://$trimmed")
+                normalizeAsciiRelayUrlOrNull("ws://$trimmed")
             } else {
-                RelayUrlNormalizer.normalizeOrNull("wss://$trimmed")
+                normalizeAsciiRelayUrlOrNull("wss://$trimmed")
             }
         } else {
-            RelayUrlNormalizer.normalizeOrNull(trimmed)
+            normalizeAsciiRelayUrlOrNull(trimmed)
         }
     }
 

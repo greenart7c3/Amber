@@ -16,6 +16,11 @@ import com.greenart7c3.nostrsigner.common.nip55.parseNip55Uri
 import com.greenart7c3.nostrsigner.common.nip55.utf8ByteLength
 import com.vitorpamplona.quartz.nip01Core.crypto.EventHasher
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.addJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -78,6 +83,25 @@ class Nip55FuzzTest {
             content = event.content,
         )
         assertTrue(isHexPubKey(id))
+
+        val again = parseNip55EventJson(
+            buildJsonObject {
+                put("id", event.id)
+                put("pubkey", event.pubKey)
+                put("created_at", event.createdAt)
+                put("kind", event.kind)
+                putJsonArray("tags") { event.tags.forEach { tag -> addJsonArray { tag.forEach { add(JsonPrimitive(it)) } } } }
+                put("content", event.content)
+                put("sig", event.sig)
+            }.toString(),
+        )
+        assertEquals(event.id, again.id)
+        assertEquals(event.pubKey, again.pubKey)
+        assertEquals(event.createdAt, again.createdAt)
+        assertEquals(event.kind, again.kind)
+        assertTrue(event.tags.contentDeepEquals(again.tags))
+        assertEquals(event.content, again.content)
+        assertEquals(event.sig, again.sig)
     }
 
     @FuzzTest

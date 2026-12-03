@@ -9,6 +9,8 @@ import android.net.Uri
 import android.os.Binder
 import android.os.ParcelFileDescriptor
 import androidx.core.net.toUri
+import com.greenart7c3.nostrsigner.common.nip55.Nip55QueryOptions
+import com.greenart7c3.nostrsigner.common.nip55.parseNip55QueryOptions
 import com.greenart7c3.nostrsigner.service.EphemeralPayloadStore
 import com.greenart7c3.nostrsigner.service.consumeUploadBlocking
 import java.io.FileNotFoundException
@@ -80,7 +82,7 @@ class SignerProvider : ContentProvider() {
         val callingUid = Binder.getCallingUid()
         val amber = ctx.amber
         amber.trampolineWarmup.ensureWarm()
-        val options = parseSignerQueryOptions(uri.toString())
+        val options = parseNip55QueryOptions(uri.toString())
         val resolvedArguments = if (options.payloadInUri) {
             resolveStagedArguments(
                 payloadStore = amber.payloadStore,
@@ -106,7 +108,7 @@ class SignerProvider : ContentProvider() {
         callingUid: Int,
         uri: Uri,
         resolvedArguments: Array<String>?,
-        options: SignerQueryOptions,
+        options: Nip55QueryOptions,
     ): Cursor? = try {
         SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope).query(
             context = ctx,

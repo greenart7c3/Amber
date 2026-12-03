@@ -5,8 +5,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.core.net.toUri
-import com.greenart7c3.nostrsigner.common.nip55.decodeNip55Data
-import com.greenart7c3.nostrsigner.common.nip55.isNip55UrlEncoded
 import com.greenart7c3.nostrsigner.common.nip55.isNip55WebRequest
 import com.greenart7c3.nostrsigner.common.nip55.parseNip55PubKey
 
@@ -36,10 +34,6 @@ internal fun Intent.safeBooleanExtra(key: String, default: Boolean): Boolean = t
 } catch (_: RuntimeException) {
     default
 }
-
-fun decodeData(data: String, replace: Boolean = true, decodeData: Boolean = true): String = decodeNip55Data(data, replacePlus = replace, decode = decodeData)
-
-fun isUrlEncoded(input: String): Boolean = isNip55UrlEncoded(input)
 
 fun parsePubKey(key: String): String? = parseNip55PubKey(key)
 

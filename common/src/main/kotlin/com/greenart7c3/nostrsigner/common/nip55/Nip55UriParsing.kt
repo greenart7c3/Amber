@@ -57,11 +57,7 @@ fun decodeNip55Data(
     val stripped = data.replace("nostrsigner:", "")
     val raw = if (replacePlus) stripped.replace("+", "%2b") else stripped
     if (!decode) return raw
-    return try {
-        URLDecoder.decode(raw, "utf-8")
-    } catch (_: IllegalArgumentException) {
-        stripped
-    }
+    return URLDecoder.decode(raw, "utf-8")
 }
 
 fun isNip55UrlEncoded(input: String): Boolean = URL_ENCODED_REGEX.containsMatchIn(input)

@@ -58,6 +58,7 @@ fun Test.configureIsolatedTestHome(dirName: String) {
 tasks.test {
     useJUnitPlatform()
     environment("JAZZER_FUZZ", "0")
+    systemProperty("amber.fuzzTargets", fuzzTargets.joinToString(",") { it.second })
     configureIsolatedTestHome("fuzz-regression-home")
 }
 

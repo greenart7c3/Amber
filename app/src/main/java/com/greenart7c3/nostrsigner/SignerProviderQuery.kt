@@ -8,6 +8,7 @@ import com.greenart7c3.nostrsigner.common.PermissionKey
 import com.greenart7c3.nostrsigner.common.RELAY_AUTH_KIND
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.hasAmbiguousRelayTags
+import com.greenart7c3.nostrsigner.common.nip55.parseNip55QueryOptions
 import com.greenart7c3.nostrsigner.common.permissionLookupOrder
 import com.greenart7c3.nostrsigner.commonsui.kindToNip
 import com.greenart7c3.nostrsigner.data.AccountRepository
@@ -97,7 +98,7 @@ class SignerProviderQuery(
 
         val appId = BuildConfig.APPLICATION_ID
         val uriString = operationUri.toString()
-        val options = parseSignerQueryOptions(uriString)
+        val options = parseNip55QueryOptions(uriString)
         val baseUri = options.baseUri
         val operation = baseUri.replace("content://$appId.", "")
         val caller = Caller(

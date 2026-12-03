@@ -1,27 +1,16 @@
 package com.greenart7c3.nostrsigner
 
-import com.greenart7c3.nostrsigner.common.nip55.parseNip55QueryOptions
-import com.greenart7c3.nostrsigner.common.nip55.utf8ByteLength as commonUtf8ByteLength
+import com.greenart7c3.nostrsigner.common.nip55.utf8ByteLength
 import com.greenart7c3.nostrsigner.service.EphemeralPayloadStore
 
 internal const val MAX_INLINE_CURSOR_BYTES = 1_536 * 1024
 private const val CURSOR_FIELD_SLOT_OVERHEAD_BYTES = 16L
 private const val CURSOR_DEFAULT_FIELD_BYTES = 32L
 
-internal data class SignerQueryOptions(
-    val baseUri: String,
-    val payloadInUri: Boolean,
-    val acceptResultUri: Boolean,
-    val returnType: String?,
-    val retainPayload: Boolean = false,
-)
-
 internal class SignerCursorPayload(
     val columns: Array<String>,
     val values: Array<Any>,
 )
-
-internal fun utf8ByteLength(text: String): Long = commonUtf8ByteLength(text)
 
 internal fun SignerCursorPayload.estimatedRowBytes(): Long = values.sumOf { value ->
     when (value) {
@@ -32,16 +21,6 @@ internal fun SignerCursorPayload.estimatedRowBytes(): Long = values.sumOf { valu
 }
 
 internal fun SignerCursorPayload.fitsInCursorWindow(maxBytes: Int = MAX_INLINE_CURSOR_BYTES): Boolean = estimatedRowBytes() <= maxBytes.toLong()
-
-internal fun parseSignerQueryOptions(uriString: String): SignerQueryOptions = parseNip55QueryOptions(uriString).let {
-    SignerQueryOptions(
-        baseUri = it.baseUri,
-        payloadInUri = it.payloadInUri,
-        acceptResultUri = it.acceptResultUri,
-        returnType = it.returnType,
-        retainPayload = it.retainPayload,
-    )
-}
 
 internal fun buildSignEventCursorPayload(
     result: String,

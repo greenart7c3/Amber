@@ -5,6 +5,7 @@ import com.greenart7c3.nostrsigner.common.stringValueOrNull
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.InputStream
+import java.io.OutputStream
 import java.security.MessageDigest
 import java.util.Base64
 import kotlinx.serialization.json.JsonElement
@@ -26,13 +27,12 @@ class LocalRelayFrame(
 sealed interface LocalRelayHandshakeResult {
     data class Accepted(val response: String) : LocalRelayHandshakeResult
 
-    data class Rejected(val response: String) : LocalRelayHandshakeResult
+    data class RespondAndClose(val response: String) : LocalRelayHandshakeResult
 
     data object Closed : LocalRelayHandshakeResult
 }
 
 object LocalRelayWire {
-    const val MAX_EVENTS = 512
     const val MAX_MESSAGE_BYTES = LocalRelayServer.LOCAL_CLIENT_MAX_MESSAGE_BYTES
     const val MAX_HANDSHAKE_BYTES = 8 * 1024
 
@@ -45,6 +45,7 @@ object LocalRelayWire {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     private const val BAD_REQUEST = "HTTP/1.1 400 Bad Request"
+    private const val MAX_SEVEN_BIT_PAYLOAD_LENGTH = 125
     private const val SIXTEEN_BIT_PAYLOAD_LENGTH_FOLLOWS = 126
     private const val SIXTY_FOUR_BIT_PAYLOAD_LENGTH_FOLLOWS = 127
     private val VALID_OPCODES = setOf(OP_CONTINUATION, OP_TEXT, OP_BINARY, OP_CLOSE, OP_PING, OP_PONG)
@@ -61,7 +62,7 @@ object LocalRelayWire {
         // Answer it and close; the real handshake arrives on a new connection.
         if (request[0].equals("OPTIONS", true)) {
             val origin = headers["origin"]?.takeIf { '\r' !in it && '\n' !in it } ?: "*"
-            return LocalRelayHandshakeResult.Rejected(
+            return LocalRelayHandshakeResult.RespondAndClose(
                 "HTTP/1.1 204 No Content\r\n" +
                     "Access-Control-Allow-Origin: $origin\r\n" +
                     "Access-Control-Allow-Methods: GET, OPTIONS\r\n" +
@@ -140,6 +141,30 @@ object LocalRelayWire {
         return LocalRelayFrame(opcode, fin, payload)
     }
 
+    fun writeFrame(
+        out: OutputStream,
+        opcode: Int,
+        payload: ByteArray,
+    ) {
+        out.write(0x80 or opcode)
+        when {
+            payload.size <= MAX_SEVEN_BIT_PAYLOAD_LENGTH -> out.write(payload.size)
+            payload.size <= 0xFFFF -> {
+                out.write(SIXTEEN_BIT_PAYLOAD_LENGTH_FOLLOWS)
+                out.write((payload.size shr 8) and 0xFF)
+                out.write(payload.size and 0xFF)
+            }
+
+            else -> {
+                out.write(SIXTY_FOUR_BIT_PAYLOAD_LENGTH_FOLLOWS)
+                for (shift in 56 downTo 8 step 8) out.write(((payload.size.toLong() shr shift) and 0xFF).toInt())
+                out.write(payload.size and 0xFF)
+            }
+        }
+        out.write(payload)
+        out.flush()
+    }
+
     private fun parseHeaders(lines: List<String>): Map<String, String> = buildMap {
         for (line in lines) {
             val separator = line.indexOf(':')
@@ -159,7 +184,7 @@ object LocalRelayWire {
         else -> null
     }
 
-    private fun reject(statusLineAndHeaders: String): LocalRelayHandshakeResult.Rejected = LocalRelayHandshakeResult.Rejected("$statusLineAndHeaders\r\nConnection: close\r\n\r\n")
+    private fun reject(statusLineAndHeaders: String): LocalRelayHandshakeResult.RespondAndClose = LocalRelayHandshakeResult.RespondAndClose("$statusLineAndHeaders\r\nConnection: close\r\n\r\n")
 
     private fun readHandshakeHead(input: InputStream): String? {
         val bytes = ByteArrayOutputStream()
@@ -286,13 +311,13 @@ class LocalRelayFilter(
 }
 
 class LocalRelayEventStore {
-    private val events = ArrayDeque<LocalRelayStoredEvent>(LocalRelayWire.MAX_EVENTS)
+    private val events = ArrayDeque<LocalRelayStoredEvent>(MAX_EVENTS)
     private val ids = HashSet<String>()
 
     fun addIfNew(event: LocalRelayStoredEvent): Boolean {
         if (!ids.add(event.id)) return false
         events.addLast(event)
-        while (events.size > LocalRelayWire.MAX_EVENTS) {
+        while (events.size > MAX_EVENTS) {
             ids.remove(events.removeFirst().id)
         }
         return true
@@ -308,5 +333,9 @@ class LocalRelayEventStore {
     fun clear() {
         events.clear()
         ids.clear()
+    }
+
+    companion object {
+        const val MAX_EVENTS = 512
     }
 }

@@ -106,7 +106,11 @@ class Nip55FuzzTest {
             typeExtra = null,
             dataString = uri,
         )
-        val parsed = parseNip55Uri(uri) ?: return
+        val parsed = try {
+            parseNip55Uri(uri)
+        } catch (_: IllegalArgumentException) {
+            return
+        } ?: return
         assertTrue(parsed.fromUri)
         assertTrue(parsed.appName.codePointCount(0, parsed.appName.length) <= APP_NAME_MAX)
         assertNoDisallowedChars(parsed.appName)

@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -13,13 +14,15 @@ class Nip55ParsingTest {
     private val pubKey = "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d"
 
     @Test
-    fun `parseNip55Uri falls back cleanly on malformed percent escapes`() {
-        val request = parseNip55Uri("nostrsigner:100%ig?type=nip44_encrypt&pubkey=$pubKey")!!
+    fun `parseNip55Uri rejects malformed percent escapes while parseNip55Extras falls back`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            parseNip55Uri("nostrsigner:100%ig?type=nip44_encrypt&pubkey=$pubKey")
+        }
 
-        assertEquals(SignerType.NIP44_ENCRYPT, request.type)
-        assertEquals("100%ig", request.data)
-        assertEquals(pubKey, request.pubKey)
-        assertTrue(request.fromUri)
+        val extras = mapOf("type" to "nip44_encrypt", "pubkey" to pubKey)
+        val parsed = parseNip55Extras("nostrsigner:100%20%ig", replacePlus = true) { extras[it] }
+        assertEquals(SignerType.NIP44_ENCRYPT, parsed.type)
+        assertEquals("100%20%ig", parsed.data)
     }
 
     @Test

@@ -3,6 +3,8 @@ package com.greenart7c3.nostrsigner
 import android.content.Context
 import android.database.MatrixCursor
 import android.net.Uri
+import com.greenart7c3.nostrsigner.common.nip55.parseNip55QueryOptions
+import com.greenart7c3.nostrsigner.common.nip55.utf8ByteLength
 import com.greenart7c3.nostrsigner.database.ApplicationDaos
 import com.greenart7c3.nostrsigner.database.ApplicationPermissionsEntity
 import com.greenart7c3.nostrsigner.database.HistoryDao
@@ -74,8 +76,8 @@ class SignerProviderLargePayloadTest {
     }
 
     @Test
-    fun `parseSignerQueryOptions extracts query flags and base uri`() {
-        val opts = parseSignerQueryOptions(
+    fun `parseNip55QueryOptions extracts query flags and base uri`() {
+        val opts = parseNip55QueryOptions(
             "content://com.greenart7c3.nostrsigner.SIGN_EVENT?payload_in_uri=1&accept_result_uri=true&return_type=signature",
         )
 
@@ -84,7 +86,7 @@ class SignerProviderLargePayloadTest {
         assertTrue(opts.acceptResultUri)
         assertEquals("signature", opts.returnType)
 
-        val plain = parseSignerQueryOptions("content://com.greenart7c3.nostrsigner.SIGN_EVENT")
+        val plain = parseNip55QueryOptions("content://com.greenart7c3.nostrsigner.SIGN_EVENT")
         assertEquals("content://com.greenart7c3.nostrsigner.SIGN_EVENT", plain.baseUri)
         assertFalse(plain.payloadInUri)
         assertFalse(plain.acceptResultUri)
@@ -93,12 +95,12 @@ class SignerProviderLargePayloadTest {
     }
 
     @Test
-    fun `parseSignerQueryOptions reads retain_payload`() {
-        val opts = parseSignerQueryOptions(
+    fun `parseNip55QueryOptions reads retain_payload`() {
+        val opts = parseNip55QueryOptions(
             "content://com.greenart7c3.nostrsigner.SIGN_EVENT?payload_in_uri=1&accept_result_uri=1&retain_payload=1",
         )
         assertTrue(opts.retainPayload)
-        assertFalse(parseSignerQueryOptions("content://com.greenart7c3.nostrsigner.SIGN_EVENT?payload_in_uri=1").retainPayload)
+        assertFalse(parseNip55QueryOptions("content://com.greenart7c3.nostrsigner.SIGN_EVENT?payload_in_uri=1").retainPayload)
     }
 
     @Test

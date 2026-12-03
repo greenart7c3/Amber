@@ -19,9 +19,9 @@ object CrashReports {
     private const val BECH32_ALPHABET = "023456789acdefghjklmnpqrstuvwxyz"
     private val NOSTR_BECH32_PREFIXES = listOf("npub", "nsec", "note", "nprofile", "nevent", "naddr", "nrelay", "ncryptsec")
     private val NOSTR_BECH32_ENTITY =
-        Regex("\\b(${NOSTR_BECH32_PREFIXES.joinToString("|")})1[$BECH32_ALPHABET]{6,}\\b")
+        Regex("(?<![A-Za-z0-9])(${NOSTR_BECH32_PREFIXES.joinToString("|")})1[$BECH32_ALPHABET]{6,}(?![$BECH32_ALPHABET])")
 
-    private val HEX_KEY_OR_EVENT_ID = Regex("\\b[0-9a-f]{64}\\b")
+    private val HEX_KEY_OR_EVENT_ID = Regex("(?<![0-9a-fA-F])[0-9a-f]{64}(?![0-9a-fA-F])")
 
-    private val BASE64_CIPHERTEXT_OR_PAYLOAD = Regex("\\b[A-Za-z0-9+/]{32,}={0,2}\\b")
+    private val BASE64_CIPHERTEXT_OR_PAYLOAD = Regex("(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{32,}={0,2}(?![A-Za-z0-9+/=])")
 }

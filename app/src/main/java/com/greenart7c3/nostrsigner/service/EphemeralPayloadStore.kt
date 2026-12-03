@@ -1,6 +1,7 @@
 package com.greenart7c3.nostrsigner.service
 
 import android.os.ParcelFileDescriptor
+import com.greenart7c3.nostrsigner.common.nip55.Nip55PayloadUri
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
@@ -447,7 +448,6 @@ class EphemeralPayloadStore(
     }
 
     companion object {
-        const val PAYLOADS_AUTHORITY_SUFFIX = "PAYLOADS"
         const val INLINE_THRESHOLD_BYTES = 128 * 1024
         const val MAX_SINGLE_PAYLOAD_BYTES = 16 * 1024 * 1024
         const val MAX_PER_CALLER_BYTES = 24 * 1024 * 1024
@@ -457,7 +457,6 @@ class EphemeralPayloadStore(
         const val UPLOAD_AWAIT_TIMEOUT_MS = 10_000L
         private const val TOKEN_BYTES = 16
         private const val PIPE_CHUNK_BYTES = 16 * 1024
-        private val TOKEN_REGEX = Regex("^[0-9a-f]{32}$")
 
         const val EXTRA_PAYLOAD_URI = "payload_uri"
         const val EXTRA_ACCEPT_RESULT_URI = "accept_result_uri"
@@ -465,23 +464,13 @@ class EphemeralPayloadStore(
         const val EXTRA_EVENT_URI = "event_uri"
         const val EXTRA_RESULTS_URI = "results_uri"
 
-        const val QUERY_PARAM_PAYLOAD_IN_URI = "payload_in_uri"
-        const val QUERY_PARAM_ACCEPT_RESULT_URI = "accept_result_uri"
-        const val QUERY_PARAM_RETURN_TYPE = "return_type"
-        const val QUERY_PARAM_RETAIN_PAYLOAD = "retain_payload"
         const val COLUMN_RETAINED_PAYLOAD_URI = "retained_payload_uri"
 
-        fun buildPayloadUri(appId: String, token: String): String = "content://$appId.$PAYLOADS_AUTHORITY_SUFFIX/$token"
+        fun buildPayloadUri(appId: String, token: String): String = Nip55PayloadUri.buildPayloadUri(appId, token)
 
-        fun isPayloadsCollectionUri(uriString: String, appId: String): Boolean = uriString == "content://$appId.$PAYLOADS_AUTHORITY_SUFFIX" ||
-            uriString == "content://$appId.$PAYLOADS_AUTHORITY_SUFFIX/"
+        fun isPayloadsCollectionUri(uriString: String, appId: String): Boolean = Nip55PayloadUri.isPayloadsCollectionUri(uriString, appId)
 
-        fun extractToken(uriString: String, appId: String): String? {
-            val prefix = "content://$appId.$PAYLOADS_AUTHORITY_SUFFIX/"
-            if (!uriString.startsWith(prefix)) return null
-            val candidate = uriString.removePrefix(prefix)
-            return candidate.takeIf { TOKEN_REGEX.matches(it) }
-        }
+        fun extractToken(uriString: String, appId: String): String? = Nip55PayloadUri.extractToken(uriString, appId)
     }
 }
 

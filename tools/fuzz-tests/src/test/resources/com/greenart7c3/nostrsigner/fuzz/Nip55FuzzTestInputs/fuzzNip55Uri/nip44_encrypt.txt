@@ -1,0 +1,1 @@
+nostrsigner:hello?type=nip44_encrypt&PubKey=3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d&compressionType=gzip&returnType=event&callbackUrl=https%3A%2F%2Fa.b%2F&appName=My+App

@@ -53,4 +53,11 @@ class PsbtSighashPolicyTest {
         }
         PsbtSighashPolicy.requireCommitsToAllOutputs(psbt(otherKp.pubKey, TaprootSigHash.SIGHASH_NONE), userKp.pubKey)
     }
+
+    @Test
+    fun rejectsNonAsciiHexAsIllegalArgument() {
+        assertThrows(IllegalArgumentException::class.java) {
+            PsbtSighashPolicy.requireCommitsToAllOutputs("\u0460\u0460", userKp.pubKey)
+        }
+    }
 }

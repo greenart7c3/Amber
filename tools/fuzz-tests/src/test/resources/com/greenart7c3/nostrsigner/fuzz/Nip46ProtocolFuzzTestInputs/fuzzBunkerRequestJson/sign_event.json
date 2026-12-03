@@ -1,0 +1,1 @@
+{"id":"req-1","method":"sign_event","params":["{\"kind\":1,\"content\":\"hello\",\"tags\":[],\"created_at\":1700000000}"]}

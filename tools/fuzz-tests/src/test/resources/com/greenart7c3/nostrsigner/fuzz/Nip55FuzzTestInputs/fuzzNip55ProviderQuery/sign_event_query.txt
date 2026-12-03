@@ -1,0 +1,1 @@
+content://com.greenart7c3.nostrsigner.SIGN_EVENT?payload_in_uri=1&accept_result_uri=true&return_type=signature&retain_payload=1

@@ -50,4 +50,16 @@ class CrashReportsTest {
     fun `regular crash is not junk`() {
         assertFalse(CrashReports.isJunkReport(IllegalStateException("boom")))
     }
+
+    @Test
+    fun `redacts keys adjacent to underscores and combining marks`() {
+        val hex = "a".repeat(64)
+        val npub = "npub1w4uswmv6lu9yel005l3qgheysmr7tk9uvwluddznju3nuxalevvs2d0jr5"
+        val redacted = CrashReports.redactKeys("amber_db_$npub ${hex}\u030c")
+
+        assertFalse(redacted.contains(npub))
+        assertFalse(redacted.contains(hex))
+        assertTrue(redacted.contains("amber_db_<bech32>"))
+        assertTrue(redacted.contains("<hexkey>"))
+    }
 }

@@ -147,15 +147,15 @@ object LocalSignerProtocol {
         return Rpc(id, method, params)
     }
 
-    /** Best-effort id for error replies to a line [parseRequest] rejected. */
-    fun idOf(line: String): String = runCatching {
-        when (val id = AmberJson.parse(line).asJsonObjectOrNull()?.get("id")) {
-            null -> null
-            is JsonNull -> "null"
-            is JsonPrimitive -> id.content
-            else -> ""
-        }
-    }.getOrNull().orEmpty()
+    /**
+     * The id to answer a line [parseRequest] rejected under: its own when it has a valid one,
+     * else null, the id NIP-5F gives errors that can't be matched to a request.
+     */
+    fun idOf(line: String): String? = runCatching {
+        AmberJson.parse(line).asJsonObjectOrNull()?.get("id")
+            ?.takeIf { it.stringValueOrNull() != null || it.isNumber() }
+            ?.let { (it as JsonPrimitive).content }
+    }.getOrNull()
 
     private fun JsonElement.isNumber(): Boolean = this is JsonPrimitive && !isString && this !is JsonNull && content.toBigDecimalOrNull() != null
 
@@ -262,9 +262,10 @@ object LocalSignerProtocol {
         },
     ).toString()
 
-    fun failure(id: String, code: Int, message: String): String = JsonObject(
+    /** An error answer; [id] is null for one that can't be matched to a request. */
+    fun failure(id: String?, code: Int, message: String): String = JsonObject(
         linkedMapOf(
-            "id" to JsonPrimitive(id),
+            "id" to (id?.let(::JsonPrimitive) ?: JsonNull),
             "result" to JsonNull,
             "error" to JsonObject(linkedMapOf("code" to JsonPrimitive(code), "message" to JsonPrimitive(message))),
         ),

@@ -287,7 +287,7 @@ object LocalSigner {
             AmberDesktop.engine.dropPending(CLOSED_BEFORE_APPROVAL, session::owns)
             runBlocking { inFlight.joinAll() }
         } catch (_: LineTooLongException) {
-            session.trySend(LocalSignerProtocol.failure("", LocalSignerProtocol.INVALID_REQUEST, "line too long"))
+            session.trySend(LocalSignerProtocol.failure(null, LocalSignerProtocol.INVALID_REQUEST, "line too long"))
         } catch (e: Exception) {
             AmberLogger.d("LocalSigner", "Client ${session.id} ended: ${e.message}")
         } finally {

@@ -174,6 +174,18 @@ class LocalSignerProtocolTest {
             LocalSignerProtocol.success("b", JsonPrimitive("pk"), secret = "s"),
         )
         assertEquals("""{"id":"c","result":true,"error":null}""", LocalSignerProtocol.success("c", JsonPrimitive(true)))
+        assertEquals("""{"id":null,"result":null,"error":{"code":1,"message":"invalid JSON"}}""", LocalSignerProtocol.failure(null, 1, "invalid JSON"))
+    }
+
+    @Test
+    fun anErrorThatCannotBeMatchedToARequestHasANullId() {
+        assertNull(LocalSignerProtocol.idOf("not json"))
+        assertNull(LocalSignerProtocol.idOf("""{"client":"late hello"}"""))
+        assertNull(LocalSignerProtocol.idOf("""{"id":null,"method":"ping"}"""))
+        assertNull("an id parseRequest refuses can't be matched either", LocalSignerProtocol.idOf("""{"id":true,"method":"ping"}"""))
+        assertNull(LocalSignerProtocol.idOf("""{"id":{},"method":"ping"}"""))
+        assertEquals("a readable id is kept", "7", LocalSignerProtocol.idOf("""{"id":7,"params":{}}"""))
+        assertEquals("a", LocalSignerProtocol.idOf("""{"id":"a"}"""))
     }
 
     @Test

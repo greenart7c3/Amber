@@ -113,9 +113,9 @@ including an npub, is error `3`.
 
 `client`, `url` and `image` are shown in the login prompt and under
 Applications, and are never used for decisions; [the secret](#the-tool-secret)
-identifies the tool. Only the first line can be a hello. If a client skips it
-and sends a request straight away, Amber treats it as an unnamed client
-("Local client").
+identifies the tool. Only the first line can be a hello: one sent after a
+request is answered as an invalid request. If a client skips it and sends a
+request straight away, Amber treats it as an unnamed client ("Local client").
 
 **Request:**
 
@@ -131,7 +131,9 @@ and sends a request straight away, Amber treats it as an unnamed client
 {"id":"1","result":null,"error":{"code":5,"message":"user rejected"}}
 ```
 
-The form with `secret` only appears on the login that issued it.
+The form with `secret` only appears on the login that issued it. An error that
+can't be matched to a request (a line that isn't JSON or has no valid `id`, a
+late hello, a line over 1 MiB) has `"id":null`.
 
 **Rules for clients:**
 
@@ -274,7 +276,7 @@ appear in the account log as `socket` / `local-signer`.
 | 2    | Method not supported                               | `sign_psbt`, `connect`, `list_public_keys`                                                                                 |
 | 3    | Invalid params                                     | missing account, an npub or upper-case key, a bad event template, a v3 kind that isn't a number, undecryptable ciphertext |
 | 4    | Not logged in to that account, or it doesn't exist | no login for that account, an app deleted or disconnected while a request waited                                          |
-| 5    | Declined                                           | rejected prompt, a remembered "deny" rule, a prompt left to expire, `get_public_key` with no accounts in Amber             |
+| 5    | Declined, or nobody answered                       | rejected prompt, a remembered "deny" rule, a prompt left to expire, `get_public_key` with no accounts in Amber             |
 | 10   | Internal error, or signer locked                   | signer locked, connection closed before approval                                                                           |
 
 Malformed requests are reported first, before lock or account checks, so a

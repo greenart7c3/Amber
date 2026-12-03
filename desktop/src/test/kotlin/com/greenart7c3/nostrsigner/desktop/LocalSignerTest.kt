@@ -36,6 +36,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
@@ -215,6 +216,19 @@ class LocalSignerTest {
         assertEquals("an npub is not a pubkey", LocalSignerProtocol.INVALID_PARAMS, errorCode(c.reply()))
         c.call("c", "connect")
         assertEquals(LocalSignerProtocol.METHOD_NOT_SUPPORTED, errorCode(c.reply()))
+    }
+
+    @Test
+    fun linesThatCannotBeMatchedToARequestAreAnsweredWithANullId() {
+        val c = client(uniqueName())
+        c.write("not json")
+        val garbage = c.reply()
+        assertTrue(garbage.get("id") is JsonNull)
+        assertEquals(LocalSignerProtocol.INVALID_REQUEST, errorCode(garbage))
+        c.write("""{"client":"a hello after the first line"}""")
+        assertTrue("a late hello is not taken as one", c.reply().get("id") is JsonNull)
+        c.call("p", "ping")
+        assertEquals("the connection carries on", "pong", c.reply().get("result").asText())
     }
 
     @Test

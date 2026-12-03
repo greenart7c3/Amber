@@ -418,6 +418,13 @@ class IntentPayloadDeliveryTest {
             maxInlineParcelBytes = 1_000,
         )
         assertTrue(tooLargeBatch is IntentDeliveryPlan.TooLarge)
+
+        val exceedsOnewayBudget = planNativeResultExtras(
+            intentData = sampleIntentData(SignerType.SIGN_EVENT, acceptResultUri = false),
+            event = "e".repeat(260 * 1024),
+            value = "a".repeat(128),
+        )
+        assertTrue(exceedsOnewayBudget is IntentDeliveryPlan.TooLarge)
     }
 
     @Test

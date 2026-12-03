@@ -63,15 +63,15 @@ class LargePayloadGuardsDeviceTest {
 
     @Test
     fun oversizedInlineIntentReplyIsRefusedBeforeCrossingBinderAndWithinBudgetFitsRealParcel() {
-        val largeCipher = "c".repeat(400 * 1024)
+        val largeCipher = "c".repeat(260 * 1024)
         val tooLargePlan = planNativeResultExtras(
-            intentData = sampleIntentData(SignerType.NIP44_ENCRYPT, acceptResultUri = false),
+            intentData = sampleIntentData(SignerType.SIGN_EVENT, acceptResultUri = false),
             event = largeCipher,
-            value = largeCipher,
+            value = "a".repeat(128),
         )
         assertTrue(tooLargePlan is IntentDeliveryPlan.TooLarge)
 
-        val moderateEvent = "e".repeat(200 * 1024)
+        val moderateEvent = "e".repeat(180 * 1024)
         val readyPlan = planNativeResultExtras(
             intentData = sampleIntentData(SignerType.SIGN_EVENT, acceptResultUri = false),
             event = moderateEvent,
@@ -84,7 +84,7 @@ class LargePayloadGuardsDeviceTest {
         val parcel = Parcel.obtain()
         try {
             intent.writeToParcel(parcel, 0)
-            assertTrue("Expected real parcel < 1 MB, got ${parcel.dataSize()}", parcel.dataSize() < 1_000_000)
+            assertTrue("Expected real parcel < 508 KB oneway limit, got ${parcel.dataSize()}", parcel.dataSize() < 508 * 1024)
         } finally {
             parcel.recycle()
         }
@@ -178,5 +178,45 @@ class LargePayloadGuardsDeviceTest {
         assertTrue(getStringBlocking(Res.string.response_too_large_for_intent).isNotBlank())
         assertTrue(getStringBlocking(Res.string.response_too_large_for_clipboard).isNotBlank())
         assertTrue(getStringBlocking(Res.string.response_delivery_failed).isNotBlank())
+    }
+
+    @Test
+    fun forwardedSignerIntentOverwritesSpoofedCallerAndPreservesBrowsableAndForwardFlag() {
+        val context = ApplicationProvider.getApplicationContext<Amber>()
+        val incoming = Intent(Intent.ACTION_VIEW, "nostrsigner:payload".toUri()).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            putExtra("type", "sign_event")
+            putExtra(EXTRA_FORWARDED_CALLING_PACKAGE, "com.spoofed.app")
+            putExtra(EXTRA_FORWARDED_REFERRER, "android-app://com.spoofed.app")
+            putExtra(EXTRA_MALFORMED_EXTRAS, true)
+        }
+
+        val withCaller = buildForwardedSignerIntent(
+            context = context,
+            incoming = incoming,
+            callerPackage = "com.real.client",
+            callerReferrer = "android-app://com.real.client".toUri(),
+            expectResult = true,
+        )
+        assertEquals(SignerActivity::class.java.name, withCaller.component?.className)
+        assertTrue(withCaller.hasCategory(Intent.CATEGORY_BROWSABLE))
+        assertTrue(withCaller.getBooleanExtra(EXTRA_FROM_TRAMPOLINE, false))
+        assertEquals("com.real.client", withCaller.getStringExtra(EXTRA_FORWARDED_CALLING_PACKAGE))
+        assertEquals("android-app://com.real.client", withCaller.getStringExtra(EXTRA_FORWARDED_REFERRER))
+        assertFalse(withCaller.getBooleanExtra(EXTRA_MALFORMED_EXTRAS, false))
+        assertEquals("sign_event", withCaller.getStringExtra("type"))
+        assertTrue(withCaller.flags and Intent.FLAG_ACTIVITY_FORWARD_RESULT != 0)
+
+        val withoutCaller = buildForwardedSignerIntent(
+            context = context,
+            incoming = incoming,
+            callerPackage = null,
+            callerReferrer = null,
+            expectResult = false,
+        )
+        assertTrue(withoutCaller.getBooleanExtra(EXTRA_FROM_TRAMPOLINE, false))
+        assertEquals(null, withoutCaller.getStringExtra(EXTRA_FORWARDED_CALLING_PACKAGE))
+        assertEquals(null, withoutCaller.getStringExtra(EXTRA_FORWARDED_REFERRER))
+        assertTrue(withoutCaller.flags and Intent.FLAG_ACTIVITY_FORWARD_RESULT == 0)
     }
 }

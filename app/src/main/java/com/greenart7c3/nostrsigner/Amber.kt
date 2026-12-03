@@ -86,8 +86,12 @@ class Amber :
 
     val payloadStore = EphemeralPayloadStore(applicationIOScope)
 
+    internal val trampolineWarmup by lazy { IntentTrampolineWarmup(this, applicationIOScope) }
+
     init {
-        installBeforeContentProvidersAreCreated()
+        if (!isIntentTrampolineProcess()) {
+            installBeforeContentProvidersAreCreated()
+        }
     }
 
     private fun installBeforeContentProvidersAreCreated() {
@@ -116,39 +120,49 @@ class Amber :
      */
     @Volatile var isSettingsLoaded = false
 
-    private val imageLoaderFactory = ImageLoaderFactory(settingsStore = this, isSettingsLoaded = { isSettingsLoaded }, scope = applicationIOScope)
+    private val imageLoaderFactory by lazy { ImageLoaderFactory(settingsStore = this, isSettingsLoaded = { isSettingsLoaded }, scope = applicationIOScope) }
 
-    val relayClient: AppRelayClient = AppRelayClient(
-        appContext = this,
-        settingsStore = this,
-        isSettingsLoaded = { isSettingsLoaded },
-        scope = applicationIOScope,
-        updateSubscriptions = {
-            if (isAppInForeground) profileSubscription.updateFilters()
-            notificationSubscription.updateFilter()
-        },
-        closeSubscriptions = {
-            profileSubscription.closeSub()
-            notificationSubscription.closeAllSubs()
-        },
-    )
+    val relayClient: AppRelayClient by lazy {
+        AppRelayClient(
+            appContext = this,
+            settingsStore = this,
+            isSettingsLoaded = { isSettingsLoaded },
+            scope = applicationIOScope,
+            updateSubscriptions = {
+                if (isAppInForeground) profileSubscription.updateFilters()
+                notificationSubscription.updateFilter()
+            },
+            closeSubscriptions = {
+                profileSubscription.closeSub()
+                notificationSubscription.closeAllSubs()
+            },
+        ).also { created ->
+            RelayAuthenticator(created.client, applicationIOScope) { _, event, _ -> signedByEveryAccountThatCan(event) }
+            created.client.addConnectionListener(
+                NostrClientLoggerListener(
+                    this,
+                    created.stats,
+                    applicationIOScope,
+                    relayClient = created,
+                    accountRepository = accountDatabases,
+                    onRelayMarkedDead = { notificationSubscription.updateFilter() },
+                ),
+            )
+        }
+    }
 
     /**
      * Starts the built-in Tor for the relays and reconnects them when it recovers. Until
      * [TorStartup.start] reports it ready, [runMigrations] dials no relay: every connect
      * through a dead SOCKS proxy would fail, and the retry churn would waste battery.
      */
-    val torStartup = TorStartup(this, this, relayClient, applicationIOScope)
+    val torStartup by lazy { TorStartup(this, this, relayClient, applicationIOScope) }
 
     /**
      * The NIP-46 event ids seen recently, for duplicate detection. 10 entries missed recent
      * duplicates under bursty traffic; 512 covers high-volume relays at little memory cost.
      */
     val notificationCache = LruCache<String, Long>(512)
-
-    init {
-        RelayAuthenticator(relayClient.client, applicationIOScope) { _, event, _ -> signedByEveryAccountThatCan(event) }
-    }
 
     private suspend fun signedByEveryAccountThatCan(template: EventTemplate<RelayAuthEvent>): List<RelayAuthEvent> = AccountStorage.all(this).mapNotNull { account ->
         runCatching { account.sign(template) }.onFailure { e ->
@@ -166,27 +180,16 @@ class Amber :
     /** Answers bunker requests; stateless, shared by the NIP-46 consumer and the approval screens. */
     val bunkerResponder by lazy { BunkerResponder(this, this, accountDatabases, relayClient, applicationIOScope, localBunkerRelay) { getMainActivity() } }
 
-    val notificationSubscription: NotificationSubscription = NotificationSubscription(
-        relayClient.client,
-        this,
-        settingsStore = this,
-        accountRepository = accountDatabases,
-        bunkerResponder = bunkerResponder,
-        scope = applicationIOScope,
-        notificationCache = notificationCache,
-        ensureConnected = relayClient::ensureConnected,
-    )
-
-    init {
-        relayClient.client.addConnectionListener(
-            NostrClientLoggerListener(
-                this,
-                relayClient.stats,
-                applicationIOScope,
-                relayClient = relayClient,
-                accountRepository = accountDatabases,
-                onRelayMarkedDead = { notificationSubscription.updateFilter() },
-            ),
+    val notificationSubscription: NotificationSubscription by lazy {
+        NotificationSubscription(
+            relayClient.client,
+            this,
+            settingsStore = this,
+            accountRepository = accountDatabases,
+            bunkerResponder = bunkerResponder,
+            scope = applicationIOScope,
+            notificationCache = notificationCache,
+            ensureConnected = relayClient::ensureConnected,
         )
     }
 
@@ -194,12 +197,16 @@ class Amber :
      * Per-account profile metadata fetch, started and stopped by the composables that
      * display each account (see ProfileSubscriptionEffect) rather than app-wide.
      */
-    val profileSubscription: ProfileSubscription = ProfileSubscription(relayClient.client, this, applicationIOScope, settingsStore = this, relayClient = relayClient)
+    val profileSubscription: ProfileSubscription by lazy {
+        ProfileSubscription(relayClient.client, this, applicationIOScope, settingsStore = this, relayClient = relayClient)
+    }
 
-    val zapstoreUpdater: ZapstoreUpdater? = if (!BuildFlavorChecker.isOfflineFlavor() && !BuildFlavorChecker.isFdroidBuild()) {
-        ZapstoreUpdater(relayClient.client, applicationIOScope, relayClient = relayClient, appContext = this)
-    } else {
-        null
+    val zapstoreUpdater: ZapstoreUpdater? by lazy {
+        if (!BuildFlavorChecker.isOfflineFlavor() && !BuildFlavorChecker.isFdroidBuild()) {
+            ZapstoreUpdater(relayClient.client, applicationIOScope, relayClient = relayClient, appContext = this)
+        } else {
+            null
+        }
     }
 
     private var processLifecycleObserverRegistered = false
@@ -226,6 +233,7 @@ class Amber :
 
     override fun onCreate() {
         super.onCreate()
+        if (isIntentTrampolineProcess()) return
         SingletonImageLoader.setSafe(imageLoaderFactory)
 
         if (BuildConfig.DEBUG) {
@@ -238,11 +246,19 @@ class Amber :
         isSettingsLoaded = true
         settings.language?.let { AppLanguage.apply(it) }
         applicationIOScope.launch { LauncherShortcuts.publish(this@Amber) }
-        relayClient.stats.createNotificationChannel()
+        attachRelayListeners()
+        trampolineWarmup.ensureWarm()
         UnexpectedCrashSaver.install(this, crashReportCache, applicationIOScope)
 
         buildImageLoaderOffMainThread()
         loadTimeZoneDataOffMainThread()
+    }
+
+    private fun attachRelayListeners() {
+        relayClient.stats.createNotificationChannel()
+        notificationSubscription
+        profileSubscription
+        zapstoreUpdater
     }
 
     /**
@@ -365,6 +381,7 @@ class Amber :
      */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        if (isIntentTrampolineProcess()) return
 
         if (level == TRIM_MEMORY_UI_HIDDEN) {
             imageLoaderFactory.trimMemoryCache(this)
@@ -383,6 +400,7 @@ class Amber :
      */
     override fun onLowMemory() {
         super.onLowMemory()
+        if (isIntentTrampolineProcess()) return
         imageLoaderFactory.trimMemoryCache(this)
         TrustScoreService.clearCache()
         payloadStore.evictExpired()
@@ -394,7 +412,7 @@ class Amber :
     }
 
     suspend fun maybeCheckForUpdates() {
-        if (zapstoreUpdater == null) return
+        val updater = zapstoreUpdater ?: return
         val lastCheck = UpdateCheckSettings.getLastUpdateCheckTime(this)
         val now = System.currentTimeMillis()
         val shouldCheck = when (settings.updateCheckFrequency) {
@@ -403,7 +421,7 @@ class Amber :
         }
         if (shouldCheck) {
             UpdateCheckSettings.setLastUpdateCheckTime(this, now)
-            zapstoreUpdater.checkForUpdates()
+            updater.checkForUpdates()
         }
     }
 

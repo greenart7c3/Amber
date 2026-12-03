@@ -42,5 +42,52 @@ class ExitReasonsTest {
     fun backgroundKillIsNotReported() {
         assertFalse(ExitReasons.isAbnormal(ApplicationExitInfo.REASON_ANR, cached))
         assertFalse(ExitReasons.isAbnormal(ApplicationExitInfo.REASON_LOW_MEMORY, cached))
+        assertFalse(ExitReasons.isAbnormal(ApplicationExitInfo.REASON_OTHER, cached, "2nd-crash"))
+    }
+
+    @Test
+    fun systemActivityLaunchAndProviderDeathFailuresAreReportedInForeground() {
+        assertTrue(ExitReasons.isAbnormal(ApplicationExitInfo.REASON_OTHER, foregroundService, "2nd-crash"))
+        assertTrue(ExitReasons.isAbnormal(ApplicationExitInfo.REASON_OTHER, foregroundService, "unstable content provider"))
+        assertFalse(ExitReasons.isAbnormal(ApplicationExitInfo.REASON_OTHER, foregroundService, "other kill"))
+    }
+
+    @Test
+    fun trampolineProcessKillsAreIgnored() {
+        assertFalse(
+            ExitReasons.isAbnormal(
+                ApplicationExitInfo.REASON_SIGNALED,
+                foregroundService,
+                null,
+                "com.greenart7c3.nostrsigner:intent",
+            ),
+        )
+        assertFalse(
+            ExitReasons.isAbnormal(
+                ApplicationExitInfo.REASON_OTHER,
+                foregroundService,
+                "2nd-crash",
+                "com.greenart7c3.nostrsigner:intent",
+            ),
+        )
+        assertTrue(
+            ExitReasons.isAbnormal(
+                ApplicationExitInfo.REASON_SIGNALED,
+                foregroundService,
+                null,
+                "com.greenart7c3.nostrsigner",
+            ),
+        )
+    }
+
+    @Test
+    fun signalAndStatusFieldsFormatForExitSummaries() {
+        assertEquals("SIGKILL(9)", ExitReasons.signalLabel(9))
+        assertEquals("SIGABRT(6)", ExitReasons.signalLabel(6))
+        assertEquals("99", ExitReasons.signalLabel(99))
+        assertEquals(", signal=SIGKILL(9)", ExitReasons.statusField(ApplicationExitInfo.REASON_SIGNALED, 9))
+        assertEquals(", signal=SIGSEGV(11)", ExitReasons.statusField(ApplicationExitInfo.REASON_CRASH_NATIVE, 11))
+        assertEquals(", status=1", ExitReasons.statusField(ApplicationExitInfo.REASON_OTHER, 1))
+        assertEquals("", ExitReasons.statusField(ApplicationExitInfo.REASON_SIGNALED, 0))
     }
 }

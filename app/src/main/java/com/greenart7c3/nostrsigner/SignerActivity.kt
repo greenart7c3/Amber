@@ -2,6 +2,7 @@ package com.greenart7c3.nostrsigner
 
 import android.content.Intent
 import android.net.ConnectivityManager
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.setContent
@@ -24,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import com.greenart7c3.nostrsigner.commonsui.Res
@@ -34,7 +36,9 @@ import com.greenart7c3.nostrsigner.okhttp.HttpClientManager
 import com.greenart7c3.nostrsigner.service.BunkerRequestUtils
 import com.greenart7c3.nostrsigner.service.IntentRateLimitInspector
 import com.greenart7c3.nostrsigner.service.IntentUtils
+import com.greenart7c3.nostrsigner.service.safeBooleanExtra
 import com.greenart7c3.nostrsigner.service.safeReferrer
+import com.greenart7c3.nostrsigner.service.safeStringExtra
 import com.greenart7c3.nostrsigner.ui.AccountScreen
 import com.greenart7c3.nostrsigner.ui.IntentWrapper
 import com.greenart7c3.nostrsigner.ui.InvalidIntentScreen
@@ -58,8 +62,9 @@ class SignerActivity : AppCompatActivity() {
 
         amber.setMainActivity(this)
         mainViewModel = MainViewModel(applicationContext)
-        val launchReferrer = safeReferrer()
-        intent?.let { mainViewModel.onNewIntent(it, callingPackage, launchReferrer, handleRoute = savedInstanceState == null) }
+        val launchPackageName = resolvedCallingPackage(intent)
+        val launchReferrer = resolvedReferrer(intent)
+        intent?.let { mainViewModel.onNewIntent(it, launchPackageName, launchReferrer, handleRoute = savedInstanceState == null) }
         setContent {
             val themeMode by amber.themeMode.collectAsStateWithLifecycle()
             NostrSignerTheme(themeMode = themeMode) {
@@ -70,7 +75,7 @@ class SignerActivity : AppCompatActivity() {
                     intent = Intent()
                 }
 
-                val packageName = callingPackage
+                val packageName = resolvedCallingPackage(intent)
                 val appName = applicationContext.callerAppName(packageName)
 
                 CompositionLocalProvider(
@@ -139,7 +144,7 @@ class SignerActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (::mainViewModel.isInitialized) {
-            mainViewModel.onNewIntent(intent, callingPackage, safeReferrer())
+            mainViewModel.onNewIntent(intent, resolvedCallingPackage(intent), resolvedReferrer(intent))
         }
     }
 
@@ -159,20 +164,33 @@ class SignerActivity : AppCompatActivity() {
 
     private fun rejectIfRateLimited(intent: Intent?): Boolean {
         if (intent == null) return false
-        val key = IntentRateLimitInspector.inspect(intent, callingPackage) ?: return false
+        val callerPackage = resolvedCallingPackage(intent)
+        val key = IntentRateLimitInspector.inspect(intent, callerPackage) ?: return false
         val limiter = amber.intentRateLimiter
         if (limiter.checkAndRecord(key)) return false
 
         if (limiter.shouldShowToast(key)) {
             Toast.makeText(
                 applicationContext,
-                getStringBlocking(Res.string.rate_limit_too_many_requests, resolveCallerLabel(callingPackage)),
+                getStringBlocking(Res.string.rate_limit_too_many_requests, resolveCallerLabel(callerPackage)),
                 Toast.LENGTH_SHORT,
             ).show()
         }
         AmberLog.w(Amber.TAG, "Rate-limited intent from ${key.pkg} type=${key.type} kind=${key.kind}")
         finishAndRemoveTask()
         return true
+    }
+
+    private fun resolvedCallingPackage(intent: Intent?): String? = if (intent?.safeBooleanExtra(EXTRA_FROM_TRAMPOLINE, false) == true) {
+        intent.safeStringExtra(EXTRA_FORWARDED_CALLING_PACKAGE)
+    } else {
+        callingPackage
+    }
+
+    private fun resolvedReferrer(intent: Intent?): Uri? = if (intent?.safeBooleanExtra(EXTRA_FROM_TRAMPOLINE, false) == true) {
+        intent.safeStringExtra(EXTRA_FORWARDED_REFERRER)?.toUri()
+    } else {
+        safeReferrer()
     }
 
     private fun resolveCallerLabel(pkg: String?): String {

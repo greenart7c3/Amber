@@ -12,6 +12,7 @@ import androidx.core.net.toUri
 import com.greenart7c3.nostrsigner.AccountStorage
 import com.greenart7c3.nostrsigner.Amber
 import com.greenart7c3.nostrsigner.AmberLog
+import com.greenart7c3.nostrsigner.EXTRA_MALFORMED_EXTRAS
 import com.greenart7c3.nostrsigner.FailedMigrationException
 import com.greenart7c3.nostrsigner.SavedAccounts
 import com.greenart7c3.nostrsigner.common.SignerType
@@ -398,7 +399,7 @@ object IntentUtils {
         currentLoggedInAccount: Account,
         referrer: Uri? = null,
     ): IntentData? = parseOncePerIntent(intent) {
-        if (!intent.hasValidExtras()) {
+        if (!intent.hasValidExtras() || intent.safeBooleanExtra(EXTRA_MALFORMED_EXTRAS, false)) {
             emitInvalid(intent, packageName, "Malformed intent extras")
             null
         } else if (isNotNewRequest(intent)) {

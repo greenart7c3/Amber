@@ -104,12 +104,18 @@
             </intent-filter>
         </activity>
 
+        <service
+            android:name=".IntentTrampolineKeepAliveService"
+            android:exported="false"
+            android:process=":intent" />
+
         <activity
-            android:name=".SignerActivity"
+            android:name=".IntentTrampolineActivity"
+            android:excludeFromRecents="true"
             android:exported="true"
-            android:launchMode="singleTask"
+            android:process=":intent"
             android:taskAffinity=""
-            android:theme="@style/Theme.NostrSigner.Modal">
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="com.greenart7c3.nostrsigner.MAIN_ACTIVITY" />
 
@@ -124,6 +130,13 @@
                 <data android:scheme="nostrsigner" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".SignerActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@style/Theme.NostrSigner.Modal" />
 
         <activity
             android:name="com.journeyapps.barcodescanner.CaptureActivity"

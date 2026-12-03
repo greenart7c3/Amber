@@ -78,9 +78,12 @@
         </activity>
 
         <activity
-            android:name=".SignerActivity"
+            android:name=".IntentTrampolineActivity"
+            android:excludeFromRecents="true"
             android:exported="true"
-            android:theme="@style/Theme.NostrSigner.Modal">
+            android:process=":intent"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="com.greenart7c3.nostrsigner.MAIN_ACTIVITY" />
 

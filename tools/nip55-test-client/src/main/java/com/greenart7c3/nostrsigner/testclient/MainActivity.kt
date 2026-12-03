@@ -198,6 +198,7 @@ class MainActivity : Activity() {
             "11. Oversized Inline Reply (380KB, no accept_result_uri)" to { launchOversizedInlineReplyIntent() },
             "12. Oversized Clipboard Fallback (380KB, no caller/callback)" to { launchOversizedClipboardIntent() },
             "13. Oversized Inline Resolver (2MB, no accept_result_uri)" to { runOversizedInlineResolver() },
+            "14. Oversized Incoming Intent (550KB, oneway trampoline test)" to { launchOversizedIncomingIntent() },
             "Clear Log" to {
                 logBuffer.clear()
                 logTextView.text = ""
@@ -448,6 +449,14 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
 
         val elapsedMs = System.currentTimeMillis() - pendingIntentStartMs
+        if (requestCode == REQ_OVERSIZED_INCOMING) {
+            if (resultCode == RESULT_CANCELED) {
+                appendLog("[PASS] 550 KB incoming Intent canceled cleanly without killing signer main process (${elapsedMs}ms)")
+            } else {
+                appendLog("[FAIL] 550 KB incoming Intent returned unexpected resultCode=$resultCode (${elapsedMs}ms)")
+            }
+            return
+        }
         if (requestCode == REQ_OVERSIZED_REPLY) {
             if (resultCode == RESULT_CANCELED) {
                 appendLog("[PASS] Oversized inline reply canceled cleanly (RESULT_CANCELED, no crash, ${elapsedMs}ms)")
@@ -610,6 +619,33 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun launchOversizedIncomingIntent() {
+        val signer = requireSigner() ?: return
+        val pubkey = requirePubkey() ?: return
+        val sizeBytes = SIZE_550_KB
+        appendLog("[INFO] Launching 550 KB inline sign_event Intent (exceeds 508 KB oneway scheduleTransaction; main signer must survive)...")
+        ioExecutor.execute {
+            try {
+                val (_, unsignedJson) = Nip55PayloadClient.buildUnsignedEventJson(pubkey, sizeBytes)
+                val intent = Nip55PayloadClient.buildSignEventIntent(
+                    signerPackage = signer,
+                    id = "oversized-incoming-${System.currentTimeMillis()}",
+                    currentUserHex = pubkey,
+                    payloadOrUri = unsignedJson,
+                    useStreaming = false,
+                    returnType = null,
+                )
+                runOnUiThread {
+                    pendingIntentStartMs = System.currentTimeMillis()
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(intent, REQ_OVERSIZED_INCOMING)
+                }
+            } catch (t: Throwable) {
+                runOnUiThread { appendLog("[FAIL] 550 KB incoming Intent launch failed: ${t.javaClass.simpleName}: ${t.message}") }
+            }
+        }
+    }
+
     private fun launchOversizedInlineReplyIntent() {
         val signer = requireSigner() ?: return
         val pubkey = requirePubkey() ?: return
@@ -738,9 +774,11 @@ class MainActivity : Activity() {
         const val REQ_V3_DECRYPT = 1005
         const val REQ_LEGACY_INLINE = 1006
         const val REQ_OVERSIZED_REPLY = 1007
+        const val REQ_OVERSIZED_INCOMING = 1008
 
         const val SIZE_64_KB = 64 * 1024
         const val SIZE_380_KB = 380 * 1024
+        const val SIZE_550_KB = 550 * 1024
         const val SIZE_2_MB = 2 * 1024 * 1024
         const val SIZE_3_MB = 3 * 1024 * 1024
         const val SIZE_8_MB = 8 * 1024 * 1024

@@ -2,6 +2,7 @@ package com.greenart7c3.nostrsigner
 
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.Context
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
@@ -78,6 +79,7 @@ class SignerProvider : ContentProvider() {
         }
         val callingUid = Binder.getCallingUid()
         val amber = ctx.amber
+        amber.trampolineWarmup.ensureWarm()
         val options = parseSignerQueryOptions(uri.toString())
         val resolvedArguments = if (options.payloadInUri) {
             resolveStagedArguments(
@@ -89,31 +91,44 @@ class SignerProvider : ContentProvider() {
         } else {
             projection
         }
-        val cursor = try {
-            SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope).query(
-                context = ctx,
-                requesterId = binderCallingPackage,
-                callerPackageName = binderCallingPackage,
-                operationUri = uri,
-                arguments = resolvedArguments,
-                acceptResultUri = options.acceptResultUri,
-                returnType = options.returnType,
-                inlineThresholdBytes = amber.payloadStore.inlineThresholdBytes,
-                spillResponse = { bytes ->
-                    EphemeralPayloadStore.buildPayloadUri(
-                        BuildConfig.APPLICATION_ID,
-                        amber.payloadStore.putResponse(callingUid, binderCallingPackage, bytes),
-                    )
-                },
-                maxCursorRowBytes = MAX_INLINE_CURSOR_BYTES,
-            )
-        } catch (e: OutOfMemoryError) {
-            AmberLog.e(Amber.TAG, "Out of memory answering provider query for $binderCallingPackage", e)
-            return null
+        val cursor = runProviderQuery(ctx, amber, binderCallingPackage, callingUid, uri, resolvedArguments, options)
+        return if (cursor != null || !options.payloadInUri || !options.retainPayload) {
+            cursor
+        } else {
+            resolvedArguments?.firstOrNull()?.let { retainForIntent(amber.payloadStore, callingUid, binderCallingPackage, it) }
         }
-        if (cursor != null || !options.payloadInUri || !options.retainPayload) return cursor
-        val payload = resolvedArguments?.firstOrNull() ?: return null
-        return retainForIntent(amber.payloadStore, callingUid, binderCallingPackage, payload)
+    }
+
+    @Suppress("LongParameterList")
+    private fun runProviderQuery(
+        ctx: Context,
+        amber: Amber,
+        binderCallingPackage: String,
+        callingUid: Int,
+        uri: Uri,
+        resolvedArguments: Array<String>?,
+        options: SignerQueryOptions,
+    ): Cursor? = try {
+        SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope).query(
+            context = ctx,
+            requesterId = binderCallingPackage,
+            callerPackageName = binderCallingPackage,
+            operationUri = uri,
+            arguments = resolvedArguments,
+            acceptResultUri = options.acceptResultUri,
+            returnType = options.returnType,
+            inlineThresholdBytes = amber.payloadStore.inlineThresholdBytes,
+            spillResponse = { bytes ->
+                EphemeralPayloadStore.buildPayloadUri(
+                    BuildConfig.APPLICATION_ID,
+                    amber.payloadStore.putResponse(callingUid, binderCallingPackage, bytes),
+                )
+            },
+            maxCursorRowBytes = MAX_INLINE_CURSOR_BYTES,
+        )
+    } catch (e: OutOfMemoryError) {
+        AmberLog.e(Amber.TAG, "Out of memory answering provider query for $binderCallingPackage", e)
+        null
     }
 
     private fun retainForIntent(

@@ -29,6 +29,7 @@ import androidx.annotation.RequiresApi
 import androidx.core.content.edit
 import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.common.CrashReports
+import com.greenart7c3.nostrsigner.isIntentTrampolineProcessName
 import java.io.InputStreamReader
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -73,13 +74,54 @@ object ExitReasons {
         ApplicationExitInfo.REASON_SIGNALED,
     )
 
+    private val ABNORMAL_OTHER_DESCRIPTIONS = setOf(
+        "2nd-crash",
+        "unstable content provider",
+    )
+
+    private val SIGNAL_NAMES = mapOf(
+        4 to "SIGILL",
+        5 to "SIGTRAP",
+        6 to "SIGABRT",
+        7 to "SIGBUS",
+        8 to "SIGFPE",
+        9 to "SIGKILL",
+        11 to "SIGSEGV",
+        13 to "SIGPIPE",
+        15 to "SIGTERM",
+        31 to "SIGSYS",
+    )
+
     /**
      * True when [reason] is a death the in-app log and dialog should surface. [importance] keeps
      * ordinary user actions (force stop, swipe away, package update) and background cache trims
      * out of the report: Android reports those with the same reason codes. Lower is more
      * important, so the process must have been at least as important as a foreground service.
      */
-    fun isAbnormal(reason: Int, importance: Int): Boolean = importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE && reason in ABNORMAL_REASONS
+    @SuppressLint("InlinedApi")
+    fun isAbnormal(
+        reason: Int,
+        importance: Int,
+        description: String? = null,
+        processName: String? = null,
+    ): Boolean {
+        if (isIntentTrampolineProcessName(processName)) return false
+        if (importance > ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE) return false
+        return reason in ABNORMAL_REASONS ||
+            (reason == ApplicationExitInfo.REASON_OTHER && description in ABNORMAL_OTHER_DESCRIPTIONS)
+    }
+
+    /** Human-readable POSIX signal name and number, e.g. `SIGKILL(9)`. */
+    fun signalLabel(signal: Int): String = SIGNAL_NAMES[signal]?.let { "$it($signal)" } ?: signal.toString()
+
+    /** Extra status field for exit summaries when the OS recorded a non-zero signal or exit status. */
+    @SuppressLint("InlinedApi")
+    fun statusField(reason: Int, status: Int): String = when {
+        status == 0 -> ""
+        reason == ApplicationExitInfo.REASON_SIGNALED || reason == ApplicationExitInfo.REASON_CRASH_NATIVE ->
+            ", signal=${signalLabel(status)}"
+        else -> ", status=$status"
+    }
 
     /** Short label for [reason], matching the constant names in [ApplicationExitInfo]. */
     fun reasonLabel(reason: Int): String = when (reason) {
@@ -117,7 +159,7 @@ object ExitReasons {
             if (records.isNullOrEmpty()) return emptyList()
 
             val fresh = records
-                .filter { it.timestamp > lastSeen && isAbnormal(it.reason, it.importance) }
+                .filter { it.timestamp > lastSeen && isAbnormal(it.reason, it.importance, it.description, it.processName) }
                 .map { describe(it) }
 
             prefs.edit {
@@ -148,6 +190,7 @@ object ExitReasons {
         append(timestampFormat.format(Date(info.timestamp)))
         append(" (importance=")
         append(info.importance)
+        append(statusField(info.reason, info.status))
         append(", pss=")
         append(info.pss)
         append("kB, rss=")

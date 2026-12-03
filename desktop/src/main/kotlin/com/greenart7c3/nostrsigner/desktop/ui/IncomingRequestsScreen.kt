@@ -205,7 +205,7 @@ private fun BatchAppHeader(
                 fontWeight = FontWeight.Bold,
             )
         }
-        if (req.appUrl.isNotBlank()) Text(req.appUrl, style = MaterialTheme.typography.bodySmall)
+        if (req.appUrl.isNotBlank()) Text(req.appUrl, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (req.isLocalSocket) Text(stringResource(Res.string.d_via_local_socket), style = MaterialTheme.typography.bodySmall)
         SigningAccountRow(npub = req.account.npub, canSwitch = false, onSelect = {})
     }
@@ -391,7 +391,7 @@ private fun RequestCardHeader(
             fontWeight = FontWeight.Bold,
         )
         if (req.appUrl.isNotBlank()) {
-            Text(req.appUrl, style = MaterialTheme.typography.bodySmall)
+            Text(req.appUrl, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (req.isLocalSocket) {
             Text(stringResource(Res.string.d_via_local_socket), style = MaterialTheme.typography.bodySmall)

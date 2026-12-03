@@ -3,6 +3,7 @@ package com.greenart7c3.nostrsigner.desktop.core
 import com.greenart7c3.nostrsigner.common.Grant
 import com.greenart7c3.nostrsigner.common.RequestedPermission
 import com.greenart7c3.nostrsigner.common.SignerType
+import com.greenart7c3.nostrsigner.common.activeDecision
 import com.greenart7c3.nostrsigner.common.generateBunkerPrivKey
 import com.greenart7c3.nostrsigner.common.rememberedGrant
 import com.greenart7c3.nostrsigner.common.revertedConnectKey
@@ -63,7 +64,7 @@ private suspend fun BunkerEngine.doApprove(
     removePending(req)
     val acc = approvingAccount(req, accountNpub)
     val store = AmberDesktop.store(acc.npub)
-    val savedApplication = if (req.isLocalSocket) store.socketAppToUpdateOnLogin(req) else savedConnection(req, acc, store)
+    val savedApplication = if (req.isLocalSocket) store.savedSocketApplication(req) else savedConnection(req, acc, store)
     val grantsBefore = savedApplication?.permissions?.toList().orEmpty()
     val relays = approvalRelays(req, savedApplication)
 
@@ -150,10 +151,8 @@ private fun savedConnection(req: PendingBunkerRequest, acc: DesktopAccount, stor
     return savedApplication
 }
 
-private fun AccountStore.socketAppToUpdateOnLogin(req: PendingBunkerRequest): AppWithPermissions? = unexpiredConnection(req.localKey)
-    ?: req.socketSecretHash.takeIf { req.isConnect && it.isNotEmpty() }?.let { hash ->
-        apps.value.firstOrNull { it.app.isLocalSocket && !it.app.isExpired() && constantTimeEquals(it.app.socketSecretHash, hash) }
-    }
+private fun AccountStore.savedSocketApplication(req: PendingBunkerRequest): AppWithPermissions? = unexpiredConnection(req.localKey)
+    ?: req.socketSecretHash.takeIf { req.isConnect && it.isNotEmpty() }?.let(lookup::activeSocketAppBySecretHash)
 
 private fun approvalRelays(req: PendingBunkerRequest, savedApplication: AppWithPermissions?): List<NormalizedRelayUrl> {
     if (req.isLocalSocket) return emptyList()
@@ -196,10 +195,15 @@ private fun applyConnect(
     deleteAfter: Long,
     grantedPermissions: List<Permission>,
 ): AppWithPermissions {
-    val result = application.copy(app = application.app.copy(signPolicy = signPolicy, deleteAfter = deleteAfter))
+    val result = application.copy(
+        app = application.app.copy(signPolicy = signPolicy, deleteAfter = deleteAfter),
+        permissions = application.permissions.toMutableList(),
+    )
     applySignPolicy(result, signPolicy, grantedPermissions)
+    val now = TimeUtils.now()
     ALWAYS_GRANTED_ON_CONNECT.forEach { type ->
-        if (result.permissions.none { it.type == type.toString() }) {
+        if (result.permissions.none { it.type == type.toString() && it.isActivePermanentAllow(now) }) {
+            result.permissions.removeIf { it.type == type.toString() && it.kind == null }
             result.permissions.add(AppPermissionRecord(type.toString(), null, true, RememberType.ALWAYS.screenCode, Long.MAX_VALUE / 1000, 0))
         }
     }
@@ -270,11 +274,19 @@ private fun applySignPolicy(
     signPolicy: Int,
     permissions: List<Permission>,
 ) {
+    val now = TimeUtils.now()
     val grants = signPolicyGrants(signPolicy, basicPermissions.map { it.requested() }, permissions.filter { it.checked }.map { it.requested() }) { type, kind ->
-        application.permissions.any { it.type == type && it.kind == kind }
+        application.permissions.any { it.type == type && it.kind == kind && it.isActivePermanentAllow(now) }
     }
-    grants?.forEach { application.permissions.add(it.toRecord()) }
+    grants?.forEach { grant ->
+        application.permissions.removeIf { it.type == grant.type && it.kind == grant.kind && it.relay == grant.relay }
+        application.permissions.add(grant.toRecord())
+    }
 }
+
+private fun AppPermissionRecord.isActivePermanentAllow(now: Long): Boolean = acceptable &&
+    rememberType == RememberType.ALWAYS.screenCode &&
+    activeDecision(acceptable, acceptUntil, rejectUntil, now) == true
 
 private fun Permission.requested() = RequestedPermission(type, kind)
 

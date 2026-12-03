@@ -8,6 +8,7 @@ import com.greenart7c3.nostrsigner.common.isBlockedByAuthWhitelist
 import com.greenart7c3.nostrsigner.common.nip44v3SignerTypes
 import com.greenart7c3.nostrsigner.common.relayAuthHost
 import com.greenart7c3.nostrsigner.common.sanitizeAppName
+import com.greenart7c3.nostrsigner.common.sanitizeAppUrl
 import com.greenart7c3.nostrsigner.desktop.core.LocalSignerProtocol.RpcException
 import com.vitorpamplona.crypto.random.RandomInstance
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
@@ -30,15 +31,18 @@ import java.nio.file.attribute.PosixFilePermissions
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -207,9 +211,10 @@ object LocalSigner {
         @Volatile var secret: String? = null
             private set
 
-        private var issuedSecret: String? = null
-
-        private val issuedSecretSent = AtomicBoolean()
+        private val loginMutex = Mutex()
+        private var activeLogin: LoginSecret? = null
+        private var pendingLogins = 0
+        private var lastSentSecret: String? = null
 
         val secretHash: String? get() = secret?.let(::hashSecret)
 
@@ -219,18 +224,30 @@ object LocalSigner {
 
         fun presented(hello: LocalSignerProtocol.ClientHello) {
             name = sanitizeAppName(hello.name)
-            url = hello.url
-            image = hello.image
+            url = sanitizeAppUrl(hello.url)
+            image = sanitizeAppUrl(hello.image)
             secret = hello.secret
         }
 
-        @Synchronized
-        fun issueSecret(): LoginSecret = LoginSecret(issuedSecret ?: newSecret().also { issuedSecret = it }, issued = true)
+        suspend fun beginLogin(isKnown: suspend (String) -> Boolean): LoginSecret = loginMutex.withLock {
+            val login = activeLogin
+                ?: secret?.takeIf { isKnown(it) }?.let { LoginSecret(it, issued = false) }
+                ?: LoginSecret(newSecret(), issued = true)
+            activeLogin = login
+            pendingLogins++
+            login
+        }
 
-        @Synchronized
-        fun loggedInWith(login: LoginSecret): String? {
-            secret = login.value
-            return login.value.takeIf { login.issued && issuedSecretSent.compareAndSet(false, true) }
+        suspend fun finishLogin(login: LoginSecret, approved: Boolean): String? = loginMutex.withLock {
+            val secretToSend = if (approved) {
+                secret = login.value
+                login.value.takeIf { login.issued && login.value != lastSentSecret }?.also { lastSentSecret = it }
+            } else {
+                null
+            }
+            pendingLogins--
+            if (pendingLogins == 0) activeLogin = null
+            secretToSend
         }
 
         fun send(line: String) {
@@ -357,12 +374,9 @@ object LocalSigner {
 
     private suspend fun accountOf(pubkey: String): DesktopAccount? = AmberDesktop.accounts().firstOrNull { it.hexKey == pubkey }
 
-    private fun socketAppsOf(store: AccountStore, session: ClientSession): List<AppWithPermissions> {
-        val hash = session.secretHash ?: return emptyList()
-        return store.apps.value.filter { it.app.isLocalSocket && constantTimeEquals(it.app.socketSecretHash, hash) }
-    }
+    private fun socketAppsOf(store: AccountStore, session: ClientSession): List<AppWithPermissions> = session.secretHash?.let(store.lookup::socketAppsBySecretHash).orEmpty()
 
-    private fun findApp(store: AccountStore, session: ClientSession): AppWithPermissions? = socketAppsOf(store, session).firstOrNull { !it.app.isExpired() }
+    private fun findApp(store: AccountStore, session: ClientSession): AppWithPermissions? = session.secretHash?.let(store.lookup::activeSocketAppBySecretHash)
 
     private suspend fun loggedInApp(session: ClientSession, pubkey: String): Pair<DesktopAccount, AppWithPermissions> {
         val acc = accountOf(pubkey) ?: throw notLoggedIn()
@@ -372,9 +386,7 @@ object LocalSigner {
 
     private suspend fun isKnownSecret(secret: String): Boolean {
         val hash = hashSecret(secret)
-        return AmberDesktop.accounts().any { acc ->
-            AmberDesktop.store(acc.npub).apps.value.any { it.app.isLocalSocket && !it.app.isExpired() && constantTimeEquals(it.app.socketSecretHash, hash) }
-        }
+        return AmberDesktop.accounts().any { acc -> AmberDesktop.store(acc.npub).lookup.activeSocketAppBySecretHash(hash) != null }
     }
 
     private suspend fun disconnect(session: ClientSession, pubkey: String) {
@@ -393,33 +405,41 @@ object LocalSigner {
         val current = SettingsStore.settings.value.currentAccount
         val startOn = accounts.firstOrNull { it.npub == current } ?: accounts.firstOrNull()
             ?: throw RpcException(LocalSignerProtocol.USER_DECLINED, "no account to pick")
-        val login = session.secret?.takeIf { isKnownSecret(it) }?.let { LoginSecret(it, issued = false) } ?: session.issueSecret()
-        val decided = CompletableDeferred<BunkerResponse>()
-        queuePrompt(
-            session,
-            PendingBunkerRequest(
-                request = BunkerRequest(session.uniqueQueueId("connect-${UUID.randomUUID().toString().take(8)}"), "connect", emptyArray()),
-                type = SignerType.CONNECT,
-                account = startOn,
-                localKey = "socket:${UUID.randomUUID()}",
-                relays = emptyList(),
-                appName = session.displayName,
-                appUrl = session.url,
-                appIcon = session.image,
-                requestedPermissions = call.permissions,
-                result = "ack",
-                expiresAt = TimeUtils.now() + BunkerEngine.PENDING_TTL_SECONDS,
-                responder = { response -> decided.complete(response) },
-                socketSecretHash = hashSecret(login.value),
-                allowAccountSwitch = true,
-            ),
-        )
-        val response = decided.await()
-        response.error?.let { throw RpcException(LocalSignerProtocol.codeFor(it), it) }
-        val pubkey = response.result.orEmpty()
-        val acc = accountOf(pubkey) ?: throw RpcException(LocalSignerProtocol.INTERNAL_ERROR, "the login was not saved")
-        AmberDesktop.store(acc.npub).addLog("socket", "local-signer", "get_public_key from ${session.displayName}")
-        return JsonPrimitive(pubkey) to session.loggedInWith(login)
+        val login = session.beginLogin(::isKnownSecret)
+        var approved = false
+        try {
+            val decided = CompletableDeferred<BunkerResponse>()
+            queuePrompt(
+                session,
+                PendingBunkerRequest(
+                    request = BunkerRequest(session.uniqueQueueId("connect-${UUID.randomUUID().toString().take(8)}"), "connect", emptyArray()),
+                    type = SignerType.CONNECT,
+                    account = startOn,
+                    localKey = "socket:${UUID.randomUUID()}",
+                    relays = emptyList(),
+                    appName = session.displayName,
+                    appUrl = session.url,
+                    appIcon = session.image,
+                    requestedPermissions = call.permissions,
+                    result = "ack",
+                    expiresAt = TimeUtils.now() + BunkerEngine.PENDING_TTL_SECONDS,
+                    responder = { response -> decided.complete(response) },
+                    socketSecretHash = hashSecret(login.value),
+                    allowAccountSwitch = true,
+                ),
+            )
+            val response = decided.await()
+            response.error?.let { throw RpcException(LocalSignerProtocol.codeFor(it, isLogin = true), it) }
+            val pubkey = response.result.orEmpty()
+            val acc = accountOf(pubkey) ?: throw RpcException(LocalSignerProtocol.INTERNAL_ERROR, "the login was not saved")
+            AmberDesktop.store(acc.npub).addLog("socket", "local-signer", "get_public_key from ${session.displayName}")
+            approved = true
+            return JsonPrimitive(pubkey) to session.finishLogin(login, approved = true)
+        } finally {
+            if (!approved) {
+                withContext(NonCancellable) { session.finishLogin(login, approved = false) }
+            }
+        }
     }
 
     private suspend fun evaluate(

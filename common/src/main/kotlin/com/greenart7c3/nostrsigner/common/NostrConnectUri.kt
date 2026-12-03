@@ -21,8 +21,6 @@ data class NostrConnectUri(
     val permissions: List<RequestedPermission>,
 ) {
     companion object {
-        private val HEX_PUBKEY = Regex("[0-9a-f]{64}")
-
         /**
          * Parses [uri]. [isKnownNip] tells whether a number is a NIP Amber knows: a `nip:N`
          * permission for any other number is dropped, as is a `sign_event` or `nip`
@@ -32,7 +30,7 @@ data class NostrConnectUri(
         fun parse(uri: String, isKnownNip: (Int) -> Boolean): NostrConnectUri {
             val data = uri.trim().removePrefix("nostrconnect://")
             val clientPubKey = data.substringBefore("?")
-            require(clientPubKey.matches(HEX_PUBKEY)) { "Invalid public key in URI" }
+            require(isHexPubKey(clientPubKey)) { "Invalid public key in URI" }
 
             val query = readQuery(data.substringAfter("?", ""))
             query.metadata?.let { overrideWithWellFormedMetadata(it, query) }
@@ -104,7 +102,7 @@ private fun parsePermissionEntries(value: String): List<RequestedPermission> = v
     if (type.isEmpty() || (kindText.isNotEmpty() && kind == null)) null else RequestedPermission(type, kind)
 }
 
-private fun RequestedPermission.grantsSomething(isKnownNip: (Int) -> Boolean): Boolean = when (type) {
+private fun RequestedPermission.grantsSomething(isKnownNip: (Int) -> Boolean): Boolean = when (type.lowercase()) {
     "sign_event" -> kind != null
     "nip" -> kind?.let(isKnownNip) == true
     else -> true

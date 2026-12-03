@@ -21,6 +21,14 @@ fun hasAmbiguousRelayTags(kind: Int, tags: Array<Array<String>>): Boolean = kind
 /** Longest client-chosen app name Amber shows, in characters. */
 const val APP_NAME_MAX = 64
 
+/** Longest client-chosen URL or image hint Amber keeps and shows, in characters. */
+const val APP_URL_MAX = 256
+
+private val HEX_PUBKEY = Regex("[0-9a-f]{64}")
+
+/** Whether [value] is a 64-character lowercase hex public key. */
+fun isHexPubKey(value: String): Boolean = HEX_PUBKEY.matches(value)
+
 /**
  * The client-chosen [name] made safe to show: control, format (bidi
  * overrides, zero-width) and separator characters are dropped, whitespace
@@ -43,6 +51,13 @@ fun sanitizeAppName(name: String, max: Int = APP_NAME_MAX): String {
     if (cleaned.codePointCount(0, cleaned.length) <= max) return cleaned
     return cleaned.substring(0, cleaned.offsetByCodePoints(0, max - 1)).trimEnd() + "…"
 }
+
+/**
+ * A client-chosen [url] (or image URL) made safe to store and render: strips
+ * control, bidi/format and line-break characters and caps the length to [max],
+ * preventing multi-line prompt spoofing and oversized metadata.
+ */
+fun sanitizeAppUrl(url: String, max: Int = APP_URL_MAX): String = sanitizeAppName(url, max)
 
 /**
  * A single query-string value form-decoded exactly once: '+' means a space

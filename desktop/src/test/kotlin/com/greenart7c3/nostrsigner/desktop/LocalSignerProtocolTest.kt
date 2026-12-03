@@ -67,6 +67,8 @@ class LocalSignerProtocolTest {
         )
         val requestSentWithoutHello = """{"id":"1","method":"get_public_key","params":[]}"""
         assertNull(LocalSignerProtocol.parseHello(requestSentWithoutHello))
+        assertNull("a malformed request with id but no method is not a hello", LocalSignerProtocol.parseHello("""{"id":"1"}"""))
+        assertNull("a malformed object with null id is not a hello", LocalSignerProtocol.parseHello("""{"id":null}"""))
     }
 
     @Test
@@ -148,6 +150,26 @@ class LocalSignerProtocolTest {
         }
         val withoutCreatedAt = """{"kind":1,"content":"hi","tags":[]}"""
         assertEquals(LocalSignerProtocol.INVALID_PARAMS, codeOfCall("sign_event", """[$withoutCreatedAt,"$pub"]"""))
+        listOf(
+            """{"kind":"1","content":"hi","tags":[],"created_at":1700000000}""",
+            """{"kind":-1,"content":"hi","tags":[],"created_at":1700000000}""",
+            """{"kind":1.5,"content":"hi","tags":[],"created_at":1700000000}""",
+            """{"kind":1,"content":123,"tags":[],"created_at":1700000000}""",
+            """{"kind":1,"content":"hi","tags":"bad","created_at":1700000000}""",
+            """{"kind":1,"content":"hi","tags":[[1]],"created_at":1700000000}""",
+            """{"kind":1,"content":"hi","tags":[],"created_at":"1700000000"}""",
+        ).forEach { badTemplate ->
+            assertEquals("invalid template field type: $badTemplate", LocalSignerProtocol.INVALID_PARAMS, codeOfCall("sign_event", """[$badTemplate,"$pub"]"""))
+        }
+    }
+
+    @Test
+    fun nip44v3ParamsAreValidatedInToCall() {
+        val valid = call("nip44v3_encrypt", """["$pub",1059,"dm","aGk=","$pub"]""")
+        assertEquals(listOf(pub, "1059", "dm", "aGk="), valid.params)
+        assertEquals("non-numeric kind fails in toCall", LocalSignerProtocol.INVALID_PARAMS, codeOfCall("nip44v3_encrypt", """["$pub","dm","dm","aGk=","$pub"]"""))
+        assertEquals("boolean kind fails in toCall", LocalSignerProtocol.INVALID_PARAMS, codeOfCall("nip44v3_encrypt", """["$pub",true,"dm","aGk=","$pub"]"""))
+        assertEquals("numeric scope is rejected", LocalSignerProtocol.INVALID_PARAMS, codeOfCall("nip44v3_encrypt", """["$pub",1059,42,"aGk=","$pub"]"""))
     }
 
     @Test
@@ -195,6 +217,11 @@ class LocalSignerProtocolTest {
         listOf(LocalSignerProtocol.NOT_LOGGED_IN_MESSAGE, PendingErrors.APPLICATION_REMOVED, PendingErrors.ACCOUNT_REMOVED, PendingErrors.CONNECTION_REVOKED).forEach {
             assertEquals("$it ends the login", LocalSignerProtocol.NOT_LOGGED_IN, LocalSignerProtocol.codeFor(it))
         }
+        assertEquals(
+            "removing the pre-selected account while a login prompt waits is declined, not 'not logged in'",
+            LocalSignerProtocol.USER_DECLINED,
+            LocalSignerProtocol.codeFor(PendingErrors.ACCOUNT_REMOVED, isLogin = true),
+        )
         assertEquals(LocalSignerProtocol.INTERNAL_ERROR, LocalSignerProtocol.codeFor("signer locked"))
     }
 }

@@ -103,10 +103,13 @@ class NostrConnectUriTest {
                 listOf(
                     RequestedPermission("sign_event", 1),
                     RequestedPermission("sign_event", null),
+                    RequestedPermission("SIGN_EVENT", null),
                     RequestedPermission("nip44_encrypt", null),
                     RequestedPermission("nip", 4),
                     RequestedPermission("nip", 99999),
+                    RequestedPermission("NIP", 99999),
                     RequestedPermission("nip", null),
+                    RequestedPermission("NIP", null),
                 ),
             ) { it == 4 },
         )

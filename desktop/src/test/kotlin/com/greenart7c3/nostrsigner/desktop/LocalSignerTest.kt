@@ -1,5 +1,6 @@
 package com.greenart7c3.nostrsigner.desktop
 
+import com.greenart7c3.nostrsigner.common.APP_URL_MAX
 import com.greenart7c3.nostrsigner.common.AmberJson
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.desktop.core.AccountManager
@@ -8,6 +9,7 @@ import com.greenart7c3.nostrsigner.desktop.core.DesktopAccount
 import com.greenart7c3.nostrsigner.desktop.core.LocalSigner
 import com.greenart7c3.nostrsigner.desktop.core.LocalSignerProtocol
 import com.greenart7c3.nostrsigner.desktop.core.PendingBunkerRequest
+import com.greenart7c3.nostrsigner.desktop.core.PendingErrors
 import com.greenart7c3.nostrsigner.desktop.core.RememberType
 import com.greenart7c3.nostrsigner.desktop.core.SettingsStore
 import com.greenart7c3.nostrsigner.desktop.core.TRANSPORT_SOCKET
@@ -544,5 +546,140 @@ class LocalSignerTest {
         assertEquals("pong", c.reply().get("result").asText())
         c.call("c", "ping", current.hexKey)
         assertEquals("only the picked account is logged in", LocalSignerProtocol.NOT_LOGGED_IN, errorCode(c.reply()))
+    }
+
+    @Test
+    fun malformedFirstLineWithIdIsNotSwallowedAsHello() {
+        val c = client(null)
+        c.write("""{"id":"first"}""")
+        val reply = c.reply()
+        assertEquals("first", reply.get("id").asText())
+        assertEquals(LocalSignerProtocol.INVALID_REQUEST, errorCode(reply))
+    }
+
+    @Test
+    fun reLoginAfterDisconnectingLastAccountIssuesAFreshSecret() = runBlocking {
+        val account = newAccount()
+        val name = uniqueName()
+        val c = client(name)
+        val firstSecret = logIn(c, name, account, id = "pk1").get("secret").asText()
+
+        c.call("bye", "disconnect", account.hexKey)
+        assertEquals("true", c.reply().get("result").asText())
+
+        val secondReply = logIn(c, name, account, id = "pk2")
+        val secondSecret = secondReply.get("secret")?.asText()
+        assertTrue("re-login after revoking the only login issues a fresh secret", secondSecret != null && secondSecret.length == 64 && secondSecret != firstSecret)
+
+        val stale = client(name, firstSecret)
+        stale.call("p", "ping", account.hexKey)
+        assertEquals("the revoked secret is never resurrected", LocalSignerProtocol.NOT_LOGGED_IN, errorCode(stale.reply()))
+
+        val fresh = client(name, secondSecret)
+        fresh.call("p", "ping", account.hexKey)
+        assertEquals("pong", fresh.reply().get("result").asText())
+    }
+
+    @Test
+    fun concurrentLoginsAroundDisconnectDoNotSplitSecrets() = runBlocking {
+        val a = newAccount()
+        val b = newAccount()
+        val cAcc = newAccount()
+        val name = uniqueName()
+        val c = client(name)
+        val secret = logIn(c, name, a, id = "pk-a").get("secret").asText()
+
+        c.call("pk-1", "get_public_key")
+        val firstPrompt = awaitPending(SignerType.CONNECT, name)
+        c.call("bye", "disconnect", a.hexKey)
+        assertEquals("true", c.reply().get("result").asText())
+
+        c.call("pk-2", "get_public_key")
+        val secondPrompt = withTimeout(10.seconds) {
+            AmberDesktop.engine.pending.first { list -> list.count { it.type == SignerType.CONNECT && it.appName == name } == 2 }
+                .first { it.type == SignerType.CONNECT && it.appName == name && it.queueKey != firstPrompt.queueKey }
+        }
+
+        AmberDesktop.engine.approve(secondPrompt, RememberType.NEVER, accountNpub = b.npub).join()
+        val reply2 = c.reply()
+        assertEquals(b.hexKey, reply2.get("result").asText())
+        AmberDesktop.engine.approve(firstPrompt, RememberType.NEVER, accountNpub = cAcc.npub).join()
+        val reply1 = c.reply()
+        assertEquals(cAcc.hexKey, reply1.get("result").asText())
+
+        val later = client(name, secret)
+        listOf(b, cAcc).forEach { acc ->
+            later.call("p-${acc.hexKey.take(4)}", "ping", acc.hexKey)
+            assertEquals("both accounts stay under the same secret", "pong", later.reply().get("result").asText())
+        }
+    }
+
+    @Test
+    fun helloUrlAndImageAreSanitized() = runBlocking {
+        val account = newAccount()
+        val name = uniqueName()
+        val c = client(null)
+        val evilUrl = "https://tool.example\nSpoofed\u202Eline/" + "a".repeat(400)
+        val evilImage = "https://tool.example/icon.png\nInjected"
+        c.write(
+            JsonObject(
+                linkedMapOf(
+                    "client" to JsonPrimitive(name),
+                    "url" to JsonPrimitive(evilUrl),
+                    "image" to JsonPrimitive(evilImage),
+                ),
+            ).toString(),
+        )
+        c.call("pk", "get_public_key")
+        val connect = awaitPending(SignerType.CONNECT, name)
+        assertTrue("url has no newlines or bidi overrides", '\n' !in connect.appUrl && '\u202E' !in connect.appUrl)
+        assertTrue("url length is bounded", connect.appUrl.length <= APP_URL_MAX)
+        assertTrue("image has no newlines", '\n' !in connect.appIcon)
+        AmberDesktop.engine.approve(connect, RememberType.NEVER, accountNpub = account.npub).join()
+        assertEquals(account.hexKey, c.reply().get("result").asText())
+    }
+
+    @Test
+    fun reLoginOverridesAPreviouslyDeniedPermission() = runBlocking {
+        val account = newAccount()
+        val name = uniqueName()
+        val c = connected(name, account)
+
+        c.call("deny", "sign_event", note, account.hexKey)
+        AmberDesktop.engine.reject(awaitPending(SignerType.SIGN_EVENT, name), RememberType.ALWAYS).join()
+        assertEquals(LocalSignerProtocol.USER_DECLINED, errorCode(c.reply()))
+
+        val asked = JsonArray(listOf(JsonObject(mapOf("type" to JsonPrimitive("sign_event"), "kind" to JsonPrimitive(1)))))
+        c.call("relogin", "get_public_key", asked)
+        val connect = awaitPending(SignerType.CONNECT, name)
+        AmberDesktop.engine.approve(connect, RememberType.NEVER, grantedPermissions = connect.requestedPermissions, signPolicy = 1, accountNpub = account.npub).join()
+        assertEquals(account.hexKey, c.reply().get("result").asText())
+
+        c.call("after", "sign_event", note, account.hexKey)
+        assertTrue("the newly granted permission replaces the old denial", Event.fromJson(c.reply().get("result").toString()).verify())
+    }
+
+    @Test
+    fun removingStartAccountWhileLoginWaitsAnswersDeclined() = runBlocking {
+        val account = newAccount()
+        SettingsStore.update { it.copy(currentAccount = account.npub) }
+        val name = uniqueName()
+        val c = client(name)
+        c.call("pk", "get_public_key")
+        val connect = awaitPending(SignerType.CONNECT, name)
+        assertEquals(account.npub, connect.account.npub)
+        AmberDesktop.engine.dropPending(PendingErrors.ACCOUNT_REMOVED) { it.account.npub == account.npub }
+        assertEquals(LocalSignerProtocol.USER_DECLINED, errorCode(c.reply()))
+    }
+
+    @Test
+    fun invalidTemplateAndNip44v3KindFailBeforeLoginCheck() {
+        val stranger = client(uniqueName())
+        val pub = KeyPair().pubKey.toHexKey()
+        val badTemplate = AmberJson.parse("""{"kind":"1","content":"x","tags":[],"created_at":1700000000}""")
+        stranger.call("s", "sign_event", badTemplate, pub)
+        assertEquals(LocalSignerProtocol.INVALID_PARAMS, errorCode(stranger.reply()))
+        stranger.call("v3", "nip44v3_encrypt", pub, "not-a-number", "dm", "aGk=", pub)
+        assertEquals(LocalSignerProtocol.INVALID_PARAMS, errorCode(stranger.reply()))
     }
 }

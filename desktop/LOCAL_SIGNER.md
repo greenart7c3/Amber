@@ -111,11 +111,12 @@ including an npub, is error `3`.
 {"client":"ngit","url":"https://ngit.dev","image":"https://ngit.dev/icon.png","secret":"<secret from the first login>"}
 ```
 
-`client`, `url` and `image` are shown in the login prompt and under
-Applications, and are never used for decisions; [the secret](#the-tool-secret)
-identifies the tool. Only the first line can be a hello: one sent after a
-request is answered as an invalid request. If a client skips it and sends a
-request straight away, Amber treats it as an unnamed client ("Local client").
+`client` and `url` are shown in the login prompt and under Applications
+(`image` is saved on the app record), and none of them are used for decisions;
+[the secret](#the-tool-secret) identifies the tool. Only the first line can be
+a hello: one sent after a request is answered as an invalid request. If a client
+skips it and sends a request straight away, Amber treats it as an unnamed client
+("Local client").
 
 **Request:**
 
@@ -254,13 +255,13 @@ are scoped by context kind only, not by the scope string.
 **Pending requests** expire after 10 minutes. If one is dropped instead of
 being answered, the tool still gets a reply:
 
-| Reason                           | Error                                    |
-| -------------------------------- | ---------------------------------------- |
-| Expired                          | `5` "request expired"                    |
-| App deleted, or `disconnect`     | `4`                                      |
-| Account removed from Amber       | `4` "account removed"                    |
-| Amber locked                     | `10` "signer locked"                     |
-| Sending side closed              | `10` "connection closed before approval" |
+| Reason                           | Error                                                            |
+| -------------------------------- | ---------------------------------------------------------------- |
+| Expired                          | `5` "request expired"                                            |
+| App deleted, or `disconnect`     | `4`                                                              |
+| Account removed from Amber       | `4` "account removed" (`5` for a waiting `get_public_key` login) |
+| Amber locked                     | `10` "signer locked"                                             |
+| Sending side closed              | `10` "connection closed before approval"                         |
 
 If the tool disconnects, or closes its sending side, its pending prompts are
 removed. Other tools' prompts stay.
@@ -299,10 +300,10 @@ typo gets code 1, 2 or 3 even while Amber is locked. Every other request,
 - **Nothing signs without your approval.** Any process running as you can
   connect, but it only gets what you approve, or what an earlier "remember"
   choice allows for its secret.
-- **Abuse is bounded.** Per-sender rate limiting and bounded message buffers
-  guard the shared request engine, and a request from a tool that isn't logged
-  in is answered once without a prompt, so a looping or hostile client cannot
-  make Amber spin up unbounded work.
+- **Abuse is bounded.** Bounded 1 MiB message buffers guard the socket reader,
+  and a request from a tool that isn't logged in is answered once without a
+  prompt, so a looping or hostile client cannot make Amber spin up unbounded
+  work.
 - **Keys never leave Amber.** Tools get signatures, ciphertexts and plaintexts,
   never keys.
 - **Locked means locked.** While the passphrase lock is on, key material isn't

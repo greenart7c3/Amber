@@ -1,10 +1,12 @@
 package com.greenart7c3.nostrsigner.desktop.core
 
 import com.greenart7c3.nostrsigner.common.AmberJson
+import com.greenart7c3.nostrsigner.common.NIP44V3_KIND_REQUIRED
 import com.greenart7c3.nostrsigner.common.RequestedPermission
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.asJsonObjectOrNull
 import com.greenart7c3.nostrsigner.common.grantingPermissions
+import com.greenart7c3.nostrsigner.common.isHexPubKey as isLowercaseHexPubKey
 import com.greenart7c3.nostrsigner.common.nip44v3SignerTypes
 import com.greenart7c3.nostrsigner.common.relays.LocalRelayServer
 import com.greenart7c3.nostrsigner.common.stringValueOrNull
@@ -67,7 +69,7 @@ object LocalSignerProtocol {
 
     val supportedMethods: List<String> = methods.keys.toList()
 
-    private val HEX_PUBKEY = Regex("[0-9a-f]{64}")
+    private const val NIP44V3_CONTEXT_KIND_PARAM = 1
 
     private val SIGN_EVENT_TEMPLATE_FIELDS = setOf("kind", "content", "tags", "created_at")
 
@@ -120,7 +122,7 @@ object LocalSignerProtocol {
     /** The client's reply to [handshake], or null when it skipped straight to a request. */
     fun parseHello(line: String): ClientHello? {
         val node = readObject(line)
-        if ("method" in node) return null
+        if ("method" in node || "id" in node) return null
         return ClientHello(
             name = node["client"].stringValueOrNull()?.trim().orEmpty(),
             secret = node["secret"].stringValueOrNull()?.takeIf { it.isNotBlank() },
@@ -134,8 +136,7 @@ object LocalSignerProtocol {
         val idNode = node["id"]
         val id = when {
             idNode == null || idNode is JsonNull -> throw RpcException(INVALID_REQUEST, "missing id")
-            idNode.stringValueOrNull() != null || idNode.isNumber() -> (idNode as JsonPrimitive).content
-            else -> throw RpcException(INVALID_REQUEST, "invalid id")
+            else -> idNode.validRequestId() ?: throw RpcException(INVALID_REQUEST, "invalid id")
         }
         val method = node["method"].stringValueOrNull()
             ?: throw RpcException(INVALID_REQUEST, "missing method")
@@ -152,17 +153,19 @@ object LocalSignerProtocol {
      * else null, the id NIP-5F gives errors that can't be matched to a request.
      */
     fun idOf(line: String): String? = runCatching {
-        AmberJson.parse(line).asJsonObjectOrNull()?.get("id")
-            ?.takeIf { it.stringValueOrNull() != null || it.isNumber() }
-            ?.let { (it as JsonPrimitive).content }
+        AmberJson.parse(line).asJsonObjectOrNull()?.get("id").validRequestId()
     }.getOrNull()
+
+    private fun JsonElement?.validRequestId(): String? = this
+        ?.takeIf { it.stringValueOrNull() != null || it.isNumber() }
+        ?.let { (it as JsonPrimitive).content }
 
     private fun JsonElement.isNumber(): Boolean = this is JsonPrimitive && !isString && this !is JsonNull && content.toBigDecimalOrNull() != null
 
     private fun JsonElement.isIntegralNumber(): Boolean = isNumber() && (this as JsonPrimitive).content.toBigIntegerOrNull() != null
 
     /** Whether [value] is a pubkey as NIP-5F writes them: 64 lowercase hex characters. */
-    fun isHexPubKey(value: String): Boolean = HEX_PUBKEY.matches(value)
+    fun isHexPubKey(value: String): Boolean = isLowercaseHexPubKey(value)
 
     fun toCall(rpc: Rpc): Call {
         val shape = methods[rpc.method] ?: throw RpcException(METHOD_NOT_SUPPORTED, "method not supported: ${rpc.method}")
@@ -170,7 +173,7 @@ object LocalSignerProtocol {
         val arity = shape.paramsBeforeAccount
         val accountSlots = if (shape.accountParam == AccountParam.OPTIONAL) 0..1 else 1..1
         invalidParamsUnless(rpc.params.size - arity in accountSlots) { "${rpc.method} takes $arity param(s) plus the account's pubkey" }
-        val params = rpc.params.take(arity).map { param -> paramText(shape.type, rpc.method, param) }
+        val params = rpc.params.take(arity).mapIndexed { index, param -> paramText(shape.type, rpc.method, index, param) }
         invalidParamsUnless(shape.type !in peerPubKeyTypes || isHexPubKey(params.first())) { "the peer's pubkey must be 64 lowercase hex characters" }
         val account = rpc.params.getOrNull(arity)?.let(::accountParam)
         return Call(shape.type, rpc.method, params, account)
@@ -183,12 +186,21 @@ object LocalSignerProtocol {
     private fun accountParam(node: JsonElement): String = node.stringValueOrNull()?.takeIf(::isHexPubKey)
         ?: throw RpcException(INVALID_PARAMS, "the account must be a pubkey of 64 lowercase hex characters")
 
-    private fun paramText(type: SignerType, method: String, param: JsonElement): String = when {
+    private fun paramText(type: SignerType, method: String, index: Int, param: JsonElement): String = when {
         type == SignerType.SIGN_EVENT -> eventTemplate(param).toString()
+        type in nip44v3SignerTypes && index == NIP44V3_CONTEXT_KIND_PARAM -> nip44v3KindParam(param)
         param.stringValueOrNull() != null -> param.stringValueOrNull()!!
-        param.isIntegralNumber() && type in nip44v3SignerTypes -> (param as JsonPrimitive).content
         param is JsonObject && type == SignerType.DECRYPT_ZAP_EVENT -> param.toString()
         else -> throw RpcException(INVALID_PARAMS, "invalid params for $method")
+    }
+
+    private fun nip44v3KindParam(param: JsonElement): String {
+        val text = when {
+            param.isIntegralNumber() -> (param as JsonPrimitive).content
+            param.stringValueOrNull() != null -> param.stringValueOrNull()!!
+            else -> throw RpcException(INVALID_PARAMS, NIP44V3_KIND_REQUIRED)
+        }
+        return text.toIntOrNull()?.toString() ?: throw RpcException(INVALID_PARAMS, NIP44V3_KIND_REQUIRED)
     }
 
     private fun eventTemplate(param: JsonElement): JsonObject {
@@ -196,8 +208,18 @@ object LocalSignerProtocol {
         if (template.keys != SIGN_EVENT_TEMPLATE_FIELDS) {
             throw RpcException(INVALID_PARAMS, "the event template has exactly kind, content, tags and created_at")
         }
+        val kind = template["kind"]?.takeIf { it.isIntegralNumber() }?.let { (it as JsonPrimitive).content.toIntOrNull() }
+        val createdAt = template["created_at"]?.takeIf { it.isIntegralNumber() }?.let { (it as JsonPrimitive).content.toLongOrNull() }
+        invalidParamsUnless(kind != null && kind >= 0) { "the event template kind must be a non-negative integer" }
+        invalidParamsUnless(template["content"]?.stringValueOrNull() != null) { "the event template content must be a string" }
+        invalidParamsUnless(createdAt != null) { "the event template created_at must be an integer" }
+        invalidParamsUnless(isValidTags(template["tags"])) { "the event template tags must be an array of string arrays" }
         return template
     }
+
+    private fun isValidTags(node: JsonElement?): Boolean = (node as? JsonArray)?.all { tag ->
+        tag is JsonArray && tag.all { it.stringValueOrNull() != null }
+    } == true
 
     private fun loginCall(rpc: Rpc): Call {
         if (rpc.params.size > 1) throw RpcException(INVALID_PARAMS, "get_public_key takes only the permissions it asks for")
@@ -273,12 +295,14 @@ object LocalSignerProtocol {
 
     /**
      * Code for an engine-side error answer: declined for a rejection or a prompt left to
-     * expire; not logged in when the login went away while the request waited (the app or
+     * expire (and for a `get_public_key` login whose pre-selected account was removed); not
+     * logged in when the login went away while an account-bound request waited (the app or
      * the account was removed, or the client disconnected); internal for the rest (lock, ...).
      */
-    fun codeFor(engineError: String): Int = when (engineError) {
+    fun codeFor(engineError: String, isLogin: Boolean = false): Int = when (engineError) {
         USER_REJECTED, PendingErrors.REQUEST_EXPIRED -> USER_DECLINED
-        NOT_LOGGED_IN_MESSAGE, PendingErrors.APPLICATION_REMOVED, PendingErrors.ACCOUNT_REMOVED, PendingErrors.CONNECTION_REVOKED -> NOT_LOGGED_IN
+        PendingErrors.ACCOUNT_REMOVED -> if (isLogin) USER_DECLINED else NOT_LOGGED_IN
+        NOT_LOGGED_IN_MESSAGE, PendingErrors.APPLICATION_REMOVED, PendingErrors.CONNECTION_REVOKED -> NOT_LOGGED_IN
         else -> INTERNAL_ERROR
     }
 }

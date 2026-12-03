@@ -217,6 +217,10 @@ class AppLookup(private val apps: StateFlow<List<AppWithPermissions>>) {
 
     fun getBySecret(secret: String): AppWithPermissions? = apps.value.firstOrNull { constantTimeEquals(it.app.secret, secret) && it.app.useSecret }
 
+    fun socketAppsBySecretHash(hash: String): List<AppWithPermissions> = apps.value.filter { it.app.isLocalSocket && constantTimeEquals(it.app.socketSecretHash, hash) }
+
+    fun activeSocketAppBySecretHash(hash: String): AppWithPermissions? = socketAppsBySecretHash(hash).firstOrNull { !it.app.isExpired() }
+
     fun getPermission(key: String, type: String, kind: Int? = null): AppPermissionRecord? = getByKey(key)?.permissions?.firstOrNull {
         it.type == type && it.kind == kind
     }

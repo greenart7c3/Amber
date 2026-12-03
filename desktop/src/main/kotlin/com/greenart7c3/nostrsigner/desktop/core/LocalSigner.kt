@@ -30,6 +30,7 @@ import java.nio.file.attribute.PosixFilePermissions
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -38,26 +39,27 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * NIP-5F local signer: serves CLI tools (nak, ngit, agents, ...) on a Unix
  * domain socket at `~/.local/share/nostr/signer.sock`, without relays.
  *
  * Every client goes through the same permission system and approval UI as a
- * NIP-46 connection ([BunkerEngine]): an unknown client first gets a connect
- * approval, which creates a [TRANSPORT_SOCKET] app, and its requests are then
- * auto-accepted, auto-rejected or queued per its stored permissions. Only the
- * transport differs: answers go straight back over the socket.
+ * NIP-46 connection ([BunkerEngine]): logging in creates a [TRANSPORT_SOCKET]
+ * app in the account the user picks, and the client's requests as that account
+ * are then auto-accepted, auto-rejected or queued per its stored permissions.
+ * Only the transport differs: answers go straight back over the socket.
  *
- * Like NIP-55, a tool is approved through `get_public_key` (the account
- * picked in the approval is the key it gets); other calls from a tool that
- * is not approved are refused. The approval hands the tool a random secret
- * (stored only as a hash). The name a tool gives is just a label: on a new
- * connection it is recognized only by sending that secret in its hello, so
- * another program cannot claim an approved tool's permissions. Within the
- * connection that was approved it stays recognized either way.
+ * Like NIP-55, `get_public_key` is the login: it always asks the user to pick
+ * an account, and logging in to another one adds it. Every other request names
+ * its account, and one the client is not logged in to is refused without a
+ * prompt, the same whether or not the account exists. The first login hands
+ * the tool a random secret (stored only as a hash) that covers all its
+ * logins. The name a tool gives is just a label: it is recognized only by
+ * sending that secret in its hello, so another program cannot claim a
+ * logged-in tool's permissions.
  *
  * Access: the socket and its directory are owner-only, and on Linux/macOS a
  * peer running as another OS user is dropped. AF_UNIX also works on
@@ -196,19 +198,40 @@ object LocalSigner {
     private class ClientSession(val id: String, val channel: SocketChannel) {
         @Volatile var name: String = ""
 
+        @Volatile var url: String = ""
+
+        @Volatile var image: String = ""
+
         @Volatile var inputClosed = false
 
         @Volatile var secret: String? = null
+            private set
+
+        private var issuedSecret: String? = null
+
+        private val issuedSecretSent = AtomicBoolean()
 
         val secretHash: String? get() = secret?.let(::hashSecret)
-
-        val appsApprovedOnThisConnection: MutableSet<String> = ConcurrentHashMap.newKeySet()
-
-        val appResolutionMutex = Mutex()
 
         private val writeLock = Any()
 
         val displayName: String get() = name.ifBlank { "Local client" }
+
+        fun presented(hello: LocalSignerProtocol.ClientHello) {
+            name = sanitizeAppName(hello.name)
+            url = hello.url
+            image = hello.image
+            secret = hello.secret
+        }
+
+        @Synchronized
+        fun issueSecret(): LoginSecret = LoginSecret(issuedSecret ?: newSecret().also { issuedSecret = it }, issued = true)
+
+        @Synchronized
+        fun loggedInWith(login: LoginSecret): String? {
+            secret = login.value
+            return login.value.takeIf { login.issued && issuedSecretSent.compareAndSet(false, true) }
+        }
 
         fun send(line: String) {
             synchronized(writeLock) {
@@ -232,6 +255,8 @@ object LocalSigner {
         fun owns(req: PendingBunkerRequest) = req.request.id.startsWith("socket-$id-")
     }
 
+    private class LoginSecret(val value: String, val issued: Boolean)
+
     @Suppress("NoComments")
     private fun serve(session: ClientSession) {
         try {
@@ -246,8 +271,7 @@ object LocalSigner {
                     first = false
                     val hello = runCatching { LocalSignerProtocol.parseHello(line) }.getOrNull()
                     if (hello != null) {
-                        session.name = sanitizeAppName(hello.name)
-                        session.secret = hello.secret
+                        session.presented(hello)
                         continue
                     }
                 }
@@ -263,7 +287,7 @@ object LocalSigner {
             AmberDesktop.engine.dropPending(CLOSED_BEFORE_APPROVAL, session::owns)
             runBlocking { inFlight.joinAll() }
         } catch (_: LineTooLongException) {
-            session.trySend(LocalSignerProtocol.failure("", LocalSignerProtocol.INVALID_REQUEST, "line too long"))
+            session.trySend(LocalSignerProtocol.failure(null, LocalSignerProtocol.INVALID_REQUEST, "line too long"))
         } catch (e: Exception) {
             AmberLogger.d("LocalSigner", "Client ${session.id} ended: ${e.message}")
         } finally {
@@ -306,80 +330,96 @@ object LocalSigner {
         session.trySend(reply)
     }
 
-    private suspend fun execute(session: ClientSession, rpc: LocalSignerProtocol.Rpc): Pair<kotlinx.serialization.json.JsonElement, String?> {
+    private suspend fun execute(session: ClientSession, rpc: LocalSignerProtocol.Rpc): Pair<JsonElement, String?> {
         val call = LocalSignerProtocol.toCall(rpc)
-
         if (PassphraseLock.isLocked()) throw RpcException(LocalSignerProtocol.INTERNAL_ERROR, "signer locked")
-        val accounts = AmberDesktop.accounts()
-        if (accounts.isEmpty()) throw RpcException(LocalSignerProtocol.KEY_NOT_FOUND, "no accounts")
-        val target = call.account?.let { requested ->
-            val npub = LocalSignerProtocol.npubOf(requested) ?: throw RpcException(LocalSignerProtocol.KEY_NOT_FOUND, "unknown account")
-            accounts.firstOrNull { it.npub == npub } ?: throw RpcException(LocalSignerProtocol.KEY_NOT_FOUND, "unknown account")
+        return when (call.type) {
+            SignerType.GET_PUBLIC_KEY -> logIn(session, call)
+            SignerType.PING -> {
+                call.account?.let { loggedInApp(session, it) }
+                JsonPrimitive("pong") to null
+            }
+            SignerType.LOGOUT -> {
+                disconnect(session, call.requiredAccount())
+                JsonPrimitive(true) to null
+            }
+            else -> {
+                val (acc, app) = loggedInApp(session, call.requiredAccount())
+                AmberDesktop.store(acc.npub).addLog("socket", "local-signer", "${call.method} from ${session.displayName}")
+                evaluate(session, rpc.id, call, acc, app) to null
+            }
         }
+    }
 
-        val (acc, app, newSecret) = session.appResolutionMutex.withLock {
-            resolveOrConnect(session, accounts, target, canConnect = call.type == SignerType.GET_PUBLIC_KEY)
+    private fun LocalSignerProtocol.Call.requiredAccount(): String = account ?: throw RpcException(LocalSignerProtocol.INVALID_PARAMS, "$method needs the account's pubkey")
+
+    private fun notLoggedIn() = RpcException(LocalSignerProtocol.NOT_LOGGED_IN, LocalSignerProtocol.NOT_LOGGED_IN_MESSAGE)
+
+    private suspend fun accountOf(pubkey: String): DesktopAccount? = AmberDesktop.accounts().firstOrNull { it.hexKey == pubkey }
+
+    private fun socketAppsOf(store: AccountStore, session: ClientSession): List<AppWithPermissions> {
+        val hash = session.secretHash ?: return emptyList()
+        return store.apps.value.filter { it.app.isLocalSocket && constantTimeEquals(it.app.socketSecretHash, hash) }
+    }
+
+    private fun findApp(store: AccountStore, session: ClientSession): AppWithPermissions? = socketAppsOf(store, session).firstOrNull { !it.app.isExpired() }
+
+    private suspend fun loggedInApp(session: ClientSession, pubkey: String): Pair<DesktopAccount, AppWithPermissions> {
+        val acc = accountOf(pubkey) ?: throw notLoggedIn()
+        val app = findApp(AmberDesktop.store(acc.npub), session) ?: throw notLoggedIn()
+        return acc to app
+    }
+
+    private suspend fun isKnownSecret(secret: String): Boolean {
+        val hash = hashSecret(secret)
+        return AmberDesktop.accounts().any { acc ->
+            AmberDesktop.store(acc.npub).apps.value.any { it.app.isLocalSocket && !it.app.isExpired() && constantTimeEquals(it.app.socketSecretHash, hash) }
         }
+    }
+
+    private suspend fun disconnect(session: ClientSession, pubkey: String) {
+        val acc = accountOf(pubkey) ?: return
         val store = AmberDesktop.store(acc.npub)
-        store.addLog("socket", "local-signer", "${call.method} from ${session.displayName}")
-
-        return evaluate(session, rpc.id, call, acc, app) to newSecret
+        val apps = socketAppsOf(store, session)
+        if (apps.isEmpty()) return
+        val keys = apps.map { it.app.key }.toSet()
+        keys.forEach(store::delete)
+        store.addLog("socket", "local-signer", "disconnect from ${session.displayName}")
+        AmberDesktop.engine.dropPending(LocalSignerProtocol.NOT_LOGGED_IN_MESSAGE) { it.account.npub == acc.npub && it.localKey in keys }
     }
 
-    private fun findApp(store: AccountStore, session: ClientSession): AppWithPermissions? {
-        val unexpiredSocketApps = store.apps.value.filter { it.app.isLocalSocket && !it.app.isExpired() }
-        val hash = session.secretHash
-        return unexpiredSocketApps.firstOrNull { it.app.key in session.appsApprovedOnThisConnection || (hash != null && constantTimeEquals(it.app.socketSecretHash, hash)) }
-    }
-
-    private suspend fun resolveOrConnect(
-        session: ClientSession,
-        accounts: List<DesktopAccount>,
-        target: DesktopAccount?,
-        canConnect: Boolean,
-    ): Triple<DesktopAccount, AppWithPermissions, String?> {
+    private suspend fun logIn(session: ClientSession, call: LocalSignerProtocol.Call): Pair<JsonElement, String?> {
+        val accounts = AmberDesktop.accounts()
         val current = SettingsStore.settings.value.currentAccount
-        val candidates = target?.let { listOf(it) } ?: accounts.sortedByDescending { it.npub == current }
-        for (acc in candidates) {
-            findApp(AmberDesktop.store(acc.npub), session)?.let { return Triple(acc, it, null) }
-        }
-        if (!canConnect) throw RpcException(LocalSignerProtocol.USER_DECLINED, "not approved: call get_public_key first")
-        return connect(session, target ?: candidates.first(), allowAccountSwitch = target == null)
-    }
-
-    private suspend fun connect(
-        session: ClientSession,
-        acc: DesktopAccount,
-        allowAccountSwitch: Boolean,
-    ): Triple<DesktopAccount, AppWithPermissions, String?> {
-        val appKey = "socket:${UUID.randomUUID()}"
-        val issuedNow = if (session.secret == null) newSecret() else null
-        val secret = session.secret ?: issuedNow!!
+        val startOn = accounts.firstOrNull { it.npub == current } ?: accounts.firstOrNull()
+            ?: throw RpcException(LocalSignerProtocol.USER_DECLINED, "no account to pick")
+        val login = session.secret?.takeIf { isKnownSecret(it) }?.let { LoginSecret(it, issued = false) } ?: session.issueSecret()
         val decided = CompletableDeferred<BunkerResponse>()
         queuePrompt(
             session,
             PendingBunkerRequest(
                 request = BunkerRequest(session.uniqueQueueId("connect-${UUID.randomUUID().toString().take(8)}"), "connect", emptyArray()),
                 type = SignerType.CONNECT,
-                account = acc,
-                localKey = appKey,
+                account = startOn,
+                localKey = "socket:${UUID.randomUUID()}",
                 relays = emptyList(),
                 appName = session.displayName,
+                appUrl = session.url,
+                appIcon = session.image,
+                requestedPermissions = call.permissions,
                 result = "ack",
                 expiresAt = TimeUtils.now() + BunkerEngine.PENDING_TTL_SECONDS,
                 responder = { response -> decided.complete(response) },
-                socketSecretHash = hashSecret(secret),
-                allowAccountSwitch = allowAccountSwitch,
+                socketSecretHash = hashSecret(login.value),
+                allowAccountSwitch = true,
             ),
         )
-        decided.await().error?.let { throw RpcException(LocalSignerProtocol.codeFor(it), it) }
-        session.secret = secret
-        session.appsApprovedOnThisConnection += appKey
-
-        for (candidate in AmberDesktop.accounts()) {
-            AmberDesktop.store(candidate.npub).lookup.getByKey(appKey)?.let { return Triple(candidate, it, issuedNow) }
-        }
-        throw RpcException(LocalSignerProtocol.INTERNAL_ERROR, "connection was not saved")
+        val response = decided.await()
+        response.error?.let { throw RpcException(LocalSignerProtocol.codeFor(it), it) }
+        val pubkey = response.result.orEmpty()
+        val acc = accountOf(pubkey) ?: throw RpcException(LocalSignerProtocol.INTERNAL_ERROR, "the login was not saved")
+        AmberDesktop.store(acc.npub).addLog("socket", "local-signer", "get_public_key from ${session.displayName}")
+        return JsonPrimitive(pubkey) to session.loggedInWith(login)
     }
 
     private suspend fun evaluate(
@@ -388,7 +428,7 @@ object LocalSigner {
         call: LocalSignerProtocol.Call,
         acc: DesktopAccount,
         app: AppWithPermissions,
-    ): kotlinx.serialization.json.JsonElement {
+    ): JsonElement {
         val store = AmberDesktop.store(acc.npub)
         val type = call.type
         val request = LocalSignerProtocol.bunkerRequest(session.uniqueQueueId(clientId), call)
@@ -447,7 +487,7 @@ object LocalSigner {
         throw RpcException(LocalSignerProtocol.INVALID_PARAMS, "could not process the request")
     }
 
-    private suspend fun ask(session: ClientSession, req: PendingBunkerRequest): kotlinx.serialization.json.JsonElement {
+    private suspend fun ask(session: ClientSession, req: PendingBunkerRequest): JsonElement {
         val answer = CompletableDeferred<BunkerResponse>()
         queuePrompt(session, req.copy(responder = { response -> answer.complete(response) }))
         val response = answer.await()

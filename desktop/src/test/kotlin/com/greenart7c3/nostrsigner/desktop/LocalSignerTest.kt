@@ -36,6 +36,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
@@ -122,14 +123,19 @@ class LocalSignerTest {
 
     private suspend fun newAccount(): DesktopAccount = AccountManager.addAccount(KeyPair(), name = "socket-${UUID.randomUUID().toString().take(4)}")
 
-    private suspend fun connected(name: String, account: DesktopAccount): TestClient {
-        val c = client(name)
-        c.call("pk", "get_public_key", account.hexKey)
-        AmberDesktop.engine.approve(awaitPending(SignerType.CONNECT, name), RememberType.NEVER).join()
+    private suspend fun logIn(c: TestClient, name: String, account: DesktopAccount, id: String = "pk"): JsonElement {
+        c.call(id, "get_public_key")
+        AmberDesktop.engine.approve(awaitPending(SignerType.CONNECT, name), RememberType.NEVER, accountNpub = account.npub).join()
         val reply = c.reply()
         assertEquals(account.hexKey, reply.get("result").asText())
-        return c
+        return reply
     }
+
+    private suspend fun connected(name: String, account: DesktopAccount): TestClient = client(name).also { logIn(it, name, account) }
+
+    private fun errorCode(reply: JsonElement): Int = reply.get("error").get("code").asInt()
+
+    private val note = AmberJson.parse("""{"kind":1,"content":"x","tags":[],"created_at":1700000000}""")
 
     @Before
     fun startServer() {
@@ -153,7 +159,7 @@ class LocalSignerTest {
         }
         val c = client(uniqueName())
         val methods = c.handshake.get("supported_methods").map { it.asText() }
-        assertTrue("sign_event" in methods && "get_public_key" in methods)
+        assertTrue("sign_event" in methods && "get_public_key" in methods && "disconnect" in methods)
         assertTrue("list_public_keys" !in methods)
     }
 
@@ -192,51 +198,160 @@ class LocalSignerTest {
     }
 
     @Test
-    fun onlyGetPublicKeyGetsAToolApproved() = runBlocking {
+    fun requestsForAnAccountTheClientIsNotLoggedInToAreRefusedWithoutAPrompt() = runBlocking {
         val account = newAccount()
         val name = uniqueName()
         val c = client(name)
-        c.call("s", "sign_event", AmberJson.parse("""{"kind":1,"content":"x","tags":[],"created_at":1700000000}"""), account.hexKey)
-        val reply = c.reply()
-        assertEquals(LocalSignerProtocol.USER_DECLINED, reply.get("error").get("code").asInt())
-        assertTrue(reply.get("error").get("message").asText().contains("get_public_key"))
-        assertTrue("no prompt for an unapproved tool", AmberDesktop.engine.pending.value.none { it.appName == name })
+        c.call("s", "sign_event", note, account.hexKey)
+        val loaded = c.reply()
+        assertEquals(LocalSignerProtocol.NOT_LOGGED_IN, errorCode(loaded))
+        c.call("s2", "sign_event", note, KeyPair().pubKey.toHexKey())
+        val unknown = c.reply()
+        assertEquals("an account Amber does not have reads the same as one the client does not hold", loaded.get("error"), unknown.get("error"))
+        assertTrue("no prompt for a client that is not logged in", AmberDesktop.engine.pending.value.none { it.appName == name })
 
+        c.call("n", "nip44_encrypt", account.hexKey, "hello")
+        assertEquals("there is no default account", LocalSignerProtocol.INVALID_PARAMS, errorCode(c.reply()))
+        c.call("np", "ping", account.npub)
+        assertEquals("an npub is not a pubkey", LocalSignerProtocol.INVALID_PARAMS, errorCode(c.reply()))
         c.call("c", "connect")
-        assertEquals(LocalSignerProtocol.METHOD_NOT_SUPPORTED, c.reply().get("error").get("code").asInt())
+        assertEquals(LocalSignerProtocol.METHOD_NOT_SUPPORTED, errorCode(c.reply()))
     }
 
     @Test
-    fun approvalHandsOutASecretThatAloneIdentifiesTheTool() = runBlocking {
+    fun linesThatCannotBeMatchedToARequestAreAnsweredWithANullId() {
+        val c = client(uniqueName())
+        c.write("not json")
+        val garbage = c.reply()
+        assertTrue(garbage.get("id") is JsonNull)
+        assertEquals(LocalSignerProtocol.INVALID_REQUEST, errorCode(garbage))
+        c.write("""{"client":"a hello after the first line"}""")
+        assertTrue("a late hello is not taken as one", c.reply().get("id") is JsonNull)
+        c.call("p", "ping")
+        assertEquals("the connection carries on", "pong", c.reply().get("result").asText())
+    }
+
+    @Test
+    fun pingChecksALoginWithoutAsking() = runBlocking {
+        val account = newAccount()
+        val name = uniqueName()
+        val stranger = client(uniqueName())
+        stranger.call("up", "ping")
+        assertEquals("without a pubkey it only checks the signer is up", "pong", stranger.reply().get("result").asText())
+        stranger.call("p", "ping", account.hexKey)
+        assertEquals(LocalSignerProtocol.NOT_LOGGED_IN, errorCode(stranger.reply()))
+
+        val c = connected(name, account)
+        c.call("p", "ping", account.hexKey)
+        assertEquals("pong", c.reply().get("result").asText())
+        c.call("x", "ping", KeyPair().pubKey.toHexKey())
+        assertEquals(LocalSignerProtocol.NOT_LOGGED_IN, errorCode(c.reply()))
+        assertTrue(AmberDesktop.engine.pending.value.none { it.appName == name })
+    }
+
+    @Test
+    fun theFirstLoginHandsOutASecretThatAloneIdentifiesTheTool() = runBlocking {
         val account = newAccount()
         val name = uniqueName()
         val first = client(name)
-        first.call("pk", "get_public_key", account.hexKey)
-        AmberDesktop.engine.approve(awaitPending(SignerType.CONNECT, name), RememberType.NEVER).join()
-        val approved = first.reply()
-        assertEquals(account.hexKey, approved.get("result").asText())
+        val approved = logIn(first, name, account)
         val secret = approved.get("secret").asText()
         assertEquals(64, secret.length)
         val app = AmberDesktop.store(account.npub).apps.value.first { it.app.name == name }.app
         assertTrue("only the hash is stored", app.socketSecretHash.length == 64 && app.socketSecretHash != secret)
 
-        first.call("pk2", "get_public_key", account.hexKey)
-        assertTrue("the same connection stays recognized without a second secret", first.reply().get("secret") == null)
-
         val again = client("renamed", secret)
-        again.call("pk", "get_public_key", account.hexKey)
-        assertEquals("a new connection with the secret is matched under any name, without a prompt", account.hexKey, again.reply().get("result").asText())
+        again.call("p", "ping", account.hexKey)
+        assertEquals("a new connection with the secret is logged in under any name", "pong", again.reply().get("result").asText())
 
         val impostor = client(name)
-        impostor.call("s", "sign_event", AmberJson.parse("""{"kind":1,"content":"x","tags":[],"created_at":1700000000}"""), account.hexKey)
-        assertEquals("the same name without the secret is a stranger", LocalSignerProtocol.USER_DECLINED, impostor.reply().get("error").get("code").asInt())
-        impostor.call("pk", "get_public_key", account.hexKey)
+        impostor.call("s", "sign_event", note, account.hexKey)
+        assertEquals("the same name without the secret is a stranger", LocalSignerProtocol.NOT_LOGGED_IN, errorCode(impostor.reply()))
+        impostor.call("pk", "get_public_key")
         AmberDesktop.engine.reject(awaitPending(SignerType.CONNECT, name), RememberType.NEVER).join()
-        assertEquals("only a new approval admits the stranger", LocalSignerProtocol.USER_DECLINED, impostor.reply().get("error").get("code").asInt())
+        assertEquals("only a new login admits the stranger", LocalSignerProtocol.USER_DECLINED, errorCode(impostor.reply()))
 
         val guesser = client(name, "0".repeat(64))
-        guesser.call("s", "sign_event", AmberJson.parse("""{"kind":1,"content":"x","tags":[],"created_at":1700000000}"""), account.hexKey)
-        assertEquals("a made-up secret is refused", LocalSignerProtocol.USER_DECLINED, guesser.reply().get("error").get("code").asInt())
+        guesser.call("s", "sign_event", note, account.hexKey)
+        assertEquals("a made-up secret is refused", LocalSignerProtocol.NOT_LOGGED_IN, errorCode(guesser.reply()))
+        val issued = logIn(guesser, name, account).get("secret").asText()
+        assertTrue("a made-up secret counts as none: logging in issues a real one", issued.length == 64 && issued != "0".repeat(64))
+    }
+
+    @Test
+    fun getPublicKeyAlwaysAsksAndAnotherAccountJoinsUnderTheSameSecret() = runBlocking {
+        val a = newAccount()
+        val b = newAccount()
+        val name = uniqueName()
+        val c = client(name)
+        val secret = logIn(c, name, a).get("secret").asText()
+
+        c.call("pk-again", "get_public_key")
+        val again = awaitPending(SignerType.CONNECT, name)
+        assertTrue("a logged-in client is asked again, with the account picker", again.canSwitchAccount)
+        AmberDesktop.engine.approve(again, RememberType.NEVER, accountNpub = b.npub).join()
+        val added = c.reply()
+        assertEquals(b.hexKey, added.get("result").asText())
+        assertTrue("the secret it has covers the new login too", added.get("secret") == null)
+
+        logIn(c, name, a, id = "pk-same")
+        assertEquals("logging in to an account it holds again adds no second app", 1, AmberDesktop.store(a.npub).apps.value.count { it.app.name == name })
+
+        val later = client(name, secret)
+        listOf(a, b).forEach { account ->
+            later.call("p", "ping", account.hexKey)
+            assertEquals("pong", later.reply().get("result").asText())
+        }
+    }
+
+    @Test
+    fun loginPermissionsAreOfferedWithThePromptAndHelloHintsAreShown() = runBlocking {
+        val account = newAccount()
+        val name = uniqueName()
+        val c = TestClient(null).also { clients += it }
+        c.write("""{"client":"$name","url":"https://tool.example","image":"https://tool.example/icon.png"}""")
+        val asked = JsonArray(listOf(JsonObject(mapOf("type" to JsonPrimitive("sign_event"), "kind" to JsonPrimitive(1)))))
+        c.call("pk", "get_public_key", asked)
+        val connect = awaitPending(SignerType.CONNECT, name)
+        assertEquals("https://tool.example", connect.appUrl)
+        assertEquals("https://tool.example/icon.png", connect.appIcon)
+        assertEquals(listOf("sign_event" to 1), connect.requestedPermissions.map { it.type to it.kind })
+        AmberDesktop.engine.approve(connect, RememberType.NEVER, grantedPermissions = connect.requestedPermissions, signPolicy = 1, accountNpub = account.npub).join()
+        assertEquals(account.hexKey, c.reply().get("result").asText())
+        val app = AmberDesktop.store(account.npub).apps.value.first { it.app.name == name }.app
+        assertEquals("https://tool.example", app.url)
+        assertEquals("https://tool.example/icon.png", app.icon)
+
+        c.call("s", "sign_event", note, account.hexKey)
+        assertTrue("the granted kind signs without a prompt", Event.fromJson(c.reply().get("result").toString()).verify())
+    }
+
+    @Test
+    fun disconnectLogsOutOfOneAccountAndForgetsItsPermissions() = runBlocking {
+        val a = newAccount()
+        val b = newAccount()
+        val name = uniqueName()
+        val c = connected(name, a)
+        logIn(c, name, b, id = "pk-b")
+        c.call("s", "sign_event", note, a.hexKey)
+        awaitPending(SignerType.SIGN_EVENT, name)
+
+        c.call("bye", "disconnect", a.hexKey)
+        val replies = listOf(c.reply(), c.reply()).associateBy { it.get("id").asText() }
+        assertEquals("true", replies.getValue("bye").get("result").asText())
+        assertEquals("a request waiting as that account ends with the login", LocalSignerProtocol.NOT_LOGGED_IN, errorCode(replies.getValue("s")))
+        assertTrue("its app and permissions are gone", AmberDesktop.store(a.npub).apps.value.none { it.app.name == name })
+
+        c.call("pa", "ping", a.hexKey)
+        assertEquals(LocalSignerProtocol.NOT_LOGGED_IN, errorCode(c.reply()))
+        c.call("pb", "ping", b.hexKey)
+        assertEquals("the other login stays", "pong", c.reply().get("result").asText())
+
+        c.call("again", "disconnect", a.hexKey)
+        assertEquals("true", c.reply().get("result").asText())
+        c.call("unknown", "disconnect", KeyPair().pubKey.toHexKey())
+        assertEquals("true", c.reply().get("result").asText())
+        assertTrue(AmberDesktop.engine.pending.value.none { it.appName == name })
     }
 
     @Test
@@ -264,24 +379,6 @@ class LocalSignerTest {
     }
 
     @Test
-    fun accountParamSelectsTheKeyAndUnknownKeysAreReported() = runBlocking {
-        val a = newAccount()
-        val b = newAccount()
-        val name = uniqueName()
-        val c = connected(name, a)
-
-        c.call("pk-b", "get_public_key", b.npub)
-        val connect = awaitPending(SignerType.CONNECT, name)
-        assertEquals("a key not approved yet asks to connect exactly that account", b.npub, connect.account.npub)
-        assertTrue("the connect for a named account cannot switch accounts", !connect.canSwitchAccount)
-        AmberDesktop.engine.approve(connect, RememberType.NEVER).join()
-        assertEquals(b.hexKey, c.reply().get("result").asText())
-
-        c.call("pk-x", "get_public_key", KeyPair().pubKey.toHexKey())
-        assertEquals(LocalSignerProtocol.KEY_NOT_FOUND, c.reply().get("error").get("code").asInt())
-    }
-
-    @Test
     fun droppedRequestsAreAnsweredInsteadOfHanging() = runBlocking {
         val account = newAccount()
         val name = uniqueName()
@@ -303,7 +400,7 @@ class LocalSignerTest {
         val c = connected(name, account)
         c.call("slow", "sign_event", AmberJson.parse("""{"kind":1,"content":"x","tags":[],"created_at":1700000000}"""), account.hexKey)
         awaitPending(SignerType.SIGN_EVENT, name)
-        c.call("fast", "get_public_key", account.hexKey)
+        c.call("fast", "ping", account.hexKey)
         assertEquals("a request behind one waiting for approval does not wait", "fast", c.reply().get("id").asText())
         AmberDesktop.engine.approve(awaitPending(SignerType.SIGN_EVENT, name), RememberType.NEVER).join()
         assertEquals("slow", c.reply().get("id").asText())
@@ -314,11 +411,11 @@ class LocalSignerTest {
         val account = newAccount()
         val name = uniqueName()
         val c = connected(name, account)
-        c.call("pk", "get_public_key", account.hexKey)
+        c.call("p", "ping", account.hexKey)
         c.call("bad", "no_such_method")
         c.channel.shutdownOutput()
         val replies = listOf(c.reply(), c.reply()).associateBy { it.get("id").asText() }
-        assertEquals(account.hexKey, replies.getValue("pk").get("result").asText())
+        assertEquals("pong", replies.getValue("p").get("result").asText())
         assertEquals(LocalSignerProtocol.METHOD_NOT_SUPPORTED, replies.getValue("bad").get("error").get("code").asInt())
     }
 
@@ -441,9 +538,11 @@ class LocalSignerTest {
         assertEquals("the picker starts on the current account", current.npub, connect.account.npub)
         assertTrue(connect.canSwitchAccount)
         AmberDesktop.engine.approve(connect, RememberType.NEVER, accountNpub = picked.npub).join()
-        assertEquals("an unnamed get_public_key answers with the account the user picked", picked.hexKey, c.reply().get("result").asText())
+        assertEquals("get_public_key answers with the account the user picked", picked.hexKey, c.reply().get("result").asText())
 
-        c.call("pk2", "get_public_key")
-        assertEquals("the tool's later requests default to the picked account", picked.hexKey, c.reply().get("result").asText())
+        c.call("p", "ping", picked.hexKey)
+        assertEquals("pong", c.reply().get("result").asText())
+        c.call("c", "ping", current.hexKey)
+        assertEquals("only the picked account is logged in", LocalSignerProtocol.NOT_LOGGED_IN, errorCode(c.reply()))
     }
 }

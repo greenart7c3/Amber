@@ -51,6 +51,7 @@ import com.greenart7c3.nostrsigner.desktop.core.NetworkConnectivity
 import com.greenart7c3.nostrsigner.desktop.core.Notifier
 import com.greenart7c3.nostrsigner.desktop.core.PassphraseLock
 import com.greenart7c3.nostrsigner.desktop.core.PendingBunkerRequest
+import com.greenart7c3.nostrsigner.desktop.core.PendingErrors
 import com.greenart7c3.nostrsigner.desktop.core.RelayConnections
 import com.greenart7c3.nostrsigner.desktop.core.SettingsStore
 import com.greenart7c3.nostrsigner.desktop.core.Strings
@@ -151,7 +152,7 @@ object Session {
     }
 
     suspend fun logout(npub: String) {
-        AmberDesktop.engine.dropPending("account removed") { it.account.npub == npub }
+        AmberDesktop.engine.dropPending(PendingErrors.ACCOUNT_REMOVED) { it.account.npub == npub }
         AmberDesktop.store(npub).deleteAllFiles()
         AccountsStore.delete(npub)
         AmberDesktop.evictAccount(npub)

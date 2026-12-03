@@ -96,6 +96,23 @@ class NostrConnectUriTest {
     }
 
     @Test
+    fun `an already split list drops what grants nothing, as the text form does`() {
+        assertEquals(
+            listOf(RequestedPermission("sign_event", 1), RequestedPermission("nip44_encrypt", null), RequestedPermission("nip", 4)),
+            grantingPermissions(
+                listOf(
+                    RequestedPermission("sign_event", 1),
+                    RequestedPermission("sign_event", null),
+                    RequestedPermission("nip44_encrypt", null),
+                    RequestedPermission("nip", 4),
+                    RequestedPermission("nip", 99999),
+                    RequestedPermission("nip", null),
+                ),
+            ) { it == 4 },
+        )
+    }
+
+    @Test
     fun `a malformed kind in a URI drops its entry rather than asking for every kind`() {
         assertEquals(emptyList<RequestedPermission>(), parse("perms=${enc("nip44v3_decrypt:abc")}").permissions)
     }

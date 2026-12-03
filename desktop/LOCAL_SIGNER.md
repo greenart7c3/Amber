@@ -1,9 +1,11 @@
 # Local socket signer (NIP-5F)
 
 Amber Desktop can sign for command-line tools such as nak, ngit, scripts and AI
-agents over a local Unix domain socket. This follows the NIP-5F draft
-([nostr-protocol/nips#1862](https://github.com/nostr-protocol/nips/pull/1862)),
-with NIP-55's login and account model.
+agents over a local Unix domain socket. It follows NIP-5F, which keeps the wire
+format of the closed draft
+([nostr-protocol/nips#1862](https://github.com/nostr-protocol/nips/pull/1862))
+and adopts NIP-55's account model: a tool logs in with `get_public_key`, where
+you pick the account, then names the account in every request.
 
 You configure every account once in Amber. Any tool on the machine can then use
 them without its own key storage, relay setup or pairing string. Every request
@@ -18,9 +20,8 @@ It's always on: Amber starts the socket at launch.
 - [Session walkthrough](#session-walkthrough)
 - [Message format](#message-format)
 - [Methods](#methods)
-- [Logging in with get_public_key](#logging-in-with-get_public_key)
+- [Logging in](#logging-in)
 - [The tool secret](#the-tool-secret)
-- [Choosing the account](#choosing-the-account)
 - [Approval and permissions](#approval-and-permissions)
 - [Errors](#errors)
 - [Security model](#security-model)
@@ -48,7 +49,8 @@ It's always on: Amber starts the socket at launch.
 | Debug (`./gradlew :desktop:run`) | `~/.local/share/nostr/signer-debug.sock` |
 
 The path is the same on every OS. On Windows `~` is the user profile folder,
-for example `C:\Users\you\.local\share\nostr\signer.sock`.
+for example `C:\Users\you\.local\share\nostr\signer.sock`. Clients should use
+`$NOSTR_SIGNER_SOCKET` instead when it is set.
 
 What happens to the file:
 
@@ -69,14 +71,13 @@ First run of a tool:
 ```
 tool                                      Amber
   |  connect to signer.sock                 |
-  |<-- {"name":"Amber","supported_methods":[...]}      handshake
-  |--> {"client":"nak"}                                 hello
+  |<-- {"name":"Amber","supported_methods":[...]}       handshake
+  |--> {"client":"nak"}                                  hello
   |--> {"id":"1","method":"get_public_key","params":[]}
-  |                                         |  unknown tool → approval prompt
-  |                                         |  you approve and pick an account
+  |                                         |  login prompt: you pick an account
   |<-- {"id":"1","result":"<hex pubkey>","secret":"<64 hex>","error":null}
-  |    (the tool saves the secret)          |
-  |--> {"id":"2","method":"sign_event","params":[{...}]}
+  |    (the tool saves the secret and the pubkey)
+  |--> {"id":"2","method":"sign_event","params":[{...},"<hex pubkey>"]}
   |                                         |  stored permission → sign now
   |                                         |  denied → error 5
   |                                         |  no rule → approval prompt
@@ -87,38 +88,39 @@ Every run after that:
 
 ```
   |<-- {"name":"Amber",...}
-  |--> {"client":"nak","secret":"<saved secret>"}     recognized, no prompt
-  |--> {"id":"1","method":"sign_event","params":[{...}]}
-  |<-- {"id":"1","result":{signed event},"error":null}
+  |--> {"client":"nak","secret":"<saved secret>"}
+  |--> {"id":"1","method":"ping","params":["<hex pubkey>"]}
+  |<-- {"id":"1","result":"pong","error":null}            still logged in
 ```
 
 ## Message format
 
 Each message is one JSON object on one line: UTF-8, ending in `\n`, at most
-1 MiB.
+1 MiB. Public keys are always 64 lowercase hex characters; anything else,
+including an npub, is error `3`.
 
 **Handshake.** Amber sends it first:
 
 ```json
-{"name":"Amber","supported_methods":["get_public_key","sign_event","nip04_encrypt","nip04_decrypt","nip44_encrypt","nip44_decrypt","nip44v3_encrypt","nip44v3_decrypt","decrypt_zap_event","ping"]}
+{"name":"Amber","supported_methods":["get_public_key","sign_event","nip04_encrypt","nip04_decrypt","nip44_encrypt","nip44_decrypt","nip44v3_encrypt","nip44v3_decrypt","decrypt_zap_event","ping","disconnect"]}
 ```
 
-**Hello.** The client's first line:
+**Hello.** The client's first line, every field optional:
 
-```jsonl
-{"client":"nak"}
-{"client":"nak","secret":"<secret from an earlier approval>"}
+```json
+{"client":"ngit","url":"https://ngit.dev","image":"https://ngit.dev/icon.png","secret":"<secret from the first login>"}
 ```
 
-The name is only a label for prompts and the Applications screen. It never
-identifies the tool; [the secret](#the-tool-secret) does. If a client skips
-the hello and sends a request straight away, Amber treats it as an unnamed
-client ("Local client").
+`client`, `url` and `image` are shown in the login prompt and under
+Applications, and are never used for decisions; [the secret](#the-tool-secret)
+identifies the tool. Only the first line can be a hello: one sent after a
+request is answered as an invalid request. If a client skips it and sends a
+request straight away, Amber treats it as an unnamed client ("Local client").
 
 **Request:**
 
 ```json
-{"id":"<string or number>","method":"<method>","params":["<param>"]}
+{"id":"<string or number>","method":"<method>","params":[...]}
 ```
 
 **Response.** The `id` is echoed back as a string:
@@ -129,8 +131,9 @@ client ("Local client").
 {"id":"1","result":null,"error":{"code":5,"message":"user rejected"}}
 ```
 
-The second form, with `secret`, only appears on the `get_public_key` answer
-that got the tool approved.
+The form with `secret` only appears on the login that issued it. An error that
+can't be matched to a request (a line that isn't JSON or has no valid `id`, a
+late hello, a line over 1 MiB) has `"id":null`.
 
 **Rules for clients:**
 
@@ -150,57 +153,64 @@ that got the tool approved.
 
 ## Methods
 
-The optional `account` param is described in
-[Choosing the account](#choosing-the-account).
+The account a request acts as is its last param, and is required (optional for
+`ping`). There is no default account.
 
-| Method              | Params                                              | Result                                   |
-| ------------------- | --------------------------------------------------- | ---------------------------------------- |
-| `get_public_key`    | `[account?]`                                        | hex pubkey; logs the tool in (see below) |
-| `sign_event`        | `[event, account?]`                                 | the signed event (object)                |
-| `nip04_encrypt`     | `[pubkey, plaintext, account?]`                     | ciphertext                               |
-| `nip04_decrypt`     | `[pubkey, ciphertext, account?]`                    | plaintext                                |
-| `nip44_encrypt`     | `[pubkey, plaintext, account?]`                     | ciphertext                               |
-| `nip44_decrypt`     | `[pubkey, ciphertext, account?]`                    | plaintext                                |
-| `nip44v3_encrypt`   | `[pubkey, kind, scope, base64 plaintext, account?]` | ciphertext                               |
-| `nip44v3_decrypt`   | `[pubkey, kind, scope, ciphertext, account?]`       | base64 plaintext                         |
-| `decrypt_zap_event` | `[zap request event, account?]`                     | the decrypted zap request (object)       |
-| `ping`              | `[account?]`                                        | `"pong"`                                 |
+| Method              | Params                                             | Result                             | Asks you |
+| ------------------- | -------------------------------------------------- | ---------------------------------- | -------- |
+| `get_public_key`    | `[permissions?]`                                   | hex pubkey; logs the tool in       | always   |
+| `ping`              | `[pubkey?]`                                        | `"pong"`                           | never    |
+| `disconnect`        | `[pubkey]`                                         | `true`                             | never    |
+| `sign_event`        | `[template, pubkey]`                               | the signed event (object)          | maybe    |
+| `nip04_encrypt`     | `[peer, plaintext, pubkey]`                        | ciphertext                         | maybe    |
+| `nip04_decrypt`     | `[peer, ciphertext, pubkey]`                       | plaintext                          | maybe    |
+| `nip44_encrypt`     | `[peer, plaintext, pubkey]`                        | ciphertext                         | maybe    |
+| `nip44_decrypt`     | `[peer, ciphertext, pubkey]`                       | plaintext                          | maybe    |
+| `nip44v3_encrypt`   | `[peer, kind, scope, base64 plaintext, pubkey]`    | ciphertext                         | maybe    |
+| `nip44v3_decrypt`   | `[peer, kind, scope, ciphertext, pubkey]`          | base64 plaintext                   | maybe    |
+| `decrypt_zap_event` | `[zap request event, pubkey]`                      | the decrypted zap request (object) | maybe    |
 
-**Event params.** For `sign_event`, the event is an unsigned event object with
-`kind`, `content`, `tags` and `created_at`. A JSON string of the event is also
-accepted. The result is a full signed event object with `id`, `pubkey` and
-`sig`:
+The NIP-44 v3 and zap methods are Amber's own; like the rest, they only work
+for an account the tool is logged in to.
 
-```json
-{"id":"2","method":"sign_event","params":[{"kind":1,"content":"hello","tags":[],"created_at":1700000000}]}
-```
-
-**NIP-44 v3 params** use the same layout as Amber's NIP-46 bunker:
-
-- `kind` is the context kind, a JSON number or a numeric string.
-- `scope` is the context scope string.
-- Plaintext travels as base64 in both directions: you send it base64 to
-  encrypt, and decrypt returns it base64.
-- Grants are per context kind: approving with "this kind only" or "all kinds"
-  behaves as for NIP-46. The scope is shown in the prompt but is not part of
-  the grant: a remembered grant for kind K covers every scope of kind K.
+- **`ping`** answers `"pong"` if the tool is logged in to `pubkey`, else error
+  `4`. Without `pubkey` it only checks that Amber is up.
+- **`disconnect`** logs the tool out of `pubkey`: its app for that account is
+  deleted with all its remembered permissions, as if you had deleted it under
+  Applications, and requests it still has waiting as that account end with
+  error `4`. Its other logins stay. It answers `true` whether or not the tool
+  was logged in.
+- **`sign_event`** takes an object with exactly `kind`, `content`, `tags` and
+  `created_at`. A JSON string, or a template with `pubkey`, `id`, `sig` or any
+  other field, is error `3`. The result is the full signed event object.
+- **NIP-44 v3** uses the same layout as Amber's NIP-46 bunker: `kind` is the
+  context kind (a JSON number or a numeric string), `scope` the context scope
+  string, and plaintext travels as base64 both ways. Grants are per context
+  kind; the scope is shown in the prompt but is not part of the grant.
 
 **Not implemented:** the draft's `list_public_keys` and any `connect` method.
-`get_public_key` is the only way in, as in NIP-55.
 
-## Logging in with get_public_key
+## Logging in
 
-As in NIP-55, `get_public_key` is the login.
+`get_public_key` is the login, as in NIP-55, and it always asks.
 
-- **Unknown tool calls it:** Amber shows an approval prompt with an account
-  picker, the sign policy (basic, manual or full trust) and a "delete after"
-  time.
-- **You approve it:** Amber creates an application ("Local socket" under
-  Applications) for the account you picked. It returns that account's pubkey,
-  plus a fresh [secret](#the-tool-secret).
-- **Anything else from a tool that isn't logged in** (`sign_event`, encrypt,
-  …) is refused with error `5`, "not approved: call get_public_key first",
-  and no prompt appears.
+- **The prompt** has an account picker (starting on the current account), the
+  sign policy (basic, manual or full trust), a "delete after" time, and the
+  permissions the tool asked for, which you can untick.
+- **Permissions** are NIP-55 objects:
+  `[{"type":"sign_event","kind":1},{"type":"nip44_encrypt"}]`. A `sign_event`
+  without a kind, or a `nip` Amber doesn't know, is dropped, as for a
+  `nostrconnect://` URI. A param that isn't an array of such objects is error
+  `3`.
+- **You approve it:** the tool is logged in to the account you picked, and the
+  answer is that account's pubkey. Amber creates a "Local socket" app for it
+  under Applications, or updates the one the tool already has in that account.
+- **A tool already logged in** gets the same prompt: picking another account
+  adds it, and picking one it has re-applies the policy and permissions you
+  choose. A tool that wanted a particular account checks the pubkey it got.
+- **Everything else** naming an account the tool isn't logged in to is error
+  `4`, without a prompt. It's the same error whether or not Amber has that
+  account.
 
 ## The tool secret
 
@@ -208,48 +218,23 @@ A socket doesn't say which program is on the other end, so a tool's name can't
 be trusted. Any program running as you could claim to be `nak`. Amber
 identifies tools by a secret instead.
 
-- **Issued on approval.** When a `get_public_key` approval goes through, Amber
-  generates a random 32-byte secret, returns it beside the pubkey, and stores
-  only its SHA-256 hash on the app.
-- **Presented in every later hello.** `{"client":"nak","secret":"…"}` is
-  recognized at once, with no prompt. The name it uses doesn't matter.
-- **The name alone gets you nothing.** A connection without the right secret
-  is a new tool. Its requests are refused until it logs in with
-  `get_public_key`, which means a new approval from you. A guessed or wrong
-  secret is the same as none.
-- **On the connection that got approved,** the tool stays recognized even if
-  it ignores the secret. A tool that never saves the secret simply needs
-  approving once per connection.
-- **One secret per tool.** If a tool that already has a secret logs in to a
-  second account, the same secret covers both. No new secret is returned.
+- **Issued on the first login.** Amber generates a random 32-byte secret,
+  returns it beside the pubkey, and stores only its SHA-256 hash on the app.
+- **One secret per tool.** A tool that sends its secret and logs in to
+  another account keeps it, and no new secret is returned. The same secret
+  covers all its logins.
+- **Presented in every later hello.** `{"client":"nak","secret":"…"}` makes
+  the tool logged in to every account it logged in to with that secret. The
+  name it uses doesn't matter.
+- **The name alone gets you nothing.** A connection without a known secret is
+  logged in nowhere. A guessed, made-up or forgotten secret counts as none:
+  logging in issues a real one.
+- **Concurrent first runs.** Two connections of a tool that log in for the
+  first time at once get separate secrets. Clients should do their first login
+  one process at a time.
 - **Treat it like a password.** Store it only where your user can read it, for
   example in a `0600` config file. To revoke it, delete the app under
-  Applications.
-
-## Choosing the account
-
-Every method takes an optional last param that names the account, as a hex
-pubkey or an npub.
-
-**With an account:**
-
-- Amber uses that account.
-- If the tool isn't logged in to it, only `get_public_key` can fix that. It
-  brings up the approval for exactly that account, with the picker locked.
-  Other methods are refused with `5`.
-- If the account isn't loaded in Amber, the answer is error `4`.
-
-**Without an account:**
-
-- Amber uses an account the tool is logged in to. If one of them is the
-  current account, that one wins.
-- For a tool that isn't logged in anywhere, `get_public_key` brings up the
-  approval with the picker starting on the current account. **The account you
-  pick is the one the tool gets.**
-
-A tool that wants to act as a specific identity calls `get_public_key` once,
-keeps the pubkey, and passes it as the last param of later calls. For example,
-an agent told to "post this as soapbox" passes soapbox's npub.
+  Applications, or have the tool call `disconnect`.
 
 ## Approval and permissions
 
@@ -269,12 +254,13 @@ are scoped by context kind only, not by the scope string.
 **Pending requests** expire after 10 minutes. If one is dropped instead of
 being answered, the tool still gets a reply:
 
-| Reason              | Error                                    |
-| ------------------- | ---------------------------------------- |
-| Expired             | `10` "request expired"                   |
-| Amber locked        | `10` "signer locked"                     |
-| Account removed     | `10` "account removed"                   |
-| Sending side closed | `10` "connection closed before approval" |
+| Reason                           | Error                                    |
+| -------------------------------- | ---------------------------------------- |
+| Expired                          | `5` "request expired"                    |
+| App deleted, or `disconnect`     | `4`                                      |
+| Account removed from Amber       | `4` "account removed"                    |
+| Amber locked                     | `10` "signer locked"                     |
+| Sending side closed              | `10` "connection closed before approval" |
 
 If the tool disconnects, or closes its sending side, its pending prompts are
 removed. Other tools' prompts stay.
@@ -284,17 +270,18 @@ appear in the account log as `socket` / `local-signer`.
 
 ## Errors
 
-| Code | Meaning              | Examples                                                                                                                         |
-| ---- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Invalid request      | not JSON, missing `id` or `method`, line over 1 MiB                                                                              |
-| 2    | Method not supported | `sign_psbt`, `connect`, `list_public_keys`                                                                                       |
-| 3    | Invalid params       | wrong param count, wrong types, a v3 kind that isn't a number, an event that can't be signed, ciphertext that can't be decrypted |
-| 4    | Key not found        | unknown account param, no accounts in Amber                                                                                      |
-| 5    | User declined        | rejected prompt, a remembered "deny" rule, a tool that isn't logged in                                                           |
-| 10   | Internal error       | signer locked, request expired, account removed                                                                                  |
+| Code | Meaning                                            | Examples                                                                                                                   |
+| ---- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Invalid request                                    | not JSON, missing `id` or `method`, line over 1 MiB, a hello after the first line                                          |
+| 2    | Method not supported                               | `sign_psbt`, `connect`, `list_public_keys`                                                                                 |
+| 3    | Invalid params                                     | missing account, an npub or upper-case key, a bad event template, a v3 kind that isn't a number, undecryptable ciphertext |
+| 4    | Not logged in to that account, or it doesn't exist | no login for that account, an app deleted or disconnected while a request waited                                          |
+| 5    | Declined, or nobody answered                       | rejected prompt, a remembered "deny" rule, a prompt left to expire, `get_public_key` with no accounts in Amber             |
+| 10   | Internal error, or signer locked                   | signer locked, connection closed before approval                                                                           |
 
 Malformed requests are reported first, before lock or account checks, so a
-typo gets code 1, 2 or 3 even while Amber is locked.
+typo gets code 1, 2 or 3 even while Amber is locked. Every other request,
+`ping` included, gets `10` while Amber is locked.
 
 ## Security model
 
@@ -304,32 +291,38 @@ typo gets code 1, 2 or 3 even while Amber is locked.
     (`SO_PEERCRED`) and drops connections from other OS users.
   - Windows: no peer credentials. The ACLs on the user profile folder do the
     same job.
-- **No impersonation.** An approved tool is identified by its secret, never by
-  its name. Another program can't use an approved tool's permissions without
-  stealing that secret.
+- **No impersonation by name.** A logged-in tool is identified by its secret,
+  never by its name, URL or image.
+- **No account discovery.** A tool learns only the accounts you pick for it.
+  Error `4` is the same for an account it doesn't hold and one Amber doesn't
+  have, and `disconnect` always answers `true`.
 - **Nothing signs without your approval.** Any process running as you can
   connect, but it only gets what you approve, or what an earlier "remember"
   choice allows for its secret.
 - **Abuse is bounded.** Per-sender rate limiting and bounded message buffers
-  guard the shared request engine, and an unapproved request is answered
-  once and never retried, so a looping or hostile client cannot make Amber
-  spin up unbounded work.
+  guard the shared request engine, and a request from a tool that isn't logged
+  in is answered once without a prompt, so a looping or hostile client cannot
+  make Amber spin up unbounded work.
 - **Keys never leave Amber.** Tools get signatures, ciphertexts and plaintexts,
   never keys.
 - **Locked means locked.** While the passphrase lock is on, key material isn't
   in memory and every request fails with `10`.
 - **Debug builds stay separate.** `:desktop:run` uses `signer-debug.sock`, so a
   development build never answers for, or takes over, the installed app.
+- **Limits.** Programs running as the same user can read each other's files,
+  secrets included. Amber doesn't yet bind a secret to the executable it was
+  issued to; only OS isolation (separate users, sandboxes) fully separates
+  programs.
 
 ## Writing a client
 
-Minimal Python client that logs in once and reuses its secret:
+Minimal Python client that logs in once and reuses its secret and pubkey:
 
 ```python
 import json, os, socket
 
-SOCK = os.path.expanduser("~/.local/share/nostr/signer.sock")
-STATE = os.path.expanduser("~/.config/my-tool/amber-secret")   # keep it 0600
+SOCK = os.environ.get("NOSTR_SIGNER_SOCKET") or os.path.expanduser("~/.local/share/nostr/signer.sock")
+STATE = os.path.expanduser("~/.config/my-tool/signer.json")   # keep it 0600
 
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 s.connect(SOCK)
@@ -341,21 +334,23 @@ def call(id, method, *params):
     return json.loads(f.readline())
 
 json.loads(f.readline())                                  # handshake
+state = json.load(open(STATE)) if os.path.exists(STATE) else {}
 hello = {"client": "my-tool"}
-if os.path.exists(STATE):
-    hello["secret"] = open(STATE).read().strip()
+if "secret" in state:
+    hello["secret"] = state["secret"]
 f.write(json.dumps(hello) + "\n")
 
-reply = call("1", "get_public_key")                       # prompts in Amber the first time
-if "secret" in reply:                                      # just approved: save it
+if "pubkey" not in state or call("1", "ping", state["pubkey"]).get("error"):
+    reply = call("2", "get_public_key", [{"type": "sign_event", "kind": 1}])  # asks in Amber
+    state["pubkey"] = reply["result"]
+    state["secret"] = reply.get("secret", state.get("secret"))
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
     fd = os.open(STATE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    os.write(fd, reply["secret"].encode())
+    os.write(fd, json.dumps(state).encode())
     os.close(fd)
-pubkey = reply["result"]
 
 event = {"kind": 1, "content": "hello", "tags": [], "created_at": 1700000000}
-print(call("2", "sign_event", event, pubkey)["result"])
+print(call("3", "sign_event", event, state["pubkey"])["result"])
 ```
 
 From a shell:
@@ -364,44 +359,45 @@ From a shell:
 socat - UNIX-CONNECT:$HOME/.local/share/nostr/signer.sock
 {"client":"socat"}
 {"id":"1","method":"get_public_key","params":[]}
-{"id":"2","method":"sign_event","params":[{"kind":1,"content":"hi","tags":[],"created_at":1700000000}]}
+{"id":"2","method":"sign_event","params":[{"kind":1,"content":"hi","tags":[],"created_at":1700000000},"<pubkey from 1>"]}
 ```
 
 ## How it works inside Amber
 
-| File                          | Role                                                                                                                                                       |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `core/LocalSignerProtocol.kt` | Wire format: the method table, parsing params into Quartz NIP-46 `BunkerRequest`s, building responses (including the `secret` field), error codes. No I/O. |
-| `core/LocalSigner.kt`         | The server: starting and stopping the socket, the peer check, one session per connection, login and secret handling, the per-request flow.                 |
-| `core/BunkerEngine.kt`        | Shared with NIP-46: `computeResult` (sign, encrypt, decrypt, v3), `lookupPermission`, the `pending` queue, `approve`/`reject`, `dropPending`.              |
-| `core/Models.kt`              | `AppRecord.transport` (`"nip46"` or `"socket"`) and `socketSecretHash`.                                                                                    |
+| File                          | Role                                                                                                                                                          |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core/LocalSignerProtocol.kt` | Wire format: the method table, param checks, mapping calls onto Quartz NIP-46 `BunkerRequest`s, responses (including the `secret` field), error codes. No I/O. |
+| `core/LocalSigner.kt`         | The server: starting and stopping the socket, the peer check, one session per connection, login, logout and secret handling, the per-request flow.            |
+| `core/BunkerEngine.kt`        | Shared with NIP-46: `computeResult` (sign, encrypt, decrypt, v3), `lookupPermission`, the `pending` queue.                                                    |
+| `core/BunkerApproval.kt`      | Shared with NIP-46: `approve`/`reject`. A socket login answers with the picked account and reuses the tool's app in it.                                       |
+| `core/Models.kt`              | `AppRecord.transport` (`"nip46"` or `"socket"`) and `socketSecretHash`.                                                                                       |
 
 **Request flow.** For each line, `LocalSigner` does the following.
 
-1. Parse the line and map the method onto the NIP-46 request shape. The event
-   object becomes the JSON string NIP-46 uses.
-2. Check the lock and the accounts.
-3. Find the app for this tool in the target accounts. A tool matches an app
-   that was approved on this connection, or whose `socketSecretHash` is the
-   hash of the secret from the hello.
-   - **No match, `get_public_key`:** generate a secret, unless the tool already
-     has one. Queue a **connect** `PendingBunkerRequest` with no relays, the
-     secret's hash, and a `responder` the server waits on. Once you approve,
-     the reply carries the new secret.
-   - **No match, anything else:** error 5.
-4. Run `BunkerEngine.computeResult` to get the result and preview, then
-   `lookupPermission` and `isRemembered` to decide:
-   - **Allow:** answer now and write the history.
-   - **Deny:** error 5.
-   - **Ask:** queue a `PendingBunkerRequest` (with kind and scope for v3)
-     whose `responder` writes the answer back to this connection.
+1. Parse the line and check the params (`LocalSignerProtocol.toCall`). The
+   event template becomes the JSON string NIP-46 uses.
+2. Check the lock.
+3. By method:
+   - **`get_public_key`:** pick the secret (the hello's, if any app has its
+     hash, else one issued for this connection) and queue a **connect**
+     `PendingBunkerRequest` with no relays, the secret's hash, the hello's
+     name, URL and image, the requested permissions and an account picker.
+     Once you approve, the answer carries the picked account's pubkey, and the
+     tool's response carries the secret if it was just issued.
+   - **`ping`, `disconnect`:** look up the tool's app in the named account by
+     the secret's hash; answer, or delete it.
+   - **Everything else:** find the app the same way (error 4 if there is
+     none), run `BunkerEngine.computeResult`, then `lookupPermission` and
+     `isRemembered`: allow (answer now and write the history), deny (error 5)
+     or ask (queue a `PendingBunkerRequest` whose `responder` writes the
+     answer back to this connection).
 
-When you approve or reject in the UI, `doApprove`/`doReject` (`core/BunkerApproval.kt`)
-update permissions and history as for any connection. They then call the
-request's `responder` instead of publishing a kind-24133 event. They never set
-relays or per-connection keys on socket apps, and they store the secret hash
-on new socket apps. `dropPending` answers waiting socket clients when requests
-are removed without a decision: expiry, lock, account removal or disconnect.
+When you approve or reject in the UI, `doApprove`/`doReject`
+(`core/BunkerApproval.kt`) update permissions and history as for any
+connection. They then call the request's `responder` instead of publishing a
+kind-24133 event. They never set relays or per-connection keys on socket apps,
+and they store the secret hash on new socket apps. `dropPending` answers
+waiting socket clients when requests are removed without a decision.
 
 **Queue ids.** Requests are queued under `socket-<session>-<seq>-<client id>`.
 This keeps ids from different clients, or a client that reuses ids, from
@@ -409,17 +405,20 @@ colliding in the queue. A disconnect drops exactly that session's entries.
 
 ## Testing
 
-- `LocalSignerProtocolTest`: parsing, the method table (no `connect` or
-  `list_public_keys`), account params, error codes and response shapes.
+- `LocalSignerProtocolTest`: parsing, the method table, the required account
+  param, hex-only keys, the event template, login permissions, error codes and
+  response shapes.
 - `LocalSignerTest`: an end-to-end run over a real socket against the real
   approval queue, with no relays. It covers:
   - socket permissions
   - login, then remembered signing
+  - login permissions, and the hello's URL and image
   - rejection
-  - refusal before login
+  - refusal without login, the same for unknown accounts
+  - `ping` and `disconnect`
+  - adding an account under the same secret, and re-login without a duplicate app
   - secret handout, reuse and impersonation attempts
   - NIP-44 v3 round trip with per-kind prompts
-  - account selection and the NIP-55 login
   - overlapping requests
   - eight clients queuing prompts at the same instant
   - dropped requests

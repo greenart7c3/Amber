@@ -33,6 +33,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.greenart7c3.nostrsigner.LocalPreferences
+import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.add
 import com.greenart7c3.nostrsigner.commonsui.add_relay_to_whitelist
@@ -41,7 +42,6 @@ import com.greenart7c3.nostrsigner.commonsui.paste_from_clipboard
 import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.service.RelayUrlUtils
 import com.greenart7c3.nostrsigner.service.TrustScoreService
-import com.vitorpamplona.quartz.nip01Core.relay.normalizer.RelayUrlNormalizer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -119,7 +119,7 @@ private fun loadMissingTrustScores(
             if (!trustScores.containsKey(hostname)) {
                 loadingScores[hostname] = true
                 scope.launch(Dispatchers.IO) {
-                    val normalizedUrl = RelayUrlNormalizer.normalizeOrNull("wss://$hostname")
+                    val normalizedUrl = normalizeAsciiRelayUrlOrNull("wss://$hostname")
                     val score = normalizedUrl?.let { TrustScoreService.getScore(it.url, settingsStore.settings) }
                     trustScores[hostname] = score
                     loadingScores[hostname] = false

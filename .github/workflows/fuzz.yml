@@ -1,0 +1,106 @@
+name: Fuzz Tests
+
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: 'Per-target Jazzer fuzzing duration (e.g. 30s, 2m)'
+        required: false
+        default: '60s'
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d57604c # v6.4.1
+        with:
+          cache-read-only: true
+
+      - name: Pick this month's corpus generation
+        id: corpus
+        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore and save Jazzer corpus
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tools/fuzz-tests/.cifuzz-corpus
+          key: fuzz-corpus-${{ steps.corpus.outputs.month }}-${{ github.run_id }}
+          restore-keys: |
+            fuzz-corpus-${{ steps.corpus.outputs.month }}-
+
+      - name: Run Jazzer fuzz targets
+        timeout-minutes: 38
+        env:
+          FUZZ_DURATION: ${{ inputs.duration || '60s' }}
+        run: ./gradlew :fuzz-tests:fuzz -PfuzzDuration="$FUZZ_DURATION" --continue --no-daemon
+
+      - name: Summarize the corpus
+        if: always()
+        run: |
+          {
+            echo "### Jazzer corpus (generation ${{ steps.corpus.outputs.month }})"
+            echo
+            echo "| Target | Inputs | Size |"
+            echo "| --- | ---: | ---: |"
+            for dir in tools/fuzz-tests/.cifuzz-corpus/*/*/; do
+              [ -d "$dir" ] || continue
+              echo "| $(basename "$(dirname "$dir")").$(basename "$dir") | $(find "$dir" -type f | wc -l) | $(du -sh "$dir" | cut -f1) |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload fuzz reproducers
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: fuzz-reproducers
+          path: |
+            tools/fuzz-tests/crash-*
+            tools/fuzz-tests/timeout-*
+            tools/fuzz-tests/oom-*
+            tools/fuzz-tests/src/test/resources/**/crash-*
+            tools/fuzz-tests/src/test/resources/**/timeout-*
+            tools/fuzz-tests/src/test/resources/**/oom-*
+          if-no-files-found: ignore
+
+  report-failure:
+    needs: fuzz
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+
+    steps:
+      - name: Open or update the nightly fuzzing issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Nightly fuzzing found a failure"
+          body="The nightly fuzz run failed: $RUN_URL
+
+          Download the \`fuzz-reproducers\` artifact, put each \`crash-*\`/\`timeout-*\` file in the matching \`tools/fuzz-tests/src/test/resources/com/greenart7c3/nostrsigner/fuzz/<Class>Inputs/<method>/\` directory, and run \`./gradlew :fuzz-tests:test\` to reproduce it."
+          number=$(gh issue list --state open --search "\"$title\" in:title" --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

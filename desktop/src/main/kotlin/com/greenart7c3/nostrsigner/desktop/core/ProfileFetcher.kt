@@ -1,6 +1,7 @@
 package com.greenart7c3.nostrsigner.desktop.core
 
 import com.greenart7c3.nostrsigner.common.authorsByRelay
+import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.greenart7c3.nostrsigner.common.profileFilters
 import com.greenart7c3.nostrsigner.common.writeRelaysReachableFromThisDevice
 import com.vitorpamplona.quartz.nip01Core.core.Event
@@ -14,7 +15,6 @@ import com.vitorpamplona.quartz.nip01Core.relay.commands.toClient.EventMessage
 import com.vitorpamplona.quartz.nip01Core.relay.commands.toClient.Message
 import com.vitorpamplona.quartz.nip01Core.relay.filters.Filter
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
-import com.vitorpamplona.quartz.nip01Core.relay.normalizer.RelayUrlNormalizer
 import com.vitorpamplona.quartz.nip19Bech32.decodePublicKeyAsHexOrNull
 import com.vitorpamplona.quartz.nip65RelayList.AdvertisedRelayListEvent
 import com.vitorpamplona.quartz.utils.TimeUtils
@@ -139,7 +139,7 @@ object ProfileFetcher {
     }
 
     private fun savedUserRelays(npub: String): Set<NormalizedRelayUrl> = AccountsStore.get(npub)?.userRelays.orEmpty().mapNotNull {
-        RelayUrlNormalizer.normalizeOrNull(it)
+        normalizeAsciiRelayUrlOrNull(it)
     }.toSet()
 
     private fun saveUserRelays(npub: String, event: AdvertisedRelayListEvent): Set<NormalizedRelayUrl>? {

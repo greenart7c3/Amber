@@ -1,5 +1,7 @@
 package com.greenart7c3.nostrsigner.service
 
+import com.greenart7c3.nostrsigner.common.nip55.decodeNip55Data
+import com.greenart7c3.nostrsigner.common.nip55.isNip55UrlEncoded
 import com.greenart7c3.nostrsigner.database.ApplicationPermissionsEntity
 import com.vitorpamplona.quartz.utils.TimeUtils
 import kotlin.system.measureNanoTime
@@ -12,7 +14,7 @@ class IntentUtilsBenchmarkTest {
         val iterations = 200_000
         val elapsed = measureNanoTime {
             repeat(iterations) {
-                isUrlEncoded(input)
+                isNip55UrlEncoded(input)
             }
         }
         printResult("isUrlEncoded (encoded)", iterations, elapsed)
@@ -24,7 +26,7 @@ class IntentUtilsBenchmarkTest {
         val iterations = 200_000
         val elapsed = measureNanoTime {
             repeat(iterations) {
-                isUrlEncoded(input)
+                isNip55UrlEncoded(input)
             }
         }
         printResult("isUrlEncoded (plain)", iterations, elapsed)
@@ -36,7 +38,7 @@ class IntentUtilsBenchmarkTest {
         val iterations = 50_000
         val elapsed = measureNanoTime {
             repeat(iterations) {
-                isUrlEncoded(input)
+                isNip55UrlEncoded(input)
             }
         }
         printResult("isUrlEncoded (long plain, 1000 chars)", iterations, elapsed)
@@ -48,7 +50,7 @@ class IntentUtilsBenchmarkTest {
         val iterations = 50_000
         val elapsed = measureNanoTime {
             repeat(iterations) {
-                isUrlEncoded(input)
+                isNip55UrlEncoded(input)
             }
         }
         printResult("isUrlEncoded (long encoded, 1003 chars)", iterations, elapsed)
@@ -60,7 +62,7 @@ class IntentUtilsBenchmarkTest {
         val iterations = 200_000
         val elapsed = measureNanoTime {
             repeat(iterations) {
-                decodeData(input)
+                decodeNip55Data(input)
             }
         }
         printResult("decodeData (replace=true, encoded)", iterations, elapsed)
@@ -72,7 +74,7 @@ class IntentUtilsBenchmarkTest {
         val iterations = 200_000
         val elapsed = measureNanoTime {
             repeat(iterations) {
-                decodeData(input, replace = true, decodeData = false)
+                decodeNip55Data(input, replacePlus = true, decode = false)
             }
         }
         printResult("decodeData (no decode, replace=true)", iterations, elapsed)
@@ -84,7 +86,7 @@ class IntentUtilsBenchmarkTest {
         val iterations = 200_000
         val elapsed = measureNanoTime {
             repeat(iterations) {
-                decodeData(input, replace = false)
+                decodeNip55Data(input, replacePlus = false)
             }
         }
         printResult("decodeData (replace=false, encoded)", iterations, elapsed)
@@ -97,7 +99,7 @@ class IntentUtilsBenchmarkTest {
         val iterations = 100_000
         val elapsed = measureNanoTime {
             repeat(iterations) {
-                decodeData(input)
+                decodeNip55Data(input)
             }
         }
         printResult("decodeData (long encoded JSON fragment)", iterations, elapsed)

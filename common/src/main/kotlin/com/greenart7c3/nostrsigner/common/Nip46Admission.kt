@@ -64,14 +64,15 @@ fun admitNip46Request(
     if (live != null && isRepeatedConnect(type, live.key, live.secret, live.useSecret, live.isConnected)) {
         return Nip46Admission.AckRepeatedConnect(live)
     }
+    val liveBySecret = bySecret?.takeUnless { it.isExpired }
     if (connectSecret != null) {
         connectSecretRejection(
             connectSecret,
-            appFound = bySecret != null,
-            appConnected = bySecret?.isConnected == true,
-            appUsesSecret = bySecret?.useSecret == true,
+            appFound = liveBySecret != null,
+            appConnected = liveBySecret?.isConnected == true,
+            appUsesSecret = liveBySecret?.useSecret == true,
         )?.let { return Nip46Admission.RefuseConnect(it) }
     }
-    if (live == null && bySecret == null) return Nip46Admission.Unknown
-    return Nip46Admission.Admit(live, bySecret)
+    if (live == null && liveBySecret == null) return Nip46Admission.Unknown
+    return Nip46Admission.Admit(live, liveBySecret)
 }

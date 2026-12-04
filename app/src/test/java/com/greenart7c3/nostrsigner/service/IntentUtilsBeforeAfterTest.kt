@@ -1,5 +1,6 @@
 package com.greenart7c3.nostrsigner.service
 
+import com.greenart7c3.nostrsigner.common.nip55.isNip55UrlEncoded
 import com.greenart7c3.nostrsigner.database.ApplicationPermissionsEntity
 import com.vitorpamplona.quartz.utils.TimeUtils
 import java.util.Locale
@@ -15,7 +16,7 @@ class IntentUtilsBeforeAfterTest {
 
         repeat(5_000) {
             Regex("%[0-9a-fA-F]{2}").containsMatchIn(input)
-            isUrlEncoded(input)
+            isNip55UrlEncoded(input)
         }
 
         val beforeNs = measureNanoTime {
@@ -26,7 +27,7 @@ class IntentUtilsBeforeAfterTest {
 
         val afterNs = measureNanoTime {
             repeat(iterations) {
-                isUrlEncoded(input)
+                isNip55UrlEncoded(input)
             }
         }
 
@@ -40,7 +41,7 @@ class IntentUtilsBeforeAfterTest {
 
         repeat(5_000) {
             Regex("%[0-9a-fA-F]{2}").containsMatchIn(input)
-            isUrlEncoded(input)
+            isNip55UrlEncoded(input)
         }
 
         val beforeNs = measureNanoTime {
@@ -51,7 +52,7 @@ class IntentUtilsBeforeAfterTest {
 
         val afterNs = measureNanoTime {
             repeat(iterations) {
-                isUrlEncoded(input)
+                isNip55UrlEncoded(input)
             }
         }
 
@@ -65,7 +66,7 @@ class IntentUtilsBeforeAfterTest {
 
         repeat(2_000) {
             Regex("%[0-9a-fA-F]{2}").containsMatchIn(input)
-            isUrlEncoded(input)
+            isNip55UrlEncoded(input)
         }
 
         val beforeNs = measureNanoTime {
@@ -76,7 +77,7 @@ class IntentUtilsBeforeAfterTest {
 
         val afterNs = measureNanoTime {
             repeat(iterations) {
-                isUrlEncoded(input)
+                isNip55UrlEncoded(input)
             }
         }
 

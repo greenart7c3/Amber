@@ -1,5 +1,6 @@
 package com.greenart7c3.nostrsigner.cli
 
+import com.greenart7c3.nostrsigner.common.hasNonAsciiRelayParam
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
@@ -71,6 +72,9 @@ class Nip46Client(
     }
 
     fun login(bunkerUri: String): Login {
+        if (hasNonAsciiRelayParam(bunkerUri)) {
+            throw CliError("not a usable bunker:// URI: relay URLs must be ASCII (write international domain names in punycode)", Exit.USAGE)
+        }
         val signer = runCatching {
             NostrSignerRemote.fromBunkerUri(bunkerUri, connectionKeySigner, relayClient, onAuthUrl = ::authUrl)
         }.getOrElse {

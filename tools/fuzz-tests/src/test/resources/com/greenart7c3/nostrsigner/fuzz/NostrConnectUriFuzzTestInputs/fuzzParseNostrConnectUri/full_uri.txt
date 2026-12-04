@@ -1,0 +1,1 @@
+nostrconnect://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa?relay=wss%3A%2F%2Frelay.example.com&relay=wss://r2.example&secret=s3cr3t&name=My+App&url=https%3A%2F%2Fapp.example&image=https://app.example/i.png&perms=sign_event%3A1%2Cnip44_encrypt%2Cnip04_decrypt

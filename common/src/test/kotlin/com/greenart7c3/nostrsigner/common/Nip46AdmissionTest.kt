@@ -86,6 +86,15 @@ class Nip46AdmissionTest {
     }
 
     @Test
+    fun `a connect naming an expired bunker connection's secret is refused like an unknown secret`() {
+        val expiredBunker = connection.copy(key = "secret-1", secret = "secret-1", useSecret = true, isConnected = false, isExpired = true)
+        assertEquals(
+            Nip46Admission.RefuseConnect("invalid secret"),
+            admitNip46Request(SignerType.CONNECT, null, "k", connectSecret = "secret-1", bySecret = expiredBunker),
+        )
+    }
+
+    @Test
     fun `a refused connect is answered once on the relays of the connection its secret names`() {
         assertEquals(
             Nip46AdmissionReply.Refuse("already connected", saved, "Connection rejected: already connected"),

@@ -1,6 +1,7 @@
 package com.greenart7c3.nostrsigner.service
 
 import com.greenart7c3.nostrsigner.Amber.Companion.DEVELOPER_HEX_KEY
+import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.greenart7c3.nostrsigner.data.RelayClient
 import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.models.Account
@@ -38,7 +39,7 @@ class FeedbackSender(
 
         val repositoryEvent = fetchAmberRepositoryEvent(usingTor) ?: standInRepositoryEventForTheIssueATag()
         val relays = repositoryEvent.relays()
-            .mapNotNull { RelayUrlNormalizer.normalizeOrNull(it) }
+            .mapNotNull { normalizeAsciiRelayUrlOrNull(it) }
             .toSet()
             .takeIf { it.isNotEmpty() }
             ?: setOfNotNull(RelayUrlNormalizer.normalizeOrNull(FEEDBACK_FALLBACK_RELAY))

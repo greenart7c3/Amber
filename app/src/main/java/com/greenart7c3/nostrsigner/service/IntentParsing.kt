@@ -5,9 +5,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.core.net.toUri
-import com.vitorpamplona.quartz.nip19Bech32.toNpub
-import com.vitorpamplona.quartz.utils.Hex
-import java.net.URLDecoder
+import com.greenart7c3.nostrsigner.common.nip55.isNip55WebRequest
+import com.greenart7c3.nostrsigner.common.nip55.parseNip55PubKey
 
 internal fun Intent.hasValidExtras(probeKey: String = "id"): Boolean = try {
     extras?.getString(probeKey)
@@ -36,26 +35,7 @@ internal fun Intent.safeBooleanExtra(key: String, default: Boolean): Boolean = t
     default
 }
 
-private val URL_ENCODED_REGEX = Regex("%[0-9a-fA-F]{2}")
-
-fun decodeData(data: String, replace: Boolean = true, decodeData: Boolean = true): String {
-    val stripped = data.replace("nostrsigner:", "")
-    val raw = if (replace) stripped.replace("+", "%2b") else stripped
-    return if (decodeData) URLDecoder.decode(raw, "utf-8") else raw
-}
-
-fun isUrlEncoded(input: String): Boolean = URL_ENCODED_REGEX.containsMatchIn(input)
-
-fun parsePubKey(key: String): String? {
-    if (key.startsWith("npub1")) {
-        return key
-    }
-    return try {
-        Hex.decode(key).toNpub()
-    } catch (_: Exception) {
-        null
-    }
-}
+fun parsePubKey(key: String): String? = parseNip55PubKey(key)
 
 fun isBrowserReferrer(context: Context, referrer: Uri?): Boolean = when (referrer?.scheme) {
     "http", "https" -> true
@@ -81,22 +61,10 @@ internal fun isWebRequest(
     referrerIsBrowser: Boolean,
     typeExtra: String?,
     dataString: String?,
-): Boolean {
-    if (hasApplicationIdExtra) return true
-    if (!typeExtra.isNullOrBlank()) return false
-    return hasBrowsableCategory || referrerIsBrowser || hasTypeQueryParameter(dataString)
-}
-
-private fun hasTypeQueryParameter(dataString: String?): Boolean {
-    if (dataString.isNullOrBlank()) return false
-    val decoded = try {
-        URLDecoder.decode(dataString.replace("+", "%2b"), "utf-8")
-    } catch (_: Exception) {
-        dataString
-    }
-    return listOf(dataString, decoded).any { data ->
-        data.substringAfter('?', "")
-            .split('?', '&')
-            .any { it.startsWith("type=") }
-    }
-}
+): Boolean = isNip55WebRequest(
+    hasApplicationIdExtra = hasApplicationIdExtra,
+    hasBrowsableCategory = hasBrowsableCategory,
+    referrerIsBrowser = referrerIsBrowser,
+    typeExtra = typeExtra,
+    dataString = dataString,
+)

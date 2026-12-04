@@ -1,0 +1,1 @@
+nostrconnect://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa?relay=wss%3A%2F%2Frelay.example.com&secret=abc123&name=My+App&perms=sign_event:1,nip44_encrypt,nip:44&metadata=%7B%22name%22%3A%22MetaApp%22%7D

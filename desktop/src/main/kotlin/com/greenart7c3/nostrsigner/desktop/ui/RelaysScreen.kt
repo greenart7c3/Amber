@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.active_relays_connections_description
 import com.greenart7c3.nostrsigner.commonsui.active_relays_default_description
@@ -65,7 +66,6 @@ import com.greenart7c3.nostrsigner.desktop.core.DesktopSettings
 import com.greenart7c3.nostrsigner.desktop.core.LocalRelays
 import com.greenart7c3.nostrsigner.desktop.core.SettingsStore
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
-import com.vitorpamplona.quartz.nip01Core.relay.normalizer.RelayUrlNormalizer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -330,7 +330,7 @@ private fun RelayRow(
             )
             Spacer(Modifier.width(8.dp))
         }
-        RelayConnectionStatus(RelayUrlNormalizer.normalizeOrNull(relay), available, connected)
+        RelayConnectionStatus(normalizeAsciiRelayUrlOrNull(relay), available, connected)
         Spacer(Modifier.width(8.dp))
         trailing()
     }

@@ -42,6 +42,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.add
 import com.greenart7c3.nostrsigner.commonsui.cancel
@@ -80,7 +81,6 @@ import com.greenart7c3.nostrsigner.desktop.core.SettingsStore
 import com.greenart7c3.nostrsigner.desktop.core.addNostrConnect
 import com.greenart7c3.nostrsigner.desktop.core.createBunkerConnection
 import com.greenart7c3.nostrsigner.desktop.core.isLocalSocket
-import com.vitorpamplona.quartz.nip01Core.relay.normalizer.RelayUrlNormalizer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -422,7 +422,7 @@ private fun createBunker(
         Toaster.toast(getStringBlocking(Res.string.d_name_required))
         return
     }
-    val normalized = relays.mapNotNull { RelayUrlNormalizer.normalizeOrNull(it) }
+    val normalized = relays.mapNotNull { normalizeAsciiRelayUrlOrNull(it) }
     if (normalized.isEmpty()) {
         Toaster.toast(getStringBlocking(Res.string.no_relays_added))
         return

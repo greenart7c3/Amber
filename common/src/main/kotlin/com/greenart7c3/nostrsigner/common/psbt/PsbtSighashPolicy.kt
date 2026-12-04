@@ -8,6 +8,7 @@ import com.vitorpamplona.quartz.nipBCOnchainZaps.psbt.inputTapKeySig
 
 object PsbtSighashPolicy {
     fun requireCommitsToAllOutputs(psbtHex: String, xOnlyPubKey: ByteArray) {
+        require(psbtHex.length % 2 == 0 && psbtHex.all(::isAsciiHexDigit)) { "Invalid PSBT hex" }
         val psbt = Psbt.parse(psbtHex)
         for (index in psbt.unsignedTx.inputs.indices) {
             val internalKey = psbt.inputTapInternalKey(index) ?: continue
@@ -18,4 +19,6 @@ object PsbtSighashPolicy {
             }
         }
     }
+
+    private fun isAsciiHexDigit(c: Char): Boolean = c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
 }

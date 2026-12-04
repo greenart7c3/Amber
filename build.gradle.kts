@@ -72,7 +72,7 @@ dependencies {
     kover(project(":desktop"))
 }
 
-val unusedCodeModules = listOf("app", "cli", "common", "commonsui", "desktop", "tools/architecture-tests", "tools/unused-code", "tools/detekt-rules")
+val unusedCodeModules = listOf("app", "cli", "common", "commonsui", "desktop", "tools/architecture-tests", "tools/unused-code", "tools/detekt-rules", "tools/fuzz-tests")
 
 // Modules that put the Compose rules on their detekt classpath (compile form:
 // they also get config/detekt/compose.yml).
@@ -136,6 +136,8 @@ tasks.register("detektAll") {
         ":unused-code:detektTest",
         ":detekt-rules:detektMain",
         ":detekt-rules:detektTest",
+        ":fuzz-tests:detektMain",
+        ":fuzz-tests:detektTest",
     )
     dependsOn(unusedCode)
 }
@@ -170,6 +172,8 @@ tasks.register("detektBaselineAll") {
         ":unused-code:detektBaselineTest",
         ":detekt-rules:detektBaselineMain",
         ":detekt-rules:detektBaselineTest",
+        ":fuzz-tests:detektBaselineMain",
+        ":fuzz-tests:detektBaselineTest",
     )
 
     val modules = listOf(
@@ -181,6 +185,7 @@ tasks.register("detektBaselineAll") {
         ":architecture-tests" to "tools/architecture-tests",
         ":unused-code" to "tools/unused-code",
         ":detekt-rules" to "tools/detekt-rules",
+        ":fuzz-tests" to "tools/fuzz-tests",
     )
     val taskBaselines = modules.map { (path, _) ->
         project(path).layout.buildDirectory.dir("detekt-baselines").get().asFile

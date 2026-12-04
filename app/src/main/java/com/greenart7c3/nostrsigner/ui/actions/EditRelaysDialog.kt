@@ -58,6 +58,7 @@ import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.BuildFlavorChecker
 import com.greenart7c3.nostrsigner.LocalPreferences
 import com.greenart7c3.nostrsigner.checkNotInMainThread
+import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.active_relays_connections_description
 import com.greenart7c3.nostrsigner.commonsui.active_relays_default_description
@@ -113,7 +114,6 @@ import com.vitorpamplona.quartz.nip01Core.relay.commands.toClient.OkMessage
 import com.vitorpamplona.quartz.nip01Core.relay.commands.toRelay.Command
 import com.vitorpamplona.quartz.nip01Core.relay.filters.Filter
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
-import com.vitorpamplona.quartz.nip01Core.relay.normalizer.RelayUrlNormalizer
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.nip46RemoteSigner.NostrConnectEvent
 import com.vitorpamplona.quartz.utils.TimeUtils
@@ -571,7 +571,7 @@ fun relayUrlToAdd(url: String): NormalizedRelayUrl? {
         url.endsWith(".onion") || url.endsWith(".onion/") || PrivateAddress.isPrivate(url) -> "ws://$url"
         else -> "wss://$url"
     }
-    return RelayUrlNormalizer.normalizeOrNull(withScheme)
+    return normalizeAsciiRelayUrlOrNull(withScheme)
 }
 
 @Composable

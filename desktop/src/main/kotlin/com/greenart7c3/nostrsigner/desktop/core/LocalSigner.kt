@@ -16,8 +16,6 @@ import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequest
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequestSign
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerResponse
 import com.vitorpamplona.quartz.utils.TimeUtils
-import java.io.ByteArrayOutputStream
-import java.io.InputStream
 import java.net.StandardProtocolFamily
 import java.net.UnixDomainSocketAddress
 import java.nio.ByteBuffer
@@ -246,7 +244,7 @@ object LocalSigner {
             val inFlight = mutableListOf<Job>()
             var first = true
             while (true) {
-                val line = readLine(input) ?: break
+                val line = LocalSignerLines.next(input) ?: break
                 if (line.isBlank()) continue
                 if (first) {
                     first = false
@@ -262,7 +260,7 @@ object LocalSigner {
             session.inputClosed = true
             AmberDesktop.engine.dropPending(CLOSED_BEFORE_APPROVAL, session::owns)
             runBlocking { inFlight.joinAll() }
-        } catch (_: LineTooLongException) {
+        } catch (_: LocalSignerLines.LineTooLongException) {
             session.trySend(LocalSignerProtocol.failure(null, LocalSignerProtocol.INVALID_REQUEST, "line too long"))
         } catch (e: Exception) {
             AmberLogger.d("LocalSigner", "Client ${session.id} ended: ${e.message}")
@@ -270,19 +268,6 @@ object LocalSigner {
             sessions.remove(session.id)
             session.close()
             AmberDesktop.engine.dropPending(CLOSED_BEFORE_APPROVAL, session::owns)
-        }
-    }
-
-    private class LineTooLongException : Exception()
-
-    private fun readLine(input: InputStream): String? {
-        val buffer = ByteArrayOutputStream()
-        while (true) {
-            val b = input.read()
-            if (b == -1) return if (buffer.size() == 0) null else buffer.toString(Charsets.UTF_8)
-            if (b == '\n'.code) return buffer.toString(Charsets.UTF_8).trimEnd('\r')
-            if (buffer.size() >= LocalSignerProtocol.MAX_LINE_BYTES) throw LineTooLongException()
-            buffer.write(b)
         }
     }
 

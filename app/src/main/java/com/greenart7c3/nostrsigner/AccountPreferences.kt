@@ -2,8 +2,8 @@ package com.greenart7c3.nostrsigner
 
 import android.content.Context
 import androidx.core.content.edit
+import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
-import com.vitorpamplona.quartz.nip01Core.relay.normalizer.RelayUrlNormalizer
 
 internal enum class AccountPrefKeys(val key: String) {
     NOSTR_PUBKEY("nostr_pubkey"),
@@ -33,7 +33,7 @@ object AccountPreferences {
     }
 
     fun getUserRelays(context: Context, npub: String): List<NormalizedRelayUrl> = accountPreferences(context, npub).getStringSet(AccountPrefKeys.USER_RELAYS.key, null)?.mapNotNull {
-        RelayUrlNormalizer.normalizeOrNull(it)
+        normalizeAsciiRelayUrlOrNull(it)
     } ?: emptyList()
 
     fun getUserRelaysCreatedAt(context: Context, npub: String): Long = accountPreferences(context, npub).getLong(AccountPrefKeys.USER_RELAYS_CREATED_AT.key, 0)

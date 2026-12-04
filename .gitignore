@@ -110,3 +110,6 @@ perf-traces
 /tools/nip55-test-client/build/
 /tools/nip55-test-client/local.properties
 /tools/nip55-test-client/.gradle/
+
+# Jazzer live fuzzing generated corpus
+.cifuzz-corpus/

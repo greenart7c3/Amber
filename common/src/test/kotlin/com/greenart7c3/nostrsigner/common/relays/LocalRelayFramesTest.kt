@@ -90,10 +90,10 @@ class LocalRelayFramesTest {
         val out = ByteArrayOutputStream()
         out.write((if (fin) 0x80 else 0) or firstByteExtra or opcode)
         val maskBit = if (masked) 0x80 else 0
-        when {
-            declaredLength < 126 -> out.write(maskBit or declaredLength.toInt())
+        when (declaredLength) {
+            in 0L..125L -> out.write(maskBit or declaredLength.toInt())
 
-            declaredLength <= 0xFFFF -> {
+            in 126L..0xFFFFL -> {
                 out.write(maskBit or 126)
                 out.write((declaredLength shr 8).toInt() and 0xFF)
                 out.write(declaredLength.toInt() and 0xFF)
@@ -220,6 +220,9 @@ class LocalRelayFramesTest {
             },
             { sendFrame(OP_PING, "x".toByteArray(), fin = false) },
             { sendFrame(OP_PING, ByteArray(126)) },
+            { sendFrame(0x3, "x".toByteArray()) },
+            { sendFrame(0xB, ByteArray(0)) },
+            { sendFrame(OP_TEXT, ByteArray(0), declaredLength = Long.MIN_VALUE) },
         )
         for (case in cases) {
             val socket = upgraded()
@@ -242,6 +245,21 @@ class LocalRelayFramesTest {
         socket.sendFrame(OP_TEXT, half, fin = false)
         socket.sendFrame(OP_CONTINUATION, half)
         socket.assertClosedWith(1009)
+    }
+
+    @Test
+    fun corsOriginContainingNewlineFallsBackToWildcard() {
+        val head = "OPTIONS / HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://evil.test\nX-Injected: 1"
+        val response = open().responseHeadTo(head)
+        assertTrue(response.contains("Access-Control-Allow-Origin: *\r\n"))
+        assertTrue(!response.contains("X-Injected"))
+    }
+
+    @Test
+    fun negativeFilterLimitDoesNotFailReq() {
+        val socket = upgraded()
+        socket.sendText("[\"REQ\",\"s\",{\"limit\":-1}]")
+        socket.assertEose()
     }
 
     private companion object {

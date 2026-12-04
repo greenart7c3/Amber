@@ -1,0 +1,1 @@
+{"id":"2","method":"get_public_key","params":[[{"type":"sign_event","kind":1},{"type":"nip44_encrypt"}]]}

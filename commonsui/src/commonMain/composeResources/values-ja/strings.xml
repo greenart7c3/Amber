@@ -1234,4 +1234,18 @@ Android 向け Nostr アプリをすべて見つけるには</string>
     <string name="d_windows_hello_upgrade_required">Windows Hello を使用する前に、パスフレーズで一度ロックを解除して Amber のキー保護のアップグレードを完了してください。</string>
     <string name="d_windows_hello_enable_passphrase">まずパスフレーズを入力し、次に Windows Hello を確認してください。</string>
     <string name="d_change_passphrase_disables_hello">パスフレーズを変更すると、再度有効にするまで Windows Hello でのロック解除はオフになります。</string>
+    <string name="bunker_proxy_login_button">バンカープロキシとしてログイン</string>
+    <string name="bunker_proxy_title">バンカープロキシ</string>
+    <string name="bunker_proxy_description">Amber はすべての署名リクエストをリモートの NIP-46 バンカーに転送します。承認プロンプトは表示されず、リモートバンカーが唯一の承認元となります。</string>
+    <string name="bunker_proxy_offline_unsupported">バンカープロキシログインにはネットワーク接続が必要であり、オフライン版では利用できません。</string>
+    <string name="bunker_proxy_tab_paste_uri">バンカー URI を貼り付け</string>
+    <string name="bunker_proxy_tab_generate">URI を生成</string>
+    <string name="bunker_proxy_uri_label">bunker:// URI</string>
+    <string name="bunker_proxy_connect">接続</string>
+    <string name="bunker_proxy_invalid_uri">無効なバンカー URI です</string>
+    <string name="bunker_proxy_connect_failed">バンカーへの接続に失敗しました</string>
+    <string name="bunker_proxy_no_pubkey">バンカーから公開鍵が返されませんでした</string>
+    <string name="bunker_proxy_connecting">バンカーに接続中…</string>
+    <string name="bunker_proxy_generate_explanation">バンカーでこの URI を開き、Amber がプロキシとして動作することを許可してください。バンカー側で承認したら、ここに戻って「接続を待機」をタップしてください。</string>
+    <string name="bunker_proxy_wait_for_connect">接続を待機</string>
 </resources>

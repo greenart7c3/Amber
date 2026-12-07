@@ -1213,4 +1213,18 @@
     <string name="d_windows_hello_upgrade_required">Один раз разблокируйте приложение с помощью пароль-фразы, чтобы завершить обновление защиты ключей Amber перед использованием Windows Hello.</string>
     <string name="d_windows_hello_enable_passphrase">Сначала введите вашу пароль-фразу, затем подтвердите Windows Hello.</string>
     <string name="d_change_passphrase_disables_hello">Смена пароль-фразы отключает разблокировку через Windows Hello, пока вы не включите её снова.</string>
+    <string name="bunker_proxy_login_button">Войти как бункер-прокси</string>
+    <string name="bunker_proxy_title">Бункер-прокси</string>
+    <string name="bunker_proxy_description">Amber будет перенаправлять каждый запрос подписи удалённому бункеру NIP-46. Окна подтверждения показываться не будут — единственным источником одобрения является удалённый бункер.</string>
+    <string name="bunker_proxy_offline_unsupported">Вход в качестве бункер-прокси требует доступа к сети и недоступен в офлайн-сборке.</string>
+    <string name="bunker_proxy_tab_paste_uri">Вставить URI бункера</string>
+    <string name="bunker_proxy_tab_generate">Создать URI</string>
+    <string name="bunker_proxy_uri_label">URI bunker://</string>
+    <string name="bunker_proxy_connect">Подключиться</string>
+    <string name="bunker_proxy_invalid_uri">Неверный URI бункера</string>
+    <string name="bunker_proxy_connect_failed">Не удалось подключиться к бункеру</string>
+    <string name="bunker_proxy_no_pubkey">Бункер не вернул публичный ключ</string>
+    <string name="bunker_proxy_connecting">Подключение к бункеру…</string>
+    <string name="bunker_proxy_generate_explanation">Откройте этот URI в своём бункере, чтобы разрешить Amber работать в качестве прокси. После подтверждения в бункере вернитесь сюда и нажмите «Ждать подключения».</string>
+    <string name="bunker_proxy_wait_for_connect">Ждать подключения</string>
 </resources>

@@ -1234,4 +1234,18 @@
     <string name="d_windows_hello_upgrade_required">โปรดปลดล็อกด้วยวลีรหัสผ่านหนึ่งครั้งเพื่ออัปเกรดการปกป้องคีย์ของ Amber ให้เสร็จสิ้นก่อนใช้งาน Windows Hello</string>
     <string name="d_windows_hello_enable_passphrase">กรอกวลีรหัสผ่านของคุณก่อน แล้วจึงยืนยันด้วย Windows Hello</string>
     <string name="d_change_passphrase_disables_hello">การเปลี่ยนวลีรหัสผ่านจะปิดการปลดล็อกด้วย Windows Hello จนกว่าคุณจะเปิดใช้อีกครั้ง</string>
+    <string name="bunker_proxy_login_button">เข้าสู่ระบบเป็นพร็อกซีบังเกอร์</string>
+    <string name="bunker_proxy_title">พร็อกซีบังเกอร์</string>
+    <string name="bunker_proxy_description">Amber จะส่งต่อคำขอลงนามทั้งหมดไปยังบังเกอร์ NIP-46 ระยะไกล โดยจะไม่แสดงหน้าต่างขออนุมัติ บังเกอร์ระยะไกลจะเป็นผู้มีอำนาจตัดสินใจแต่เพียงผู้เดียว</string>
+    <string name="bunker_proxy_offline_unsupported">การเข้าสู่ระบบเป็นพร็อกซีบังเกอร์ต้องใช้การเข้าถึงเครือข่าย และไม่สามารถใช้งานได้ในเวอร์ชันออฟไลน์</string>
+    <string name="bunker_proxy_tab_paste_uri">วาง URI ของบังเกอร์</string>
+    <string name="bunker_proxy_tab_generate">สร้าง URI</string>
+    <string name="bunker_proxy_uri_label">URI bunker://</string>
+    <string name="bunker_proxy_connect">เชื่อมต่อ</string>
+    <string name="bunker_proxy_invalid_uri">URI ของบังเกอร์ไม่ถูกต้อง</string>
+    <string name="bunker_proxy_connect_failed">เชื่อมต่อกับบังเกอร์ไม่สำเร็จ</string>
+    <string name="bunker_proxy_no_pubkey">บังเกอร์ไม่ได้ส่งคืนคีย์สาธารณะ</string>
+    <string name="bunker_proxy_connecting">กำลังเชื่อมต่อกับบังเกอร์…</string>
+    <string name="bunker_proxy_generate_explanation">เปิด URI นี้ในบังเกอร์ของคุณเพื่ออนุญาตให้ Amber ทำหน้าที่เป็นพร็อกซี เมื่อคุณอนุมัติในบังเกอร์แล้ว ให้กลับมาที่นี่และแตะ “รอการเชื่อมต่อ”</string>
+    <string name="bunker_proxy_wait_for_connect">รอการเชื่อมต่อ</string>
 </resources>

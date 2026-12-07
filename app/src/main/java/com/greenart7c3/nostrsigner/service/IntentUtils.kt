@@ -255,27 +255,36 @@ object IntentUtils {
         )
         return when (request.type) {
             SignerType.SIGN_EVENT -> signedIntentData(base, request, intent, packageName, account)
-            in encryptDecryptSignerTypes -> encryptOrDecrypt(request, intent, packageName, account)?.let { result ->
-                base.copy(
-                    currentAccount = request.currentUser ?: account.npub,
-                    encryptedData = getEncryptedDataKind(request.type, result, request.data, account),
-                    nip44v3Kind = request.nip44v3Kind,
-                    nip44v3Scope = request.nip44v3Scope,
-                )
-            }
-            SignerType.GET_PUBLIC_KEY -> base.copy(
-                currentAccount = if (request.fromUri) "" else request.currentUser ?: Hex.decode(request.pubKey).toNpub(),
-            )
-            SignerType.SIGN_PSBT -> base.copy(
-                currentAccount = if (request.fromUri) "" else request.currentUser ?: account.npub,
-            )
+            in encryptDecryptSignerTypes -> encryptDecryptIntentData(base, request, intent, packageName, account)
+            SignerType.GET_PUBLIC_KEY -> base.copy(currentAccount = getPublicKeyAccount(request))
+            SignerType.SIGN_PSBT -> base.copy(currentAccount = if (request.fromUri) "" else request.currentUser ?: account.npub)
+            SignerType.PING -> base.copy(currentAccount = request.currentUser ?: account.npub).takeIf { account.isProxy }
             else -> null
         }
     }
 
-    private fun displayName(request: NostrSignerRequest): String {
-        val callbackHost = request.callbackUrl?.takeIf { !request.fromUri && it.isNotBlank() }?.toUri()?.host
-        return callbackHost?.ifBlank { null } ?: request.appName
+    private suspend fun encryptDecryptIntentData(
+        base: IntentData,
+        request: NostrSignerRequest,
+        intent: Intent,
+        packageName: String?,
+        account: Account,
+    ): IntentData? {
+        if (account.isProxy) {
+            return base.copy(
+                currentAccount = request.currentUser ?: account.npub,
+                nip44v3Kind = request.nip44v3Kind,
+                nip44v3Scope = request.nip44v3Scope,
+            )
+        }
+        return encryptOrDecrypt(request, intent, packageName, account)?.let { result ->
+            base.copy(
+                currentAccount = request.currentUser ?: account.npub,
+                encryptedData = getEncryptedDataKind(request.type, result, request.data, account),
+                nip44v3Kind = request.nip44v3Kind,
+                nip44v3Scope = request.nip44v3Scope,
+            )
+        }
     }
 
     private fun signedIntentData(
@@ -289,6 +298,13 @@ object IntentUtils {
         if (hasAmbiguousRelayTags(unsignedEvent.kind, unsignedEvent.tags)) {
             emitInvalid(intent, packageName, "Refusing a multi-relay auth event")
             return null
+        }
+        if (account.isProxy) {
+            return base.copy(
+                currentAccount = request.currentUser ?: account.npub,
+                event = unsignedEvent,
+                unsignedEventKey = unsignedEvent.pubKey,
+            )
         }
         val signed = account.signSync<Event>(
             unsignedEvent.createdAt,
@@ -344,23 +360,13 @@ object IntentUtils {
         data: String,
         account: Account,
     ): EncryptedDataKind = when (type) {
-        SignerType.DECRYPT_ZAP_EVENT -> {
-            PrivateZapEncryptedDataKind(result)
-        }
-
+        SignerType.DECRYPT_ZAP_EVENT -> PrivateZapEncryptedDataKind(result)
         SignerType.NIP44_V3_ENCRYPT -> ClearTextEncryptedDataKind(nip44v3WireToPlaintext(data), result)
         SignerType.NIP44_V3_DECRYPT -> ClearTextEncryptedDataKind(nip44v3WireToPlaintext(result), result)
-
         else -> {
             val plaintextSide = if (type.name.contains("ENCRYPT")) data else result
             previewOf(plaintextSide, data, result, account) { AmberLog.e("IntentUtils", it) }
         }
-    }
-
-    private fun nip44v3WireToPlaintext(base64Wire: String): String = try {
-        nip44v3PayloadText(Base64.decode(base64Wire))
-    } catch (_: Exception) {
-        base64Wire
     }
 
     suspend fun getIntentData(
@@ -576,31 +582,6 @@ object IntentUtils {
         }
     }
 
-    private fun installedAppName(context: Context, packageName: String): String? = try {
-        val info = context.packageManager.getApplicationInfo(packageName, 0)
-        sanitizeAppName(context.packageManager.getApplicationLabel(info).toString())
-    } catch (_: Exception) {
-        null
-    }
-
-    private fun rememberPublicKeyGrant(application: ApplicationWithPermissions, key: String, shouldCloseApplication: Boolean?) {
-        shouldCloseApplication?.let { application.application.closeApplication = it }
-        if (application.permissions.none { it.type == SignerType.GET_PUBLIC_KEY.toString() }) {
-            application.permissions.add(
-                ApplicationPermissionsEntity(
-                    null,
-                    key,
-                    SignerType.GET_PUBLIC_KEY.toString(),
-                    null,
-                    true,
-                    RememberType.ALWAYS.screenCode,
-                    Long.MAX_VALUE / 1000,
-                    0,
-                ),
-            )
-        }
-    }
-
     fun sendRejection(
         key: String,
         account: Account,
@@ -713,4 +694,47 @@ fun Activity.safeReferrer(): Uri? = try {
     referrer
 } catch (_: Exception) {
     null
+}
+
+private fun getPublicKeyAccount(request: NostrSignerRequest): String {
+    if (request.fromUri) return ""
+    return request.currentUser ?: request.pubKey.takeIf { it.isNotBlank() }?.let {
+        runCatching { Hex.decode(it).toNpub() }.getOrNull()
+    } ?: ""
+}
+
+private fun displayName(request: NostrSignerRequest): String {
+    val callbackHost = request.callbackUrl?.takeIf { !request.fromUri && it.isNotBlank() }?.toUri()?.host
+    return callbackHost?.ifBlank { null } ?: request.appName
+}
+
+private fun nip44v3WireToPlaintext(base64Wire: String): String = try {
+    nip44v3PayloadText(Base64.decode(base64Wire))
+} catch (_: Exception) {
+    base64Wire
+}
+
+private fun installedAppName(context: Context, packageName: String): String? = try {
+    val info = context.packageManager.getApplicationInfo(packageName, 0)
+    sanitizeAppName(context.packageManager.getApplicationLabel(info).toString())
+} catch (_: Exception) {
+    null
+}
+
+private fun rememberPublicKeyGrant(application: ApplicationWithPermissions, key: String, shouldCloseApplication: Boolean?) {
+    shouldCloseApplication?.let { application.application.closeApplication = it }
+    if (application.permissions.none { it.type == SignerType.GET_PUBLIC_KEY.toString() }) {
+        application.permissions.add(
+            ApplicationPermissionsEntity(
+                null,
+                key,
+                SignerType.GET_PUBLIC_KEY.toString(),
+                null,
+                true,
+                RememberType.ALWAYS.screenCode,
+                Long.MAX_VALUE / 1000,
+                0,
+            ),
+        )
+    }
 }

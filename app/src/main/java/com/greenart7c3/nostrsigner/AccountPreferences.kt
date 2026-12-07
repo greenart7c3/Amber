@@ -17,6 +17,10 @@ internal enum class AccountPrefKeys(val key: String) {
     USER_RELAYS_CREATED_AT("user_relays_created_at"),
     DID_BACKUP("did_backup"),
     BACKUP_APPLICATIONS("backup_applications"),
+    PROXY_REMOTE_PUBKEY("proxy_remote_pubkey"),
+    PROXY_REMOTE_SIGNER_PUBKEY("proxy_remote_signer_pubkey"),
+    PROXY_RELAYS("proxy_relays"),
+    PROXY_BUNKER_NAME("proxy_bunker_name"),
 }
 
 object AccountPreferences {

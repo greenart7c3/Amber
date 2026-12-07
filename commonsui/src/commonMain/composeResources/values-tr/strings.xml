@@ -1211,4 +1211,18 @@ Yapabilecekleriniz:
     <string name="d_windows_hello_upgrade_required">Windows Hello'yu kullanmadan önce Amber'ın anahtar koruması yükseltmesini tamamlamak için parolanızla bir kez kilidi açın.</string>
     <string name="d_windows_hello_enable_passphrase">Önce parolanızı girin, ardından Windows Hello'yu onaylayın.</string>
     <string name="d_change_passphrase_disables_hello">Parolanızı değiştirmek, siz yeniden etkinleştirene kadar Windows Hello ile kilit açmayı kapatır.</string>
+    <string name="bunker_proxy_login_button">Bunker proxy olarak giriş yap</string>
+    <string name="bunker_proxy_title">Bunker proxy</string>
+    <string name="bunker_proxy_description">Amber her imzalama isteğini uzak bir NIP-46 bunker sunucusuna iletecektir. Onay istemi gösterilmez — tek yetkili uzak bunker sunucusudur.</string>
+    <string name="bunker_proxy_offline_unsupported">Bunker proxy girişi ağ erişimi gerektirir ve çevrimdışı sürümde kullanılamaz.</string>
+    <string name="bunker_proxy_tab_paste_uri">Bunker URI yapıştır</string>
+    <string name="bunker_proxy_tab_generate">URI oluştur</string>
+    <string name="bunker_proxy_uri_label">bunker:// URI</string>
+    <string name="bunker_proxy_connect">Bağlan</string>
+    <string name="bunker_proxy_invalid_uri">Geçersiz bunker URI</string>
+    <string name="bunker_proxy_connect_failed">Bunker bağlantısı başarısız oldu</string>
+    <string name="bunker_proxy_no_pubkey">Bunker bir açık anahtar döndürmedi</string>
+    <string name="bunker_proxy_connecting">Bunker sunucusuna bağlanılıyor…</string>
+    <string name="bunker_proxy_generate_explanation">Amber uygulamasına proxy olarak hareket etme yetkisi vermek için bu URI adresini bunker uygulamanızda açın. Bunker tarafında onayladıktan sonra buraya dönün ve “Bağlantıyı bekle” seçeneğine dokunun.</string>
+    <string name="bunker_proxy_wait_for_connect">Bağlantıyı bekle</string>
 </resources>

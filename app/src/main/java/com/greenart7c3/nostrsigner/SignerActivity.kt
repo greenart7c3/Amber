@@ -3,7 +3,10 @@ package com.greenart7c3.nostrsigner
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.view.Gravity
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -25,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
@@ -51,6 +55,7 @@ import kotlinx.collections.immutable.persistentListOf
 @OptIn(ExperimentalMaterial3Api::class)
 class SignerActivity : AppCompatActivity() {
     lateinit var mainViewModel: MainViewModel
+    private var hasRenderedContent = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AmberLog.d(Amber.TAG, "onCreate SignerActivity")
@@ -62,9 +67,34 @@ class SignerActivity : AppCompatActivity() {
 
         amber.setMainActivity(this)
         mainViewModel = MainViewModel(application)
+        val isProxyHandled = isProxyHandledIntent(intent)
+        if (isProxyHandled) {
+            makeWindowInvisible()
+        }
         val launchPackageName = resolvedCallingPackage(intent)
         val launchReferrer = resolvedReferrer(intent)
-        intent?.let { mainViewModel.onNewIntent(it, launchPackageName, launchReferrer, handleRoute = savedInstanceState == null) }
+        intent?.let {
+            mainViewModel.onNewIntent(
+                intent = it,
+                callingPackage = launchPackageName,
+                referrer = launchReferrer,
+                handleRoute = savedInstanceState == null,
+                onProxyUnhandled = if (isProxyHandled) {
+                    { runOnUiThread { finishAndRemoveTask() } }
+                } else {
+                    null
+                },
+            )
+        }
+        if (isProxyHandled) {
+            setContent { }
+            return
+        }
+        hasRenderedContent = true
+        setSignerContent(launchReferrer)
+    }
+
+    private fun setSignerContent(launchReferrer: Uri?) {
         setContent {
             val themeMode by amber.themeMode.collectAsStateWithLifecycle()
             NostrSignerTheme(themeMode = themeMode) {
@@ -140,8 +170,57 @@ class SignerActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (::mainViewModel.isInitialized) {
-            mainViewModel.onNewIntent(intent, resolvedCallingPackage(intent), resolvedReferrer(intent))
+            val hideWindow = !hasRenderedContent && isProxyHandledIntent(intent)
+            if (hideWindow) {
+                makeWindowInvisible()
+            }
+            mainViewModel.onNewIntent(
+                intent = intent,
+                callingPackage = resolvedCallingPackage(intent),
+                referrer = resolvedReferrer(intent),
+                onProxyUnhandled = if (hideWindow) {
+                    { runOnUiThread { finishAndRemoveTask() } }
+                } else {
+                    null
+                },
+            )
         }
+    }
+
+    private fun makeWindowInvisible() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
+        window.setBackgroundDrawable(android.graphics.Color.TRANSPARENT.toDrawable())
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        window.addFlags(
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+        )
+        window.attributes = window.attributes.apply {
+            width = 1
+            height = 1
+            gravity = Gravity.TOP or Gravity.START
+            x = 0
+            y = 0
+            dimAmount = 0f
+        }
+    }
+
+    private fun isProxyHandledIntent(intent: Intent?): Boolean {
+        if (intent == null) return false
+        val dataString = intent.dataString
+        if (dataString?.startsWith("nostrconnect:") == true) return false
+        if (intent.action != Intent.ACTION_VIEW && intent.data == null) return false
+        if (dataString == "nostrsigner:" && intent.safeStringExtra("type").isNullOrBlank()) return false
+        val userFromIntent = intent.safeStringExtra("current_user")
+        val npub = mainViewModel.getAccount(userFromIntent) ?: return false
+        val account = AccountStorage.loadSync(applicationContext, npub) ?: return false
+        return account.isProxy
     }
 
     override fun onDestroy() {

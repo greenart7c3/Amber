@@ -1211,4 +1211,18 @@ Was du tun kannst:
     <string name="d_windows_hello_upgrade_required">Entsperre einmal mit deiner Passphrase, um die Aktualisierung des Schlüsselschutzes von Amber abzuschließen, bevor du Windows Hello verwendest.</string>
     <string name="d_windows_hello_enable_passphrase">Gib zuerst deine Passphrase ein und bestätige danach Windows Hello.</string>
     <string name="d_change_passphrase_disables_hello">Beim Ändern deiner Passphrase wird Windows Hello deaktiviert, bis du es erneut aktivierst.</string>
+    <string name="bunker_proxy_login_button">Als Bunker-Proxy anmelden</string>
+    <string name="bunker_proxy_title">Bunker-Proxy</string>
+    <string name="bunker_proxy_description">Amber leitet jede Signaturanfrage an einen entfernten NIP-46-Bunker weiter. Es werden keine Bestätigungsdialoge angezeigt — der entfernte Bunker ist die einzige Instanz.</string>
+    <string name="bunker_proxy_offline_unsupported">Die Anmeldung als Bunker-Proxy erfordert Netzwerkzugriff und ist in der Offline-Version nicht verfügbar.</string>
+    <string name="bunker_proxy_tab_paste_uri">Bunker-URI einfügen</string>
+    <string name="bunker_proxy_tab_generate">URI generieren</string>
+    <string name="bunker_proxy_uri_label">bunker:// URI</string>
+    <string name="bunker_proxy_connect">Verbinden</string>
+    <string name="bunker_proxy_invalid_uri">Ungültige Bunker-URI</string>
+    <string name="bunker_proxy_connect_failed">Verbindung zum Bunker fehlgeschlagen</string>
+    <string name="bunker_proxy_no_pubkey">Der Bunker hat keinen öffentlichen Schlüssel zurückgegeben</string>
+    <string name="bunker_proxy_connecting">Verbinde mit Bunker…</string>
+    <string name="bunker_proxy_generate_explanation">Öffne diese URI in deinem Bunker, um Amber als Proxy dafür zu autorisieren. Sobald du im Bunker zugestimmt hast, kehre hierher zurück und tippe auf „Auf Verbindung warten“.</string>
+    <string name="bunker_proxy_wait_for_connect">Auf Verbindung warten</string>
 </resources>

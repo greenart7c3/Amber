@@ -1,6 +1,7 @@
 package com.greenart7c3.nostrsigner
 
 import android.content.Context
+import android.database.MatrixCursor
 import android.net.Uri
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.database.ApplicationDaos
@@ -11,18 +12,22 @@ import com.greenart7c3.nostrsigner.database.PermissionLookupDao
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.models.AmberSettings
 import com.greenart7c3.nostrsigner.service.AmberUtils
+import com.greenart7c3.nostrsigner.service.RemoteBunkerException
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.utils.TimeUtils
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkConstructor
 import io.mockk.mockkObject
+import io.mockk.unmockkConstructor
 import io.mockk.unmockkObject
 import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
@@ -63,6 +68,7 @@ class SignerProviderQueryTest {
         account = mockk()
         every { account.npub } returns NPUB
         every { account.hexKey } returns HEX
+        every { account.isProxy } returns false
 
         mockkObject(LocalPreferences, AccountStorage, SavedAccounts, AccountPreferences)
         every { AccountStorage.loadSync(any(), any()) } returns account
@@ -296,5 +302,158 @@ class SignerProviderQueryTest {
         } finally {
             unmockkObject(AmberUtils)
         }
+    }
+
+    private inline fun withMockedMatrixCursor(block: () -> Unit) {
+        mockkConstructor(MatrixCursor::class)
+        every { anyConstructed<MatrixCursor>().addRow(any<Array<Any>>()) } returns Unit
+        try {
+            block()
+        } finally {
+            unmockkConstructor(MatrixCursor::class)
+        }
+    }
+
+    private fun providerUri(operation: String): Uri = mockk<Uri>().also {
+        every { it.toString() } returns "content://${BuildConfig.APPLICATION_ID}.$operation"
+    }
+
+    @Test
+    fun `proxy account signs event via content provider without looking up permissions`() = withMockedMatrixCursor {
+        every { account.isProxy } returns true
+        stubSigning()
+
+        val cursor = queryRelayAuth(WHITELISTED_URL)
+
+        assertNotNull(cursor)
+        verify(exactly = 1) { account.signSync<Event>(any(), 22242, any(), any()) }
+        verify(exactly = 0) { dao.getSignPolicy(any()) }
+        verify(exactly = 0) { dao.getPermissionForRelay(any(), any(), any(), any()) }
+        verify(exactly = 0) { dao.getWildcardRelayPermission(any(), any(), any()) }
+    }
+
+    @Test
+    fun `proxy account decrypts via content provider without looking up permissions`() = withMockedMatrixCursor {
+        every { account.isProxy } returns true
+        every { amber.accountDatabases.getLogDatabase(any()) } returns mockk(relaxed = true)
+        mockkObject(AmberUtils)
+        coEvery { AmberUtils.encryptOrDecryptData(any(), any(), any(), any(), any(), any()) } returns "plaintext"
+        try {
+            val cursor = queryDecrypt()
+
+            assertNotNull(cursor)
+            coVerify(exactly = 1) { AmberUtils.encryptOrDecryptData("ciphertext", SignerType.NIP44_DECRYPT, account, "cd".repeat(32), null, "") }
+            verify(exactly = 0) { dao.getSignPolicy(any()) }
+            verify(exactly = 0) { dao.getPermission(any(), any<String>()) }
+            verify(exactly = 0) { dao.getPermission(any(), any<String>(), any<Int>()) }
+        } finally {
+            unmockkObject(AmberUtils)
+        }
+    }
+
+    @Test
+    fun `proxy account encrypts via content provider without looking up permissions`() = withMockedMatrixCursor {
+        every { account.isProxy } returns true
+        every { amber.accountDatabases.getLogDatabase(any()) } returns mockk(relaxed = true)
+        mockkObject(AmberUtils)
+        coEvery { AmberUtils.encryptOrDecryptData(any(), any(), any(), any(), any(), any()) } returns "ciphertext"
+        try {
+            val cursor = SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope).query(
+                context = context,
+                requesterId = REQUESTER,
+                callerPackageName = null,
+                operationUri = providerUri("NIP44_ENCRYPT"),
+                arguments = arrayOf("plaintext", "cd".repeat(32), NPUB),
+            )
+
+            assertNotNull(cursor)
+            coVerify(exactly = 1) { AmberUtils.encryptOrDecryptData("plaintext", SignerType.NIP44_ENCRYPT, account, "cd".repeat(32), null, "") }
+            verify(exactly = 0) { dao.getSignPolicy(any()) }
+            verify(exactly = 0) { dao.getPermission(any(), any<String>()) }
+        } finally {
+            unmockkObject(AmberUtils)
+        }
+    }
+
+    @Test
+    fun `proxy account rejects v3 crypto via content provider without looking up permissions`() = withMockedMatrixCursor {
+        every { account.isProxy } returns true
+        mockkObject(AmberUtils)
+        try {
+            val cursor = queryV3Decrypt(kind = 30_000)
+
+            assertNotNull(cursor)
+            coVerify(exactly = 0) { AmberUtils.encryptOrDecryptData(any(), any(), any(), any(), any(), any()) }
+            verify(exactly = 0) { dao.getSignPolicy(any()) }
+            verify(exactly = 0) { dao.getPermission(any(), any<String>()) }
+        } finally {
+            unmockkObject(AmberUtils)
+        }
+    }
+
+    @Test
+    fun `proxy account signs psbt via content provider without looking up permissions`() = withMockedMatrixCursor {
+        every { account.isProxy } returns true
+        coEvery { account.signPsbt("psbt-hex") } returns "signed-psbt"
+
+        val cursor = SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope).query(
+            context = context,
+            requesterId = REQUESTER,
+            callerPackageName = null,
+            operationUri = providerUri("SIGN_PSBT"),
+            arguments = arrayOf("psbt-hex", "", NPUB),
+        )
+
+        assertNotNull(cursor)
+        coVerify(exactly = 1) { account.signPsbt("psbt-hex") }
+        verify(exactly = 0) { dao.getSignPolicy(any()) }
+        verify(exactly = 0) { dao.getPermission(any(), any<String>()) }
+    }
+
+    @Test
+    fun `proxy account answers ping via content provider without looking up permissions`() = withMockedMatrixCursor {
+        every { account.isProxy } returns true
+
+        val cursor = SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope).query(
+            context = context,
+            requesterId = REQUESTER,
+            callerPackageName = null,
+            operationUri = providerUri("PING"),
+            arguments = arrayOf(NPUB),
+        )
+
+        assertNotNull(cursor)
+        verify(exactly = 0) { dao.getSignPolicy(any()) }
+        verify(exactly = 0) { dao.getPermission(any(), any<String>()) }
+    }
+
+    @Test
+    fun `proxy account answers ping without npub argument when caller is not saved in db`() = withMockedMatrixCursor {
+        every { account.isProxy } returns true
+        every { AccountStorage.loadSync(any(), null) } returns account
+
+        val cursor = SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope).query(
+            context = context,
+            requesterId = REQUESTER,
+            callerPackageName = null,
+            operationUri = providerUri("PING"),
+            arguments = emptyArray(),
+        )
+
+        assertNotNull(cursor)
+        verify(exactly = 0) { dao.getSignPolicy(any()) }
+        verify(exactly = 0) { dao.getPermission(any(), any<String>()) }
+    }
+
+    @Test
+    fun `proxy account returns rejected cursor on remote bunker failure instead of falling back to intent`() = withMockedMatrixCursor {
+        every { account.isProxy } returns true
+        every { amber.accountDatabases.getLogDatabase(any()) } returns mockk(relaxed = true)
+        every { account.signSync<Event>(any(), 22242, any(), any()) } throws RemoteBunkerException("bunker rejected")
+
+        val cursor = queryRelayAuth(WHITELISTED_URL)
+
+        assertNotNull(cursor)
+        verify(exactly = 0) { dao.getSignPolicy(any()) }
     }
 }

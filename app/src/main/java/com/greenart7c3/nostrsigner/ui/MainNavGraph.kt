@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
@@ -95,7 +96,9 @@ internal fun NavGraphBuilder.loginDestinations(
     onOpenFirstAccount: suspend () -> Unit,
     onCreate: suspend (ConnectionSetup, Set<String>, String) -> Unit,
     onLogin: suspend (KeyPair, ConnectionSetup) -> Unit,
+    onProxyLogin: suspend (ProxyLoginData) -> Unit,
     onSignedUp: () -> Unit,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     composable("login") { MainPage(navHostControllerWrapper = navController, onOpenFirstAccount = onOpenFirstAccount) }
     composable("create") {
@@ -113,6 +116,13 @@ internal fun NavGraphBuilder.loginDestinations(
             navHostControllerWrapper = navController,
             onLogin = onLogin,
             onFinish = { navController.navController.navigate(Route.Applications.route) { popUpTo(0) } },
+        )
+    }
+    composable("bunkerProxyLogin") {
+        BunkerProxyLoginScreen(
+            onProxyLogin = onProxyLogin,
+            onFinish = { navController.navController.navigate(Route.Applications.route) { popUpTo(0) } },
+            contentPadding = contentPadding,
         )
     }
 }

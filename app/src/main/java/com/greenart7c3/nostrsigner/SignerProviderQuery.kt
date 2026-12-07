@@ -24,6 +24,7 @@ import com.greenart7c3.nostrsigner.service.AmberUtils
 import com.greenart7c3.nostrsigner.service.EphemeralPayloadStore
 import com.greenart7c3.nostrsigner.service.IntentUtils
 import com.greenart7c3.nostrsigner.service.RelayUrlUtils
+import com.greenart7c3.nostrsigner.service.RemoteBunkerException
 import com.greenart7c3.nostrsigner.service.isBlockedByAuthWhitelist
 import com.greenart7c3.nostrsigner.service.isRemembered
 import com.greenart7c3.nostrsigner.service.model.AmberEvent
@@ -194,6 +195,7 @@ class SignerProviderQuery(
         caller: Caller,
         type: String,
     ): Boolean? {
+        if (account.isProxy) return true
         val permDao = accountRepository.daos(account.npub).permissionLookupDao
         val permission = permDao.getPermission(caller.requesterId, type)
         return isRemembered(permDao.getSignPolicy(caller.requesterId), permission)
@@ -253,7 +255,16 @@ class SignerProviderQuery(
         val allowed = rememberedSignDecision(caller, account, event) ?: return null
         if (!allowed) return rejected(account, history(caller, event.kind, accepted = false, content = event.toJson()))
 
-        val signedEvent = account.signSync<Event>(event.createdAt, event.kind, event.tags, event.content)
+        val signedEvent = try {
+            account.signSync<Event>(event.createdAt, event.kind, event.tags, event.content)
+        } catch (e: RemoteBunkerException) {
+            logFailure(account, caller, e.message ?: "Remote bunker sign_event failed")
+            return rejected(account, history(caller, event.kind, accepted = false, content = event.toJson()))
+        } catch (e: SecurityException) {
+            if (!account.isProxy) throw e
+            logFailure(account, caller, e.message ?: "Device locked")
+            return rejected(account, history(caller, event.kind, accepted = false, content = event.toJson()))
+        }
         val signedEventJson = signedEvent.toJson()
         val isAnonZap = event.isAnonymousZapRequest()
         val resultValue = if (!isAnonZap) signedEvent.sig else signedEventJson
@@ -280,14 +291,15 @@ class SignerProviderQuery(
         account: Account,
         event: Event,
     ): Boolean? {
+        if (hasAmbiguousRelayTags(event.kind, event.tags)) return false
+        if (account.isProxy) return true
+
         val isRelayAuth = event.kind == RELAY_AUTH_KIND
         val relayHost = if (isRelayAuth) {
             RelayUrlUtils.extractHostAndPort(AmberEvent.relay(event))
         } else {
             ""
         }
-
-        if (hasAmbiguousRelayTags(event.kind, event.tags)) return false
 
         if (isRelayAuth && isBlockedByAuthWhitelist(event.kind, relayHost, settingsStore.settings.authWhitelist)) return false
 
@@ -320,6 +332,7 @@ class SignerProviderQuery(
         val account = requestAccount(caller, arguments[2]) ?: return null
         val type = cryptoSignerTypesByName[caller.operation] ?: return null
         val isV3 = type == SignerType.NIP44_V3_ENCRYPT || type == SignerType.NIP44_V3_DECRYPT
+        if (isV3 && account.isProxy) return rejectedCursor()
         val v3Kind = if (isV3) arguments.getOrNull(3)?.toIntOrNull() else null
         if (isV3 && v3Kind == null) {
             AmberLog.d(Amber.TAG, "NIP-44 v3 request missing/invalid kind")
@@ -337,7 +350,8 @@ class SignerProviderQuery(
     ): Cursor? {
         val allowed = rememberedCryptoDecision(caller, account, request, plaintext = request.content, isEncrypt = true) ?: return null
         if (!allowed) return rejected(account, cryptoHistory(caller, request, accepted = false, ciphertext = NO_CIPHERTEXT_WAS_MADE))
-        val ciphertext = runCrypto(caller, account, request) ?: COULD_NOT_DECRYPT
+        val ciphertext = runCrypto(caller, account, request)
+            ?: if (account.isProxy) return rejected(account, cryptoHistory(caller, request, accepted = false, ciphertext = NO_CIPHERTEXT_WAS_MADE)) else COULD_NOT_DECRYPT
         val cursor = singleValueCursor(caller, ciphertext) ?: return null
         recordHistory(account, cryptoHistory(caller, request, accepted = true, ciphertext = ciphertext))
         return cursor
@@ -349,7 +363,8 @@ class SignerProviderQuery(
         request: CryptoRequest,
     ): Cursor? {
         if (!isDecryptPreAuthorized(caller, account, request)) return null
-        val plaintext = runCrypto(caller, account, request) ?: if (request.isV3) return rejectedCursor() else COULD_NOT_DECRYPT
+        val plaintext = runCrypto(caller, account, request)
+            ?: if (request.isV3 || account.isProxy) return rejected(account, cryptoHistory(caller, request, accepted = false, ciphertext = request.content)) else COULD_NOT_DECRYPT
         val allowed = rememberedCryptoDecision(caller, account, request, plaintext, isEncrypt = false) ?: return null
         val entry = cryptoHistory(caller, request, accepted = allowed, ciphertext = request.content)
         return if (allowed) {
@@ -366,6 +381,7 @@ class SignerProviderQuery(
         account: Account,
         request: CryptoRequest,
     ): Boolean {
+        if (account.isProxy && !request.isV3) return true
         val permDao = accountRepository.daos(account.npub).permissionLookupDao
         val preAuthorized = permDao.getSignPolicy(caller.requesterId) == ACCEPT_ALL_SIGN_POLICY ||
             hasAnyAcceptingDecryptPermission(permDao, caller.requesterId, request.type, request.v3Kind, caller.operation)
@@ -385,6 +401,7 @@ class SignerProviderQuery(
         plaintext: String,
         isEncrypt: Boolean,
     ): Boolean? {
+        if (account.isProxy && !request.isV3) return true
         val permDao = accountRepository.daos(account.npub).permissionLookupDao
         val contentType = if (request.isV3) null else permissionTypeFromContent(plaintext, isEncrypt, request.type)
         val permission = permDao.firstGrant(caller.requesterId, permissionLookupOrder(request.type, request.v3Kind, contentType))
@@ -447,10 +464,14 @@ class SignerProviderQuery(
 
         val result = try {
             runBlocking { account.signPsbt(psbtHex) }
+        } catch (e: RemoteBunkerException) {
+            AmberLog.d(Amber.TAG, "Failed to sign psbt via bunker", e)
+            logFailure(account, caller, e.message ?: "Could not sign the psbt")
+            return rejected(account, history(caller, null, accepted = false, content = psbtHex))
         } catch (e: Exception) {
             AmberLog.d(Amber.TAG, "Failed to sign psbt", e)
             logFailure(account, caller, e.message ?: "Could not sign the psbt")
-            return null
+            return if (account.isProxy) rejected(account, history(caller, null, accepted = false, content = psbtHex)) else null
         }
         val cursor = singleValueCursor(caller, result) ?: return null
         recordHistory(account, history(caller, null, accepted = true, content = psbtHex))
@@ -474,11 +495,15 @@ class SignerProviderQuery(
     ): Account? {
         val npub = if (!arguments.isNullOrEmpty()) parsePubKey(arguments[0]) else null
         if (npub != null) return AccountStorage.loadSync(caller.context, npub)
-        return SavedAccounts.all(caller.context).firstNotNullOfOrNull { accountInfo ->
+        val savedAccounts = SavedAccounts.all(caller.context)
+        return savedAccounts.firstNotNullOfOrNull { accountInfo ->
             val localDatabase = accountRepository.getDatabase(accountInfo.npub)
             val hasAccount = localDatabase.dao().getByKeySync(caller.requesterId) != null
             if (hasAccount) AccountStorage.loadSync(caller.context, accountInfo.npub) else null
-        }
+        } ?: AccountStorage.loadSync(caller.context)?.takeIf { it.isProxy }
+            ?: savedAccounts.firstNotNullOfOrNull { accountInfo ->
+                AccountStorage.loadSync(caller.context, accountInfo.npub)?.takeIf { it.isProxy }
+            }
     }
 
     private fun hasAnyAcceptingDecryptPermission(

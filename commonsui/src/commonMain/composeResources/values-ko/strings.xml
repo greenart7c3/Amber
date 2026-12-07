@@ -1210,4 +1210,18 @@ Android용 모든 Nostr 앱 보기:</string>
     <string name="d_windows_hello_upgrade_required">Windows Hello를 사용하기 전에 암호로 한 번 잠금을 해제하여 Amber의 키 보호 업그레이드를 완료하세요.</string>
     <string name="d_windows_hello_enable_passphrase">먼저 암호를 입력한 다음 Windows Hello를 확인하세요.</string>
     <string name="d_change_passphrase_disables_hello">암호를 변경하면 다시 활성화할 때까지 Windows Hello 잠금 해제가 꺼집니다.</string>
+    <string name="bunker_proxy_login_button">벙커 프록시로 로그인</string>
+    <string name="bunker_proxy_title">벙커 프록시</string>
+    <string name="bunker_proxy_description">Amber가 모든 서명 요청을 원격 NIP-46 벙커로 전달합니다. 승인 창은 표시되지 않으며 원격 벙커가 유일한 승인 주체가 됩니다.</string>
+    <string name="bunker_proxy_offline_unsupported">벙커 프록시 로그인은 네트워크 접근이 필요하므로 오프라인 빌드에서는 사용할 수 없습니다.</string>
+    <string name="bunker_proxy_tab_paste_uri">벙커 URI 붙여넣기</string>
+    <string name="bunker_proxy_tab_generate">URI 생성</string>
+    <string name="bunker_proxy_uri_label">bunker:// URI</string>
+    <string name="bunker_proxy_connect">연결</string>
+    <string name="bunker_proxy_invalid_uri">유효하지 않은 벙커 URI입니다</string>
+    <string name="bunker_proxy_connect_failed">벙커 연결에 실패했습니다</string>
+    <string name="bunker_proxy_no_pubkey">벙커가 공개 키를 반환하지 않았습니다</string>
+    <string name="bunker_proxy_connecting">벙커에 연결 중…</string>
+    <string name="bunker_proxy_generate_explanation">벙커에서 이 URI를 열어 Amber가 프록시로 작동하도록 승인하세요. 벙커에서 승인한 후 여기로 돌아와 “연결 대기”를 탭하세요.</string>
+    <string name="bunker_proxy_wait_for_connect">연결 대기</string>
 </resources>

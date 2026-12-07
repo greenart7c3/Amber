@@ -102,6 +102,7 @@ import com.greenart7c3.nostrsigner.commonsui.a_nostr_secure_signer
 import com.greenart7c3.nostrsigner.commonsui.add_a_key
 import com.greenart7c3.nostrsigner.commonsui.amber_github_uri
 import com.greenart7c3.nostrsigner.commonsui.amber_is_a_free_and_open_source_project
+import com.greenart7c3.nostrsigner.commonsui.bunker_proxy_login_button
 import com.greenart7c3.nostrsigner.commonsui.check_the_code
 import com.greenart7c3.nostrsigner.commonsui.continue_button
 import com.greenart7c3.nostrsigner.commonsui.do_not_leave_the_app_until_the_key_is_generated
@@ -198,6 +199,7 @@ fun MainPage(
                     onAddKey = { navHostControllerWrapper.navController.navigate("loginPage") },
                     onGenerateKey = { navHostControllerWrapper.navController.navigate("create") },
                     onRecover = { showImportSheet = true },
+                    onBunkerProxy = { navHostControllerWrapper.navController.navigate("bunkerProxyLogin") },
                 )
             }
         }
@@ -245,7 +247,12 @@ private fun ImportSheet(
 }
 
 @Composable
-private fun MainPageContent(onAddKey: () -> Unit, onGenerateKey: () -> Unit, onRecover: () -> Unit) {
+private fun MainPageContent(
+    onAddKey: () -> Unit,
+    onGenerateKey: () -> Unit,
+    onRecover: () -> Unit,
+    onBunkerProxy: () -> Unit,
+) {
     Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(text = androidStringResource(R.string.app_name_release).uppercase(), fontSize = 36.sp)
         Text(text = stringResource(Res.string.a_nostr_secure_signer), fontSize = 16.sp, color = Color(0xFFC98500))
@@ -264,6 +271,9 @@ private fun MainPageContent(onAddKey: () -> Unit, onGenerateKey: () -> Unit, onR
             )
             AmberButton(onClick = onGenerateKey, text = stringResource(Res.string.generate_a_new_key))
             AmberButton(onClick = onRecover, text = stringResource(Res.string.recover_from_backup))
+            if (!BuildFlavorChecker.isOfflineFlavor()) {
+                AmberButton(onClick = onBunkerProxy, text = stringResource(Res.string.bunker_proxy_login_button))
+            }
         }
         Spacer(Modifier.weight(1f))
         SourceCodeFooter()
@@ -375,6 +385,12 @@ fun MainLoginPage(
             LoginPage(
                 navHostControllerWrapper = navHostControllerWrapper,
                 onLogin = actions.onLogin,
+                onFinish = {},
+            )
+        }
+        composable("bunkerProxyLogin") {
+            BunkerProxyLoginScreen(
+                onProxyLogin = actions.onProxyLogin,
                 onFinish = {},
             )
         }

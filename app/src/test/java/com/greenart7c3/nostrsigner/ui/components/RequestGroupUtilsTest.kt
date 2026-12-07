@@ -1,6 +1,13 @@
 package com.greenart7c3.nostrsigner.ui.components
 
 import com.greenart7c3.nostrsigner.common.SignerType
+import com.greenart7c3.nostrsigner.commonsui.Res
+import com.greenart7c3.nostrsigner.commonsui.for_all_kinds
+import com.greenart7c3.nostrsigner.commonsui.for_all_methods
+import com.greenart7c3.nostrsigner.commonsui.for_all_relays
+import com.greenart7c3.nostrsigner.commonsui.for_this_kind_only
+import com.greenart7c3.nostrsigner.commonsui.for_this_method_only
+import com.greenart7c3.nostrsigner.commonsui.for_this_relay_only
 import com.greenart7c3.nostrsigner.models.ClearTextEncryptedDataKind
 import com.greenart7c3.nostrsigner.models.EventEncryptedDataKind
 import com.greenart7c3.nostrsigner.models.PrivateZapEncryptedDataKind
@@ -143,5 +150,35 @@ class RequestGroupUtilsTest {
 
         assertEquals(listOf("a", "c", "d"), groups.first { it.first.kind == 1 }.second.map { it.id })
         assertEquals(listOf("b"), groups.first { it.first.kind == 7 }.second.map { it.id })
+    }
+
+    @Test
+    fun `groupApprovalState classifies all approved partial and all denied`() {
+        assertEquals(GroupApprovalState.ALL_DENIED, groupApprovalState(0, 0))
+        assertEquals(GroupApprovalState.ALL_DENIED, groupApprovalState(0, 3))
+        assertEquals(GroupApprovalState.PARTIAL, groupApprovalState(1, 3))
+        assertEquals(GroupApprovalState.PARTIAL, groupApprovalState(2, 3))
+        assertEquals(GroupApprovalState.ALL_APPROVED, groupApprovalState(3, 3))
+    }
+
+    @Test
+    fun `scopeSummaryResource maps each scope kind`() {
+        val relayAuth = RequestGroupKey(SignerType.SIGN_EVENT, 22242, null)
+        assertEquals(Res.string.for_this_relay_only, scopeSummaryResource(relayAuth, RelayAuthScope.SPECIFIC, DecryptTypeScope.ALL))
+        assertEquals(Res.string.for_all_relays, scopeSummaryResource(relayAuth, RelayAuthScope.ALL, DecryptTypeScope.ALL))
+
+        val nip44 = RequestGroupKey(SignerType.NIP44_ENCRYPT, null, RequestPayloadShape.CLEAR_TEXT)
+        assertEquals(Res.string.for_this_method_only, scopeSummaryResource(nip44, RelayAuthScope.SPECIFIC, DecryptTypeScope.SPECIFIC))
+        assertEquals(Res.string.for_all_methods, scopeSummaryResource(nip44, RelayAuthScope.SPECIFIC, DecryptTypeScope.ALL))
+
+        val v3WithKind = RequestGroupKey(SignerType.NIP44_V3_ENCRYPT, 9, null)
+        assertEquals(Res.string.for_this_kind_only, scopeSummaryResource(v3WithKind, RelayAuthScope.SPECIFIC, DecryptTypeScope.SPECIFIC))
+        assertEquals(Res.string.for_all_kinds, scopeSummaryResource(v3WithKind, RelayAuthScope.SPECIFIC, DecryptTypeScope.ALL))
+
+        val v3NoKind = RequestGroupKey(SignerType.NIP44_V3_ENCRYPT, null, null)
+        assertEquals(null, scopeSummaryResource(v3NoKind, RelayAuthScope.SPECIFIC, DecryptTypeScope.SPECIFIC))
+
+        val signNote = RequestGroupKey(SignerType.SIGN_EVENT, 1, null)
+        assertEquals(null, scopeSummaryResource(signNote, RelayAuthScope.SPECIFIC, DecryptTypeScope.ALL))
     }
 }

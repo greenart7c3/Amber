@@ -5,6 +5,126 @@ remote signer ("bunker"). It shares the same Nostr stack as the Android app
 (the [Quartz](https://github.com/vitorpamplona/amethyst) library, published
 for the JVM) and mirrors the mobile UI and permission model.
 
+## Install
+
+Every [GitHub release](https://github.com/greenart7c3/Amber/releases) ships
+self-contained packages for Linux, macOS and Windows with the Java runtime
+bundled — **no Java installation is required**. Installer filenames use the
+`X.Y.Z` version (without any `-preN` suffix).
+
+| Platform | Download |
+| --- | --- |
+| Linux (Debian / Ubuntu, x86\_64) | `Amber-<version>-linux-x86_64.deb` |
+| Linux (Fedora / RHEL / openSUSE, x86\_64) | `Amber-<version>-linux-x86_64.rpm` |
+| Linux (any distro, x86\_64) | `Amber-<version>-x86_64.AppImage` or `Amber-<version>-linux-x86_64.tar.xz` |
+| macOS (Apple Silicon) | `Amber-<version>-macos-arm64.dmg` |
+| macOS (Intel) | `Amber-<version>-macos-x64.dmg` |
+| Windows (x64) | `Amber-<version>-windows-x64.msi` or `Amber-<version>-windows-x64.exe` |
+
+### Linux
+
+**Debian / Ubuntu (`.deb`):**
+
+```bash
+sudo apt install ./Amber-<version>-linux-x86_64.deb
+```
+
+Uninstall with `sudo apt remove amber`.
+
+**Fedora / RHEL / openSUSE (`.rpm`):**
+
+```bash
+sudo dnf install ./Amber-<version>-linux-x86_64.rpm
+# or on openSUSE:
+sudo zypper install ./Amber-<version>-linux-x86_64.rpm
+```
+
+Uninstall with `sudo dnf remove amber` (or `sudo zypper remove amber`).
+
+**AppImage (any distro):**
+
+Move the AppImage to a permanent folder (for example `~/Applications`), make it
+executable, and launch it:
+
+```bash
+chmod +x Amber-<version>-x86_64.AppImage
+./Amber-<version>-x86_64.AppImage
+```
+
+On launch, Amber registers an app-launcher entry pointing at the AppImage (and
+removes it if the AppImage is deleted). On systems without FUSE (`libfuse2`),
+run it with:
+
+```bash
+APPIMAGE_EXTRACT_AND_RUN=1 ./Amber-<version>-x86_64.AppImage
+```
+
+**Portable tarball (`.tar.xz`, no root required):**
+
+```bash
+tar xJf Amber-<version>-linux-x86_64.tar.xz
+./Amber/bin/Amber
+```
+
+To add Amber to your desktop app launcher without root, move `Amber/` to a
+permanent location (for example `~/.local/opt/Amber`) and run its helper script:
+
+```bash
+./Amber/install-desktop-entry.sh
+# re-run after moving the folder; remove the entry with:
+./Amber/install-desktop-entry.sh --uninstall
+```
+
+**Linux notes:**
+
+- **System tray icon:** requires `libayatana-appindicator`
+  (`libayatana-appindicator3-1` on Debian/Ubuntu,
+  `libayatana-appindicator-gtk3` on Fedora, `libayatana-appindicator` on Arch)
+  and a StatusNotifierItem host (such as waybar's `tray` module, KDE's system
+  tray, or the GNOME AppIndicator extension).
+- **Other architectures (e.g. Linux ARM64):** prebuilt release packages are
+  currently published for `x86_64` only; build from source with JDK 21 (see
+  [Run and build](#run-and-build)).
+
+### macOS
+
+1. Download `Amber-<version>-macos-arm64.dmg` (Apple Silicon) or
+   `Amber-<version>-macos-x64.dmg` (Intel).
+2. Open the `.dmg` and drag **Amber** into **Applications**.
+3. Release builds are ad-hoc signed and not notarized with Apple, so macOS
+   quarantines downloads from a browser and reports the app as unverified or
+   damaged. Clear the quarantine attribute before opening Amber:
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Amber.app
+   ```
+
+4. Launch **Amber** from Applications and allow notifications when prompted if
+   you want native Approve/Reject banners.
+
+### Windows
+
+1. Download `Amber-<version>-windows-x64.msi` (recommended) or
+   `Amber-<version>-windows-x64.exe` and run the installer.
+2. Release installers are not Authenticode-signed, so Windows Defender
+   SmartScreen may warn "Windows protected your PC" — select **More info → Run
+   anyway**.
+3. The installer places Amber in `C:\Program Files\Amber` and creates a Start
+   Menu entry and desktop shortcut. Uninstall anytime from **Settings → Apps →
+   Installed apps**.
+
+### First launch & verification
+
+- On first launch, Amber prompts you to choose a mandatory passphrase (at least
+  12 characters) that encrypts your keys and local databases.
+- Optional **Start on boot** is available under **Settings → Desktop** for
+  installed builds (and optional **Windows Hello** quick unlock on Windows
+  10/11 under **Settings → Security**).
+- To verify a downloaded package against a local rebuild from the release tag,
+  see [Verifying Reproducibility of Amber Desktop](../README.md#verifying-reproducibility-of-amber-desktop).
+- To run or package from source (requires JDK 21), see
+  [Run and build](#run-and-build).
+
 ## Features
 
 - Multiple accounts: create a new key (NIP-06 seed words) or import an

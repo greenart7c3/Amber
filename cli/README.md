@@ -9,29 +9,91 @@ your phone) decides every request with its normal approval and permission flow.
 
 ## Install
 
-Every [release](../../releases) carries a self-contained archive for Linux,
-macOS and Windows that needs **no Java installed**:
+Every [GitHub release](https://github.com/greenart7c3/Amber/releases) ships a
+self-contained archive for Linux, macOS and Windows with a trimmed Java runtime
+bundled — **no Java installation is required**.
+
+| Platform | Download |
+| --- | --- |
+| Linux (x86\_64) | `amber-cli-<version>-linux-x86_64.tar.gz` |
+| macOS (Apple Silicon) | `amber-cli-<version>-macos-arm64.tar.gz` |
+| macOS (Intel) | `amber-cli-<version>-macos-x86_64.tar.gz` |
+| Windows (x64) | `amber-cli-<version>-windows-x86_64.zip` |
+
+Keep the extracted directory intact: the launcher runs the Java runtime bundled
+beside it, so copying `amber` or `amber.exe` out on its own will not start.
+Symlinking the launcher (Linux/macOS) or adding the extracted folder to `PATH`
+(Windows) lets you run `amber` from anywhere.
+
+### Linux
 
 ```bash
-tar xzf amber-cli-<version>-linux-x86_64.tar.gz     # or the .zip on Windows
+tar xzf amber-cli-<version>-linux-x86_64.tar.gz
 ./amber-cli/bin/amber --version
-# optional, to run it as `amber`: keep the directory, link the launcher
+
+# Optional: keep the directory and symlink the launcher onto your PATH
 mkdir -p ~/.local/opt ~/.local/bin
+rm -rf ~/.local/opt/amber-cli
 mv amber-cli ~/.local/opt/amber-cli
-ln -s ~/.local/opt/amber-cli/bin/amber ~/.local/bin/amber
+ln -sf ~/.local/opt/amber-cli/bin/amber ~/.local/bin/amber
 ```
 
-The launcher runs the Java runtime bundled beside it in `lib/`, so a copy of
-`bin/amber` on its own cannot start; a symlink works, because the launcher
-follows it back into the directory.
+Make sure `~/.local/bin` is in your `PATH`, then verify with `amber --version`.
 
-macOS: the app is ad-hoc signed and not notarized, so a browser-downloaded copy
-is quarantined; `xattr -dr com.apple.quarantine amber-cli.app` (or use the
-binary inside `amber-cli.app/Contents/MacOS/amber`) clears it.
+### macOS
 
-From source: `./gradlew :cli:packageCli` builds the same archive into
-`cli/build/distributions/`, and `./gradlew :cli:run --args="help"` runs it
-without packaging.
+```bash
+tar xzf amber-cli-<version>-macos-arm64.tar.gz     # or macos-x86_64 on Intel
+# Builds are ad-hoc signed and not notarized; clear browser quarantine:
+xattr -dr com.apple.quarantine amber-cli.app
+./amber-cli.app/Contents/MacOS/amber --version
+
+# Optional: keep the bundle and symlink the launcher onto your PATH
+mkdir -p ~/.local/opt ~/.local/bin
+rm -rf ~/.local/opt/amber-cli.app
+mv amber-cli.app ~/.local/opt/amber-cli.app
+ln -sf ~/.local/opt/amber-cli.app/Contents/MacOS/amber ~/.local/bin/amber
+```
+
+Make sure `~/.local/bin` is in your `PATH` (or symlink into
+`/usr/local/bin/amber`), then verify with `amber --version`.
+
+### Windows
+
+Extract `amber-cli-<version>-windows-x86_64.zip` to a permanent directory (for
+example `%LOCALAPPDATA%\amber-cli`) and verify in PowerShell:
+
+```powershell
+Expand-Archive amber-cli-<version>-windows-x86_64.zip -DestinationPath "$env:LOCALAPPDATA" -Force
+& "$env:LOCALAPPDATA\amber-cli\amber.exe" --version
+```
+
+To run `amber` from any terminal, add `%LOCALAPPDATA%\amber-cli` to your user
+`PATH` (in **System Properties → Environment Variables → User variables →
+Path**, or via PowerShell):
+
+```powershell
+$dir = "$env:LOCALAPPDATA\amber-cli"
+$parts = @(([Environment]::GetEnvironmentVariable("Path", "User") -split ";") | Where-Object { $_ })
+if ($parts -notcontains $dir) {
+    [Environment]::SetEnvironmentVariable("Path", (($parts + $dir) -join ";"), "User")
+}
+```
+
+Open a new terminal and run `amber --version`. Because the binary is unsigned,
+Windows Defender SmartScreen may prompt on first run (**More info → Run
+anyway**).
+
+### From source
+
+Requires JDK 21:
+
+```bash
+./gradlew :cli:packageCli          # builds the archive in cli/build/distributions/
+./gradlew :cli:run --args="help"   # runs directly without packaging
+```
+
+On Windows, use `.\gradlew.bat` instead of `./gradlew`.
 
 ## Pairing (once, needs a human)
 

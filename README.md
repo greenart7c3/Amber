@@ -14,7 +14,11 @@ Amber is a nostr event signer for Android. It allows users to keep their nsec se
 
 # Desktop
 
-Amber also runs on Windows, macOS and Linux as a NIP-46 signer built with Compose for Desktop. It supports the same accounts, permissions and bunker connections as the Android app (minus NIP-55, which is Android-only IPC). See [desktop/README.md](desktop/README.md) for build and usage instructions.
+Amber also runs on Windows, macOS and Linux as a NIP-46 signer built with Compose for Desktop. It supports the same accounts, permissions and bunker connections as the Android app (minus NIP-55, which is Android-only IPC). See [desktop/README.md](desktop/README.md#install) for install, build and usage instructions.
+
+# CLI
+
+Amber CLI (`amber`) is a command-line NIP-46 client for Linux, macOS and Windows that lets scripts, apps and agents request signatures and encryption from Amber (desktop or phone) without holding any private keys itself. See [cli/README.md](cli/README.md#install) for install and usage instructions.
 
 # Current Features
 
@@ -28,6 +32,8 @@ Amber also runs on Windows, macOS and Linux as a NIP-46 signer built with Compos
 
 ## Download and Install
 
+### Android
+
 [<img src="./assets/zapstore.svg"
 alt="Get it on Zap Store"
 height="70">](https://zapstore.dev/apps/naddr1qvzqqqr7pvpzqateqake4lc2fn77lflzq30jfpk8uhvtccalc66989er8cdmljceqqdkxmmd9enhyet9deshyaphvvejumn0wd68yumfvahx2usx8zmj2)
@@ -39,6 +45,18 @@ height="70">](https://github.com/greenart7c3/Amber/releases)
 [<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png"
 alt="Get it on F-Droid"
 height="70">](https://f-droid.org/packages/com.greenart7c3.nostrsigner/)
+
+### Desktop (Linux, macOS, Windows)
+
+Self-contained installers and packages (no Java required) are attached to every [GitHub release](https://github.com/greenart7c3/Amber/releases): `.deb`, `.rpm`, `.AppImage` and `.tar.xz` for Linux (`x86_64`), `.dmg` for macOS (`arm64` and `x64`), and `.msi` / `.exe` for Windows (`x64`).
+
+See **[Desktop installation instructions](desktop/README.md#install)** for platform-specific steps (including clearing macOS Gatekeeper quarantine and adding a Linux launcher entry).
+
+### CLI (Linux, macOS, Windows)
+
+Self-contained archives (no Java required) are attached to every [GitHub release](https://github.com/greenart7c3/Amber/releases) as `amber-cli-<version>-<os>-<arch>` (`.tar.gz` for Linux `x86_64` and macOS `arm64`/`x86_64`, `.zip` for Windows `x86_64`).
+
+See **[CLI installation instructions](cli/README.md#install)** for platform-specific setup and `PATH` configuration.
 
 # Contributing
 

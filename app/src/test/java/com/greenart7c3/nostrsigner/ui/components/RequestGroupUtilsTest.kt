@@ -144,4 +144,13 @@ class RequestGroupUtilsTest {
         assertEquals(listOf("a", "c", "d"), groups.first { it.first.kind == 1 }.second.map { it.id })
         assertEquals(listOf("b"), groups.first { it.first.kind == 7 }.second.map { it.id })
     }
+
+    @Test
+    fun `groupApprovalState classifies all approved partial and all denied`() {
+        assertEquals(GroupApprovalState.ALL_DENIED, groupApprovalState(0, 0))
+        assertEquals(GroupApprovalState.ALL_DENIED, groupApprovalState(0, 3))
+        assertEquals(GroupApprovalState.PARTIAL, groupApprovalState(1, 3))
+        assertEquals(GroupApprovalState.PARTIAL, groupApprovalState(2, 3))
+        assertEquals(GroupApprovalState.ALL_APPROVED, groupApprovalState(3, 3))
+    }
 }

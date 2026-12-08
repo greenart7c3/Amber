@@ -1,57 +1,24 @@
 package com.greenart7c3.nostrsigner.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.Res
-import com.greenart7c3.nostrsigner.commonsui.approve
 import com.greenart7c3.nostrsigner.commonsui.connect
 import com.greenart7c3.nostrsigner.commonsui.decrypt_zap_event
-import com.greenart7c3.nostrsigner.commonsui.deny
 import com.greenart7c3.nostrsigner.commonsui.encrypt_this_list_of_tags_with
 import com.greenart7c3.nostrsigner.commonsui.encrypt_this_text_with
 import com.greenart7c3.nostrsigner.commonsui.encrypt_with
-import com.greenart7c3.nostrsigner.commonsui.encryption_scope
-import com.greenart7c3.nostrsigner.commonsui.for_all_kinds
-import com.greenart7c3.nostrsigner.commonsui.for_all_methods
-import com.greenart7c3.nostrsigner.commonsui.for_all_relays
-import com.greenart7c3.nostrsigner.commonsui.for_this_kind_only
-import com.greenart7c3.nostrsigner.commonsui.for_this_method_only
-import com.greenart7c3.nostrsigner.commonsui.for_this_relay_only
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.localizedBlocking
 import com.greenart7c3.nostrsigner.commonsui.read_from_encrypted_content
 import com.greenart7c3.nostrsigner.commonsui.read_this_list_of_tags_from_encrypted_content
 import com.greenart7c3.nostrsigner.commonsui.read_this_text_from_encrypted_content
-import com.greenart7c3.nostrsigner.commonsui.relay_auth_scope
-import com.greenart7c3.nostrsigner.commonsui.relay_not_in_auth_whitelist
-import com.greenart7c3.nostrsigner.commonsui.remember_my_choice_for
 import com.greenart7c3.nostrsigner.models.ClearTextEncryptedDataKind
 import com.greenart7c3.nostrsigner.models.EncryptedDataKind
 import com.greenart7c3.nostrsigner.models.EventEncryptedDataKind
 import com.greenart7c3.nostrsigner.models.PrivateZapEncryptedDataKind
 import com.greenart7c3.nostrsigner.models.TagArrayEncryptedDataKind
 import com.greenart7c3.nostrsigner.models.encryptDecryptSignerTypes
-import com.greenart7c3.nostrsigner.ui.RememberType
-import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.stringResource
 
 enum class RequestPayloadShape {
     EVENT,
@@ -155,175 +122,3 @@ fun defaultDecryptTypeScope(type: SignerType): DecryptTypeScope = if (type == Si
 }
 
 fun RequestGroupKey.hasGroupOptions(): Boolean = type != SignerType.CONNECT && type != SignerType.GET_PUBLIC_KEY
-
-@Composable
-fun RequestGroupOptions(
-    groupKey: RequestGroupKey,
-    rememberType: RememberType,
-    onRememberTypeChange: (RememberType) -> Unit,
-    relayAuthScope: RelayAuthScope,
-    onRelayAuthScopeChange: (RelayAuthScope) -> Unit,
-    decryptTypeScope: DecryptTypeScope,
-    onDecryptTypeScopeChange: (DecryptTypeScope) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 4.dp),
-    ) {
-        when (groupKey.scopeKind()) {
-            RequestGroupScopeKind.RELAY_AUTH -> ScopeToggles(
-                label = Res.string.relay_auth_scope,
-                selected = relayAuthScope,
-                options = RelayAuthScope.entries,
-                onSelect = onRelayAuthScopeChange,
-                optionLabel = {
-                    when (it) {
-                        RelayAuthScope.SPECIFIC -> Res.string.for_this_relay_only
-                        RelayAuthScope.ALL -> Res.string.for_all_relays
-                    }
-                },
-            )
-            RequestGroupScopeKind.ENCRYPTION_METHOD -> ScopeToggles(
-                label = Res.string.encryption_scope,
-                selected = decryptTypeScope,
-                options = DecryptTypeScope.entries,
-                onSelect = onDecryptTypeScopeChange,
-                optionLabel = {
-                    when (it) {
-                        DecryptTypeScope.SPECIFIC -> Res.string.for_this_method_only
-                        DecryptTypeScope.ALL -> Res.string.for_all_methods
-                    }
-                },
-            )
-            RequestGroupScopeKind.NIP44_V3_KIND -> if (groupKey.kind != null) {
-                ScopeToggles(
-                    label = Res.string.encryption_scope,
-                    selected = decryptTypeScope,
-                    options = DecryptTypeScope.entries,
-                    onSelect = onDecryptTypeScopeChange,
-                    optionLabel = {
-                        when (it) {
-                            DecryptTypeScope.SPECIFIC -> Res.string.for_this_kind_only
-                            DecryptTypeScope.ALL -> Res.string.for_all_kinds
-                        }
-                    },
-                )
-            }
-            RequestGroupScopeKind.NONE -> {}
-        }
-
-        RememberMyChoiceToggles(
-            selected = rememberType,
-            onSelect = onRememberTypeChange,
-            label = stringResource(Res.string.remember_my_choice_for),
-        )
-    }
-}
-
-@Composable
-private fun <T> ScopeToggles(
-    label: StringResource,
-    selected: T,
-    options: List<T>,
-    onSelect: (T) -> Unit,
-    optionLabel: (T) -> StringResource,
-    modifier: Modifier = Modifier,
-) {
-    LabeledBorderBox(
-        label = stringResource(label),
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(bottom = 8.dp),
-    ) {
-        AmberToggles(
-            selected = selected,
-            options = options,
-            onSelect = onSelect,
-            label = { stringResource(optionLabel(it)) },
-        )
-    }
-}
-
-@Composable
-fun RequestGroupHeader(
-    label: String,
-    count: Int,
-    approved: Boolean,
-    expanded: Boolean,
-    onApproveChange: (Boolean) -> Unit,
-    onExpandToggle: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val rotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        label = "group header chevron rotation",
-    )
-    Column(
-        modifier.fillMaxWidth(),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onExpandToggle() },
-        ) {
-            Text(
-                text = "$label ($count)",
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                imageVector = Icons.Default.ExpandMore,
-                contentDescription = null,
-                modifier = Modifier
-                    .padding(end = 12.dp)
-                    .rotate(rotation),
-            )
-        }
-
-        ApproveDenyToggle(approved = approved, onApproveChange = onApproveChange)
-    }
-}
-
-@Composable
-fun RequestApproval(
-    blockedByAuthWhitelist: Boolean,
-    approved: Boolean,
-    onApproveChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    if (blockedByAuthWhitelist) {
-        Text(
-            text = stringResource(Res.string.relay_not_in_auth_whitelist),
-            color = MaterialTheme.colorScheme.error,
-            modifier = modifier.padding(vertical = 8.dp),
-        )
-    } else {
-        ApproveDenyToggle(approved = approved, onApproveChange = onApproveChange, modifier = modifier)
-    }
-}
-
-@Composable
-private fun ApproveDenyToggle(
-    approved: Boolean,
-    onApproveChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    AmberToggles(
-        selected = approved,
-        options = listOf(true, false),
-        onSelect = onApproveChange,
-        modifier = modifier,
-        label = {
-            if (it) stringResource(Res.string.approve) else stringResource(Res.string.deny)
-        },
-        indicatorColor = {
-            if (it) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-        },
-        selectedTextColor = {
-            if (it) Color.Black else MaterialTheme.colorScheme.onError
-        },
-    )
-}

@@ -1214,4 +1214,18 @@ What you can do:
     <string name="d_local_socket">Local socket</string>
     <string name="d_via_local_socket">Via local socket</string>
     <string name="d_socket_name_unverified">This tool chose its name itself and Amber can't verify it. Approve only if you just started it.</string>
+    <string name="batch_approve_all">Approve all</string>
+    <string name="batch_deny_all">Deny all</string>
+    <string name="batch_approved_count">%1$d approved</string>
+    <string name="batch_denied_count">%1$d denied</string>
+    <string name="batch_blocked_count">%1$d blocked</string>
+    <plurals name="batch_requests_count">
+        <item quantity="one">%1$d request</item>
+        <item quantity="other">%1$d requests</item>
+    </plurals>
+    <string name="d_selected_request_details">Selected request details</string>
+    <string name="d_hide_details">Hide</string>
+    <string name="d_show_details_inspector">Details</string>
+    <string name="d_will_approve">Will approve</string>
+    <string name="d_will_deny">Will deny</string>
 </resources>

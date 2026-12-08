@@ -175,7 +175,7 @@ private fun SignedInApp(
                 Column(Modifier.fillMaxSize()) {
                     CompactTopBar(acc)
                     HorizontalDivider()
-                    MainContent(acc, currentRoute, selectedApplication, Modifier.weight(1f))
+                    MainContent(acc, currentRoute, selectedApplication, pendingCount, Modifier.weight(1f))
                     BottomNavigation(currentRoute, pendingCount, onSelect)
                 }
             } else {
@@ -186,62 +186,95 @@ private fun SignedInApp(
                         NavigationRail(acc, currentRoute, pendingCount, onSelect)
                     }
                     VerticalDivider()
-                    MainContent(acc, currentRoute, selectedApplication, Modifier.weight(1f))
+                    MainContent(acc, currentRoute, selectedApplication, pendingCount, Modifier.weight(1f))
                 }
             }
         }
     }
 }
 
+private fun shouldHideCompactIncomingHeader(
+    compact: Boolean,
+    selectedApp: String?,
+    currentRoute: Route,
+    pendingCount: Int,
+): Boolean = compact && selectedApp == null && currentRoute == Route.IncomingRequest && pendingCount > 0
+
 @Composable
 private fun MainContent(
     account: DesktopAccount,
     currentRoute: Route,
     selectedApp: String?,
+    pendingCount: Int,
     modifier: Modifier = Modifier,
 ) {
     val compact = LocalLayoutWidth.current == LayoutWidth.COMPACT
+    val hideCompactHeader = shouldHideCompactIncomingHeader(compact, selectedApp, currentRoute, pendingCount)
+    val verticalPadding = when {
+        hideCompactHeader -> 6.dp
+        compact -> 12.dp
+        else -> 20.dp
+    }
     Column(
         modifier
             .fillMaxHeight()
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = if (compact) 16.dp else 28.dp, vertical = if (compact) 12.dp else 20.dp),
+            .padding(horizontal = if (compact) 12.dp else 28.dp, vertical = verticalPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(Modifier.widthIn(max = 880.dp).fillMaxWidth()) {
-            if (selectedApp == null) {
-                Text(
-                    stringResource(currentRoute.title),
-                    style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    stringResource(currentRoute.subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(if (compact) 12.dp else 16.dp))
+        val maxContentWidth = if (selectedApp == null && currentRoute == Route.IncomingRequest) 1220.dp else 880.dp
+        Column(Modifier.widthIn(max = maxContentWidth).fillMaxWidth()) {
+            if (selectedApp == null && !hideCompactHeader) {
+                RoutePageHeader(currentRoute, compact)
             }
-
-            if (selectedApp != null) {
-                ApplicationDetailScreen(
-                    account = account,
-                    appKey = selectedApp,
-                    onBack = { UiState.selectedApplication.value = null },
-                )
-            } else {
-                when (currentRoute) {
-                    Route.IncomingRequest -> IncomingRequestsScreen()
-                    Route.Applications -> ApplicationsScreen(
-                        account = account,
-                        onOpenApplication = { UiState.selectedApplication.value = it },
-                    )
-
-                    Route.Relays -> RelaysScreen()
-                    Route.Settings -> SettingsScreen(account = account)
-                }
-            }
+            RouteBody(account, currentRoute, selectedApp)
         }
+    }
+}
+
+@Composable
+private fun RoutePageHeader(
+    currentRoute: Route,
+    compact: Boolean,
+) {
+    Column {
+        Text(
+            stringResource(currentRoute.title),
+            style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            stringResource(currentRoute.subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(if (compact) 12.dp else 16.dp))
+    }
+}
+
+@Composable
+private fun RouteBody(
+    account: DesktopAccount,
+    currentRoute: Route,
+    selectedApp: String?,
+) {
+    if (selectedApp != null) {
+        ApplicationDetailScreen(
+            account = account,
+            appKey = selectedApp,
+            onBack = { UiState.selectedApplication.value = null },
+        )
+        return
+    }
+    when (currentRoute) {
+        Route.IncomingRequest -> IncomingRequestsScreen()
+        Route.Applications -> ApplicationsScreen(
+            account = account,
+            onOpenApplication = { UiState.selectedApplication.value = it },
+        )
+
+        Route.Relays -> RelaysScreen()
+        Route.Settings -> SettingsScreen(account = account)
     }
 }
 

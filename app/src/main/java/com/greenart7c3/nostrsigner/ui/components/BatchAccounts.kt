@@ -21,10 +21,7 @@ class BatchAccounts(
 ) {
     val isMixed: Boolean get() = npubs.size > 1
 
-    @Composable
-    fun SigningAsHeader() {
-        if (!isMixed) npubs.firstOrNull()?.let { accounts[it] }?.let { SigningAs(it) }
-    }
+    val singleAccount: Account? get() = if (isMixed) null else npubs.firstOrNull()?.let { accounts[it] }
 
     fun forCard(currentAccount: String): Account? = if (isMixed) accounts[batchAccountNpub(currentAccount, activeNpub)] else null
 }

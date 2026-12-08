@@ -1,25 +1,23 @@
 package com.greenart7c3.nostrsigner.ui.components
 
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -30,20 +28,16 @@ import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.nip46SignerType
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.Res
-import com.greenart7c3.nostrsigner.commonsui.approve
-import com.greenart7c3.nostrsigner.commonsui.confirm
 import com.greenart7c3.nostrsigner.commonsui.connect
 import com.greenart7c3.nostrsigner.commonsui.decrypt_zap_event
 import com.greenart7c3.nostrsigner.commonsui.encrypt_this_list_of_tags_with
 import com.greenart7c3.nostrsigner.commonsui.encrypt_this_text_with
 import com.greenart7c3.nostrsigner.commonsui.encrypt_with
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
-import com.greenart7c3.nostrsigner.commonsui.is_requiring_some_permissions_please_review_them
 import com.greenart7c3.nostrsigner.commonsui.localizedBlocking
 import com.greenart7c3.nostrsigner.commonsui.read_from_encrypted_content
 import com.greenart7c3.nostrsigner.commonsui.read_this_list_of_tags_from_encrypted_content
 import com.greenart7c3.nostrsigner.commonsui.read_this_text_from_encrypted_content
-import com.greenart7c3.nostrsigner.commonsui.several_apps_are_requiring_some_permissions_please_review_them
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.models.AmberBunkerRequest
 import com.greenart7c3.nostrsigner.models.BunkerClientMetadata
@@ -53,6 +47,7 @@ import com.greenart7c3.nostrsigner.models.PrivateZapEncryptedDataKind
 import com.greenart7c3.nostrsigner.models.TagArrayEncryptedDataKind
 import com.greenart7c3.nostrsigner.service.BunkerRequestUtils
 import com.greenart7c3.nostrsigner.service.MultiEventScreenIntents
+import com.greenart7c3.nostrsigner.service.isBlockedByAuthWhitelist
 import com.greenart7c3.nostrsigner.service.model.AmberEvent
 import com.greenart7c3.nostrsigner.service.toShortenHex
 import com.greenart7c3.nostrsigner.ui.LocalAccountRepository
@@ -70,8 +65,6 @@ import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequestConnect
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequestNip44Decrypt
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequestSign
 import kotlinx.collections.immutable.ImmutableList
-import org.jetbrains.compose.resources.pluralStringResource
-import org.jetbrains.compose.resources.stringResource
 
 private data class RequestAppInfo(val name: String, val icon: String)
 
@@ -132,31 +125,19 @@ private fun BunkerMultiEventContent(
         }
     }
     val appInfos = rememberAppInfos(batchRequests, loadSavedApp)
+    val batchAccounts = rememberBatchAccounts(batchRequests.map { it.currentAccount }, accountParam)
+    val authWhitelist = LocalSettingsStore.current.settings.authWhitelist
+    val counts = bunkerDecisionCounts(batchRequests, authWhitelist)
 
-    Column(
-        modifier,
-    ) {
-        if (apps.size == 1) {
-            val info = appInfoOf(appInfos, batchRequests, apps.first().first)
-            RemoteAppIcon(info.icon, info.name)
-
-            Text(
-                stringResource(Res.string.is_requiring_some_permissions_please_review_them, info.name),
-                Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 4.dp),
-            )
-        } else {
-            Text(
-                pluralStringResource(Res.plurals.several_apps_are_requiring_some_permissions_please_review_them, apps.size, apps.size),
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-            )
-        }
-
-        val batchAccounts = rememberBatchAccounts(batchRequests.map { it.currentAccount }, accountParam)
-        batchAccounts.SigningAsHeader()
+    Column(modifier) {
+        BunkerBatchHeader(
+            apps = apps,
+            batchRequests = batchRequests,
+            appInfos = appInfos,
+            signingAccount = batchAccounts.singleAccount,
+            onApproveAll = { onGroupApprove(batchRequests, true) },
+            onDenyAll = { onGroupApprove(batchRequests, false) },
+        )
 
         BunkerRequestGroups(
             apps = apps,
@@ -164,18 +145,65 @@ private fun BunkerMultiEventContent(
             appInfos = appInfos,
             batchAccounts = batchAccounts,
             choices = choices,
+            authWhitelist = authWhitelist,
             onGroupApprove = onGroupApprove,
             modifier = Modifier.weight(1f),
         )
 
-        AmberButton(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 16.dp),
-            text = stringResource(Res.string.confirm),
-            onClick = onConfirm,
+        BatchConfirmFooter(
+            counts = counts,
+            onConfirm = onConfirm,
         )
     }
+}
+
+@Composable
+private fun BunkerBatchHeader(
+    apps: List<Pair<RequestAppKey, List<Pair<RequestGroupKey, List<AmberBunkerRequest>>>>>,
+    batchRequests: List<AmberBunkerRequest>,
+    appInfos: SnapshotStateMap<RequestAppKey, RequestAppInfo>,
+    signingAccount: Account?,
+    onApproveAll: () -> Unit,
+    onDenyAll: () -> Unit,
+) {
+    if (apps.size == 1) {
+        val info = appInfoOf(appInfos, batchRequests, apps.first().first)
+        BatchContextHeader(
+            appName = info.name,
+            iconUrl = info.icon,
+            requestCount = batchRequests.size,
+            signingAccount = signingAccount,
+            onApproveAll = onApproveAll,
+            onDenyAll = onDenyAll,
+            modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
+        )
+    } else {
+        BatchMultiAppHeader(
+            appCount = apps.size,
+            requestCount = batchRequests.size,
+            signingAccount = signingAccount,
+            onApproveAll = onApproveAll,
+            onDenyAll = onDenyAll,
+            modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
+        )
+    }
+}
+
+private fun bunkerDecisionCounts(
+    batchRequests: List<AmberBunkerRequest>,
+    authWhitelist: List<String>,
+): BatchDecisionCounts {
+    var approved = 0
+    var denied = 0
+    var blocked = 0
+    batchRequests.forEach { request ->
+        when {
+            isBlockedByAuthWhitelist(request.signedEvent, authWhitelist) -> blocked++
+            MultiEventScreenIntents.checkedStates[request.queueKey] ?: true -> approved++
+            else -> denied++
+        }
+    }
+    return BatchDecisionCounts(approved = approved, denied = denied, blocked = blocked)
 }
 
 @Composable
@@ -215,25 +243,38 @@ private fun BunkerRequestGroups(
     appInfos: SnapshotStateMap<RequestAppKey, RequestAppInfo>,
     batchAccounts: BatchAccounts,
     choices: BunkerGroupChoices,
+    authWhitelist: List<String>,
     onGroupApprove: (List<AmberBunkerRequest>, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val expandedGroups = remember { mutableStateMapOf<AppRequestGroupKey, Boolean>() }
+    val totalGroups = apps.sumOf { it.second.size }
     LazyColumn(
-        modifier,
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(vertical = 8.dp),
     ) {
         apps.forEach { (appKey, groups) ->
             if (apps.size > 1) {
                 item(key = "app-header:${appKey.itemKey()}") {
                     val info = appInfoOf(appInfos, batchRequests, appKey)
-                    RequestAppHeader(
+                    BatchAppSectionHeader(
                         name = info.name,
-                        icon = info.icon,
+                        iconUrl = info.icon,
                         count = groups.sumOf { it.second.size },
                     )
                 }
             }
-            bunkerGroupItems(appKey, groups, batchAccounts, choices, onGroupApprove, expandedGroups)
+            bunkerGroupItems(
+                appKey = appKey,
+                groups = groups,
+                collapsible = totalGroups > 1,
+                batchAccounts = batchAccounts,
+                choices = choices,
+                authWhitelist = authWhitelist,
+                onGroupApprove = onGroupApprove,
+                expandedGroups = expandedGroups,
+            )
         }
     }
 }
@@ -241,32 +282,30 @@ private fun BunkerRequestGroups(
 private fun LazyListScope.bunkerGroupItems(
     appKey: RequestAppKey,
     groups: List<Pair<RequestGroupKey, List<AmberBunkerRequest>>>,
+    collapsible: Boolean,
     batchAccounts: BatchAccounts,
     choices: BunkerGroupChoices,
+    authWhitelist: List<String>,
     onGroupApprove: (List<AmberBunkerRequest>, Boolean) -> Unit,
     expandedGroups: SnapshotStateMap<AppRequestGroupKey, Boolean>,
 ) {
     groups.forEach { (requestGroupKey, groupItems) ->
         val groupKey = AppRequestGroupKey(appKey, requestGroupKey)
-        val expanded = groups.size == 1 || (expandedGroups[groupKey] ?: false)
-        if (groups.size > 1) {
-            item(key = "group-header:${groupKey.itemKey()}") {
-                val groupApproved = groupItems.all { MultiEventScreenIntents.checkedStates[it.queueKey] ?: true }
-                RequestGroupHeader(
-                    label = requestGroupKey.toLabel(),
-                    count = groupItems.size,
-                    approved = groupApproved,
-                    expanded = expanded,
-                    onApproveChange = { approve -> onGroupApprove(groupItems, approve) },
-                    onExpandToggle = {
-                        expandedGroups[groupKey] = !(expandedGroups[groupKey] ?: false)
-                    },
-                )
+        item(key = "group-card:${groupKey.itemKey()}") {
+            val expanded = !collapsible || (expandedGroups[groupKey] ?: false)
+            val approvedCount = groupItems.count {
+                !isBlockedByAuthWhitelist(it.signedEvent, authWhitelist) &&
+                    (MultiEventScreenIntents.checkedStates[it.queueKey] ?: true)
             }
-        }
-        if (requestGroupKey.hasGroupOptions()) {
-            item(key = "group-options:${groupKey.itemKey()}") {
-                RequestGroupOptions(
+            BatchGroupCard(
+                header = BatchGroupHeaderInfo(
+                    label = requestGroupKey.toLabel(),
+                    approvedCount = approvedCount,
+                    totalCount = groupItems.size,
+                    collapsible = collapsible,
+                    expanded = expanded,
+                ),
+                options = BatchGroupOptions(
                     groupKey = requestGroupKey,
                     rememberType = choices.rememberType(groupKey),
                     onRememberTypeChange = { choices.setRememberType(groupKey, it) },
@@ -274,48 +313,23 @@ private fun LazyListScope.bunkerGroupItems(
                     onRelayAuthScopeChange = { choices.setRelayAuthScope(groupKey, it) },
                     decryptTypeScope = choices.decryptScope(groupKey),
                     onDecryptTypeScopeChange = { choices.setDecryptScope(groupKey, it) },
-                )
+                ),
+                onApproveChange = { approve -> onGroupApprove(groupItems, approve) },
+                onExpandToggle = { expandedGroups[groupKey] = !(expandedGroups[groupKey] ?: false) },
+            ) {
+                groupItems.forEachIndexed { index, bunkerRequest ->
+                    if (index > 0 || requestGroupKey.hasGroupOptions()) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    }
+                    BunkerRequestCard(
+                        bunkerRequest = bunkerRequest,
+                        signingAs = batchAccounts.forCard(bunkerRequest.currentAccount),
+                        approved = MultiEventScreenIntents.checkedStates[bunkerRequest.queueKey] ?: true,
+                        onApproveChange = { MultiEventScreenIntents.checkedStates[bunkerRequest.queueKey] = it },
+                    )
+                }
             }
         }
-        if (expanded) {
-            items(groupItems, key = { it.queueKey }) { bunkerRequest ->
-                BunkerRequestCard(
-                    bunkerRequest = bunkerRequest,
-                    signingAs = batchAccounts.forCard(bunkerRequest.currentAccount),
-                    approved = MultiEventScreenIntents.checkedStates[bunkerRequest.queueKey] ?: true,
-                    onApproveChange = {
-                        MultiEventScreenIntents.checkedStates[bunkerRequest.queueKey] = it
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun RequestAppHeader(
-    name: String,
-    icon: String,
-    count: Int,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 16.dp, bottom = 8.dp),
-    ) {
-        AppAvatar(
-            iconUrl = icon,
-            name = name,
-            size = 32.dp,
-        )
-        Text(
-            text = "$name ($count)",
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 8.dp),
-        )
     }
 }
 

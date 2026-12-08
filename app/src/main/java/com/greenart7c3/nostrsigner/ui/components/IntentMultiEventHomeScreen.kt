@@ -1,19 +1,19 @@
 package com.greenart7c3.nostrsigner.ui.components
 
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Text
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
@@ -23,14 +23,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.Res
-import com.greenart7c3.nostrsigner.commonsui.approve
-import com.greenart7c3.nostrsigner.commonsui.confirm
 import com.greenart7c3.nostrsigner.commonsui.connect
 import com.greenart7c3.nostrsigner.commonsui.decrypt_zap_event
 import com.greenart7c3.nostrsigner.commonsui.encrypt_this_list_of_tags_with
 import com.greenart7c3.nostrsigner.commonsui.encrypt_this_text_with
 import com.greenart7c3.nostrsigner.commonsui.encrypt_with
-import com.greenart7c3.nostrsigner.commonsui.is_requiring_some_permissions_please_review_them2
 import com.greenart7c3.nostrsigner.commonsui.localizedBlocking
 import com.greenart7c3.nostrsigner.commonsui.read_from_encrypted_content
 import com.greenart7c3.nostrsigner.commonsui.read_this_list_of_tags_from_encrypted_content
@@ -46,6 +43,7 @@ import com.greenart7c3.nostrsigner.models.PrivateZapEncryptedDataKind
 import com.greenart7c3.nostrsigner.models.ReturnType
 import com.greenart7c3.nostrsigner.models.TagArrayEncryptedDataKind
 import com.greenart7c3.nostrsigner.service.MultiEventScreenIntents
+import com.greenart7c3.nostrsigner.service.isBlockedByAuthWhitelist
 import com.greenart7c3.nostrsigner.service.model.AmberEvent
 import com.greenart7c3.nostrsigner.ui.LocalAccountRepository
 import com.greenart7c3.nostrsigner.ui.LocalAppScope
@@ -82,36 +80,53 @@ fun IntentMultiEventHomeScreen(
 ) {
     val activity = LocalActivity.current
     LaunchedEffect(Unit) { viewModel.initChoices(intents) }
+    val appInfo = packageName?.let { rememberAppDisplayInfo(it) }
+    val batchAccounts = rememberBatchAccounts(intents.map { it.currentAccount }, accountParam)
+    val authWhitelist = LocalSettingsStore.current.settings.authWhitelist
+    val counts = intentDecisionCounts(intents, authWhitelist)
 
     Column(modifier) {
-        LocalAppIcon(packageName)
-
-        Text(
-            stringResource(Res.string.is_requiring_some_permissions_please_review_them2),
-            Modifier
-                .fillMaxWidth()
-                .padding(bottom = 4.dp),
+        BatchContextHeader(
+            appName = appInfo?.name ?: packageName.orEmpty(),
+            packageName = packageName,
+            requestCount = intents.size,
+            signingAccount = batchAccounts.singleAccount,
+            onApproveAll = { viewModel.setGroupApproved(intents, true) },
+            onDenyAll = { viewModel.setGroupApproved(intents, false) },
+            modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
         )
-
-        val batchAccounts = rememberBatchAccounts(intents.map { it.currentAccount }, accountParam)
-        batchAccounts.SigningAsHeader()
 
         IntentRequestGroups(
             intents = intents,
             batchAccounts = batchAccounts,
             choices = viewModel.choices,
+            authWhitelist = authWhitelist,
             onGroupApprove = viewModel::setGroupApproved,
             modifier = Modifier.weight(1f),
         )
 
-        AmberButton(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 16.dp),
-            text = stringResource(Res.string.confirm),
-            onClick = { viewModel.confirm(intents, activity, onRemoveIntentData, onLoading) },
+        BatchConfirmFooter(
+            counts = counts,
+            onConfirm = { viewModel.confirm(intents, activity, onRemoveIntentData, onLoading) },
         )
     }
+}
+
+private fun intentDecisionCounts(
+    intents: List<IntentData>,
+    authWhitelist: List<String>,
+): BatchDecisionCounts {
+    var approved = 0
+    var denied = 0
+    var blocked = 0
+    intents.forEach { intent ->
+        when {
+            isBlockedByAuthWhitelist(intent.event, authWhitelist) -> blocked++
+            MultiEventScreenIntents.checkedStates[intent.queueKey] ?: true -> approved++
+            else -> denied++
+        }
+    }
+    return BatchDecisionCounts(approved = approved, denied = denied, blocked = blocked)
 }
 
 @Composable
@@ -119,6 +134,7 @@ private fun IntentRequestGroups(
     intents: ImmutableList<IntentData>,
     batchAccounts: BatchAccounts,
     choices: RequestGroupChoices,
+    authWhitelist: List<String>,
     onGroupApprove: (List<IntentData>, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -128,24 +144,28 @@ private fun IntentRequestGroups(
         }
     }
     val expandedGroups = remember { mutableStateMapOf<RequestGroupKey, Boolean>() }
-    LazyColumn(modifier) {
+    val collapsible = groups.size > 1
+    LazyColumn(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(vertical = 8.dp),
+    ) {
         groups.forEach { (groupKey, groupIntents) ->
-            val expanded = groups.size == 1 || (expandedGroups[groupKey] ?: false)
-            if (groups.size > 1) {
-                item(key = "group-header:${groupKey.type.name}:${groupKey.payload?.name ?: ""}:${groupKey.kind ?: ""}") {
-                    RequestGroupHeader(
-                        label = groupKey.toLabel(),
-                        count = groupIntents.size,
-                        approved = groupIntents.all { MultiEventScreenIntents.checkedStates[it.queueKey] ?: true },
-                        expanded = expanded,
-                        onApproveChange = { approve -> onGroupApprove(groupIntents, approve) },
-                        onExpandToggle = { expandedGroups[groupKey] = !(expandedGroups[groupKey] ?: false) },
-                    )
+            item(key = "group-card:${groupKey.type.name}:${groupKey.payload?.name ?: ""}:${groupKey.kind ?: ""}") {
+                val expanded = !collapsible || (expandedGroups[groupKey] ?: false)
+                val approvedCount = groupIntents.count {
+                    !isBlockedByAuthWhitelist(it.event, authWhitelist) &&
+                        (MultiEventScreenIntents.checkedStates[it.queueKey] ?: true)
                 }
-            }
-            if (groupKey.hasGroupOptions()) {
-                item(key = "group-options:${groupKey.type.name}:${groupKey.payload?.name ?: ""}:${groupKey.kind ?: ""}") {
-                    RequestGroupOptions(
+                BatchGroupCard(
+                    header = BatchGroupHeaderInfo(
+                        label = groupKey.toLabel(),
+                        approvedCount = approvedCount,
+                        totalCount = groupIntents.size,
+                        collapsible = collapsible,
+                        expanded = expanded,
+                    ),
+                    options = BatchGroupOptions(
                         groupKey = groupKey,
                         rememberType = choices.rememberType(groupKey),
                         onRememberTypeChange = { choices.setRememberType(groupKey, it) },
@@ -153,17 +173,21 @@ private fun IntentRequestGroups(
                         onRelayAuthScopeChange = { choices.setRelayAuthScope(groupKey, it) },
                         decryptTypeScope = choices.decryptScope(groupKey),
                         onDecryptTypeScopeChange = { choices.setDecryptScope(groupKey, it) },
-                    )
-                }
-            }
-            if (expanded) {
-                items(groupIntents, key = { it.id }) { intent ->
-                    IntentRequestCard(
-                        intent = intent,
-                        signingAs = batchAccounts.forCard(intent.currentAccount),
-                        approved = MultiEventScreenIntents.checkedStates[intent.queueKey] ?: true,
-                        onApproveChange = { MultiEventScreenIntents.checkedStates[intent.queueKey] = it },
-                    )
+                    ),
+                    onApproveChange = { approve -> onGroupApprove(groupIntents, approve) },
+                    onExpandToggle = { expandedGroups[groupKey] = !(expandedGroups[groupKey] ?: false) },
+                ) {
+                    groupIntents.forEachIndexed { index, intent ->
+                        if (index > 0 || groupKey.hasGroupOptions()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        }
+                        IntentRequestCard(
+                            intent = intent,
+                            signingAs = batchAccounts.forCard(intent.currentAccount),
+                            approved = MultiEventScreenIntents.checkedStates[intent.queueKey] ?: true,
+                            onApproveChange = { MultiEventScreenIntents.checkedStates[intent.queueKey] = it },
+                        )
+                    }
                 }
             }
         }
@@ -314,6 +338,7 @@ private fun IntentMultiEventHomeScreenPreview() {
             ),
             batchAccounts = rememberBatchAccounts(listOf(""), previewAccount()),
             choices = RequestGroupChoices(),
+            authWhitelist = emptyList(),
             onGroupApprove = { _, _ -> },
         )
     }

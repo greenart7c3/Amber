@@ -171,35 +171,40 @@ internal fun RequestDetailsDialog(
                 Modifier.heightIn(max = (window.height - DIALOG_TITLE_AND_BUTTONS_HEIGHT).coerceIn(MIN_DETAILS_HEIGHT, MAX_DETAILS_HEIGHT)).verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                when (details) {
-                    is RequestDetails.OfEvent -> {
-                        val event = details.event
-                        DetailSection(stringResource(Res.string.kind), "${event.kind} - ${event.kindName()}")
-                        if (event.pubKey.isNotBlank()) {
-                            DetailSection(stringResource(Res.string.pubkey), event.pubKey.toShortenHex(), copyValue = event.pubKey)
-                        }
-                        DetailSection(
-                            stringResource(Res.string.date),
-                            DateTimes.format(event.createdAt * 1000),
-                            copyValue = event.createdAt.toString(),
-                        )
-                        if (event.content.isNotEmpty()) {
-                            DetailSection(contentLabel(), event.content)
-                        }
-                        if (event.tags.isNotEmpty()) {
-                            TagsSection(stringResource(Res.string.tags), event.tags)
-                        }
-                    }
-                    is RequestDetails.OfTags -> TagsSection(stringResource(Res.string.tags), details.tags)
-                    is RequestDetails.OfText -> DetailSection(contentLabel(), details.text)
-                    is RequestDetails.OfPsbt -> PsbtSections(details)
-                }
+                RequestDetailsBody(details)
             }
         },
         confirmButton = {
             AmberTextButton(text = stringResource(Res.string.d_close), onClick = onDismiss)
         },
     )
+}
+
+@Composable
+internal fun ColumnScope.RequestDetailsBody(details: RequestDetails) {
+    when (details) {
+        is RequestDetails.OfEvent -> {
+            val event = details.event
+            DetailSection(stringResource(Res.string.kind), "${event.kind} - ${event.kindName()}")
+            if (event.pubKey.isNotBlank()) {
+                DetailSection(stringResource(Res.string.pubkey), event.pubKey.toShortenHex(), copyValue = event.pubKey)
+            }
+            DetailSection(
+                stringResource(Res.string.date),
+                DateTimes.format(event.createdAt * 1000),
+                copyValue = event.createdAt.toString(),
+            )
+            if (event.content.isNotEmpty()) {
+                DetailSection(contentLabel(), event.content)
+            }
+            if (event.tags.isNotEmpty()) {
+                TagsSection(stringResource(Res.string.tags), event.tags)
+            }
+        }
+        is RequestDetails.OfTags -> TagsSection(stringResource(Res.string.tags), details.tags)
+        is RequestDetails.OfText -> DetailSection(contentLabel(), details.text)
+        is RequestDetails.OfPsbt -> PsbtSections(details)
+    }
 }
 
 private fun sats(amount: Long) = getStringBlocking(Res.string.psbt_amount_sats, amount)

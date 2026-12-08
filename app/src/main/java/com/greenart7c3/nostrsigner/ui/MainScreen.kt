@@ -174,6 +174,7 @@ class LoginActions(
     val onOpenFirstAccount: suspend () -> Unit,
     val onCreate: suspend (ConnectionSetup, Set<String>, String) -> Unit,
     val onLogin: suspend (KeyPair, ConnectionSetup) -> Unit,
+    val onProxyLogin: suspend (ProxyLoginData) -> Unit,
 )
 
 class AccountActions(
@@ -232,7 +233,9 @@ fun MainScreen(
                         onOpenFirstAccount = actions.login.onOpenFirstAccount,
                         onCreate = actions.login.onCreate,
                         onLogin = actions.login.onLogin,
+                        onProxyLogin = actions.login.onProxyLogin,
                         onSignedUp = { appScope.launch { notificationSubscription.updateFilter() } },
+                        contentPadding = padding,
                     )
                     requestDestination(layout, account, requests, onRemoveIntentData, onLoading = { isLoading = it })
                     accountDestinations(layout, account, navController)

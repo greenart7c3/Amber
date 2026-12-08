@@ -86,8 +86,12 @@ internal class Nip46AdmittedRequests(
     }
 
     private suspend fun getPublicKey(a: Admitted) {
-        val dao = services.accountRepository.daos(a.acc.npub).permissionLookupDao
-        val accepted = isRemembered(dao.getSignPolicy(a.event.pubKey), dao.getPermission(a.event.pubKey, "GET_PUBLIC_KEY"))
+        val accepted = if (a.acc.isProxy) {
+            true
+        } else {
+            val dao = services.accountRepository.daos(a.acc.npub).permissionLookupDao
+            isRemembered(dao.getSignPolicy(a.event.pubKey), dao.getPermission(a.event.pubKey, "GET_PUBLIC_KEY"))
+        }
         if (accepted == null) {
             askUser(a)
             return

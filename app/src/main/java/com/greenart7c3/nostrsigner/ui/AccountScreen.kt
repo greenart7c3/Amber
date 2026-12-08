@@ -114,11 +114,20 @@ private suspend fun AccountStateViewModel.createAccount(setup: ConnectionSetup, 
 
 private suspend fun AccountStateViewModel.logIn(keyPair: KeyPair, setup: ConnectionSetup) = startUI(keyPair, null, setup.torMode, setup.proxyPort, setup.signPolicy)
 
+private suspend fun AccountStateViewModel.logInProxy(data: ProxyLoginData) = startProxyUI(
+    localKeyPair = data.localKeyPair,
+    remotePubkeyHex = data.remotePubkeyHex,
+    remoteSignerPubkeyHex = data.remoteSignerPubkeyHex,
+    relays = data.relays,
+    bunkerName = data.bunkerName,
+)
+
 private fun accountActions(accountStateViewModel: AccountStateViewModel) = AccountActions(
     login = LoginActions(
         onOpenFirstAccount = accountStateViewModel::openFirstImportedAccount,
         onCreate = accountStateViewModel::createAccount,
         onLogin = accountStateViewModel::logIn,
+        onProxyLogin = accountStateViewModel::logInProxy,
     ),
     onSwitchAccount = accountStateViewModel::switchUser,
     onLogOff = accountStateViewModel::logOff,

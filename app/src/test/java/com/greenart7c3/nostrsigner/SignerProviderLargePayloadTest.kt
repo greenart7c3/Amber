@@ -63,6 +63,7 @@ class SignerProviderLargePayloadTest {
         account = mockk()
         every { account.npub } returns NPUB
         every { account.hexKey } returns HEX
+        every { account.isProxy } returns false
 
         mockkObject(LocalPreferences, AccountStorage, SavedAccounts, AccountPreferences)
         every { AccountStorage.loadSync(any(), any()) } returns account

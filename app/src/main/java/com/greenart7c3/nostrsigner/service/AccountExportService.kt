@@ -145,7 +145,9 @@ object AccountExportService {
             accountInfos.forEachIndexed { index, info ->
                 onProgress(index + 1, total)
                 val account = AccountStorage.load(context, info.npub)
-                account?.let { result.add(info.npub to it.keyExport.nip49Encrypt(password)) }
+                if (account != null && !account.isProxy) {
+                    result.add(info.npub to account.keyExport.nip49Encrypt(password))
+                }
             }
             Result.success(result)
         } catch (e: Exception) {
@@ -210,8 +212,8 @@ object AccountExportService {
                 onProgress(index + 1, totalAccounts)
 
                 val account = AccountStorage.load(context, accountInfo.npub)
-                account?.let {
-                    val exportData = accountToExportData(it, password)
+                if (account != null && !account.isProxy) {
+                    val exportData = accountToExportData(account, password)
                     data += "${AccountExportData.toJson(exportData)}\n"
                 }
             }

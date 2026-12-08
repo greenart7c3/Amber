@@ -119,10 +119,10 @@ private fun SavedAccountBackupCard(
     var seedWords by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         launch(Dispatchers.IO) {
-            localAccount = AccountStorage.load(appContext, npub)
-            localAccount?.let { acc ->
-                seedWords = acc.keyExport.seedWords()
-            }
+            val acc = AccountStorage.load(appContext, npub) ?: return@launch
+            if (acc.isProxy) return@launch
+            localAccount = acc
+            seedWords = acc.keyExport.seedWords()
         }
     }
 

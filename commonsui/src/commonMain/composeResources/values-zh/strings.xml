@@ -1227,4 +1227,18 @@
     <string name="d_windows_hello_upgrade_required">在使用 Windows Hello 之前，请先用密码短语解锁一次以完成 Amber 的密钥保护升级。</string>
     <string name="d_windows_hello_enable_passphrase">请先输入您的密码短语，然后再确认 Windows Hello。</string>
     <string name="d_change_passphrase_disables_hello">更改密码短语会关闭 Windows Hello 解锁，直到您重新启用为止。</string>
+    <string name="bunker_proxy_login_button">以 Bunker 代理身份登录</string>
+    <string name="bunker_proxy_title">Bunker 代理</string>
+    <string name="bunker_proxy_description">Amber 会将所有签名请求转发至远程 NIP-46 Bunker，不会显示批准提示——远程 Bunker 是唯一的授权方。</string>
+    <string name="bunker_proxy_offline_unsupported">以 Bunker 代理身份登录需要网络连接，离线版本不支持此功能。</string>
+    <string name="bunker_proxy_tab_paste_uri">粘贴 Bunker URI</string>
+    <string name="bunker_proxy_tab_generate">生成 URI</string>
+    <string name="bunker_proxy_uri_label">bunker:// URI</string>
+    <string name="bunker_proxy_connect">连接</string>
+    <string name="bunker_proxy_invalid_uri">无效的 Bunker URI</string>
+    <string name="bunker_proxy_connect_failed">连接 Bunker 失败</string>
+    <string name="bunker_proxy_no_pubkey">Bunker 未返回公钥</string>
+    <string name="bunker_proxy_connecting">正在连接到 Bunker…</string>
+    <string name="bunker_proxy_generate_explanation">在您的 Bunker 中打开此 URI 以授权 Amber 作为其代理。在 Bunker 中批准后，返回此处并点击“等待连接”。</string>
+    <string name="bunker_proxy_wait_for_connect">等待连接</string>
 </resources>

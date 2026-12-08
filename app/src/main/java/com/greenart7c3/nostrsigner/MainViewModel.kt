@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.greenart7c3.nostrsigner.models.IntentData
 import com.greenart7c3.nostrsigner.service.BunkerRequestUtils
 import com.greenart7c3.nostrsigner.service.IntentUtils
+import com.greenart7c3.nostrsigner.service.ProxyIntentHandler
 import com.greenart7c3.nostrsigner.service.safeStringExtra
 import com.greenart7c3.nostrsigner.ui.AccountStateViewModel
 import com.greenart7c3.nostrsigner.ui.navigation.Route
@@ -94,20 +95,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         callingPackage: String?,
         referrer: Uri? = null,
         handleRoute: Boolean = true,
+        onProxyUnhandled: (() -> Unit)? = null,
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             val account = AccountStorage.load(context)
-            account?.let { acc ->
-                val route = externalRoute(intent.safeStringExtra("route"))
-                val intentData = IntentUtils.getIntentData(context, intent, callingPackage, route, acc, referrer)
-                if (intentData != null) {
-                    IntentUtils.addAll(listOf(intentData.copy(owner = ownerId)))
-                    addedIntentIds.add(intentData.id)
-                    IntentUtils.persistNativeAppMetadata(context, acc, callingPackage)
+            if (account == null) {
+                onProxyUnhandled?.invoke()
+                return@launch
+            }
+            val route = externalRoute(intent.safeStringExtra("route"))
+            val intentData = IntentUtils.getIntentData(context, intent, callingPackage, route, account, referrer)
+            if (intentData != null) {
+                if (ProxyIntentHandler.handle(context, account, intentData, callingPackage)) return@launch
+                if (onProxyUnhandled != null) {
+                    onProxyUnhandled()
+                    return@launch
                 }
-                if (handleRoute && route != null) {
-                    pendingRoute.value = route
-                }
+                IntentUtils.addAll(listOf(intentData.copy(owner = ownerId)))
+                addedIntentIds.add(intentData.id)
+                IntentUtils.persistNativeAppMetadata(context, account, callingPackage)
+            } else if (onProxyUnhandled != null) {
+                onProxyUnhandled()
+                return@launch
+            }
+            if (handleRoute && route != null) {
+                pendingRoute.value = route
             }
         }
     }

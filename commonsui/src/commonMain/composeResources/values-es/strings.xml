@@ -1212,4 +1212,18 @@ Qué puedes hacer:
     <string name="d_windows_hello_upgrade_required">Desbloquea una vez con tu frase de contraseña para terminar de actualizar la protección de claves de Amber antes de usar Windows Hello.</string>
     <string name="d_windows_hello_enable_passphrase">Introduce primero tu frase de contraseña y luego confirma Windows Hello.</string>
     <string name="d_change_passphrase_disables_hello">Cambiar tu frase de contraseña desactiva el desbloqueo con Windows Hello hasta que lo vuelvas a activar.</string>
+    <string name="bunker_proxy_login_button">Iniciar sesión como proxy de bunker</string>
+    <string name="bunker_proxy_title">Proxy de bunker</string>
+    <string name="bunker_proxy_description">Amber reenviará cada solicitud de firma a un bunker NIP-46 remoto. No se mostrarán avisos de aprobación: el bunker remoto es la única autoridad.</string>
+    <string name="bunker_proxy_offline_unsupported">El inicio de sesión como proxy de bunker requiere acceso a la red y no está disponible en la versión sin conexión.</string>
+    <string name="bunker_proxy_tab_paste_uri">Pegar URI de bunker</string>
+    <string name="bunker_proxy_tab_generate">Generar URI</string>
+    <string name="bunker_proxy_uri_label">URI bunker://</string>
+    <string name="bunker_proxy_connect">Conectar</string>
+    <string name="bunker_proxy_invalid_uri">URI de bunker no válida</string>
+    <string name="bunker_proxy_connect_failed">Error al conectar con el bunker</string>
+    <string name="bunker_proxy_no_pubkey">El bunker no devolvió ninguna clave pública</string>
+    <string name="bunker_proxy_connecting">Conectando con el bunker…</string>
+    <string name="bunker_proxy_generate_explanation">Abre esta URI en tu bunker para autorizar a Amber a actuar como proxy. Cuando apruebes en el bunker, vuelve aquí y pulsa «Esperar conexión».</string>
+    <string name="bunker_proxy_wait_for_connect">Esperar conexión</string>
 </resources>

@@ -1234,4 +1234,18 @@ Bạn có thể làm:
     <string name="d_windows_hello_upgrade_required">Hãy mở khóa một lần bằng cụm mật khẩu để hoàn tất nâng cấp bảo vệ khóa của Amber trước khi dùng Windows Hello.</string>
     <string name="d_windows_hello_enable_passphrase">Nhập cụm mật khẩu của bạn trước, sau đó xác nhận Windows Hello.</string>
     <string name="d_change_passphrase_disables_hello">Thay đổi cụm mật khẩu sẽ tắt mở khóa bằng Windows Hello cho đến khi bạn bật lại.</string>
+    <string name="bunker_proxy_login_button">Đăng nhập làm proxy bunker</string>
+    <string name="bunker_proxy_title">Proxy bunker</string>
+    <string name="bunker_proxy_description">Amber sẽ chuyển tiếp mọi yêu cầu ký đến một bunker NIP-46 từ xa. Sẽ không có lời nhắc phê duyệt nào được hiển thị — bunker từ xa là bên có thẩm quyền duy nhất.</string>
+    <string name="bunker_proxy_offline_unsupported">Đăng nhập làm proxy bunker yêu cầu kết nối mạng và không khả dụng trong bản ngoại tuyến.</string>
+    <string name="bunker_proxy_tab_paste_uri">Dán URI bunker</string>
+    <string name="bunker_proxy_tab_generate">Tạo URI</string>
+    <string name="bunker_proxy_uri_label">URI bunker://</string>
+    <string name="bunker_proxy_connect">Kết nối</string>
+    <string name="bunker_proxy_invalid_uri">URI bunker không hợp lệ</string>
+    <string name="bunker_proxy_connect_failed">Không thể kết nối với bunker</string>
+    <string name="bunker_proxy_no_pubkey">Bunker không trả về khóa công khai</string>
+    <string name="bunker_proxy_connecting">Đang kết nối với bunker…</string>
+    <string name="bunker_proxy_generate_explanation">Mở URI này trong bunker của bạn để cho phép Amber hoạt động như một proxy. Sau khi phê duyệt trên bunker, quay lại đây và nhấn “Chờ kết nối”.</string>
+    <string name="bunker_proxy_wait_for_connect">Chờ kết nối</string>
 </resources>

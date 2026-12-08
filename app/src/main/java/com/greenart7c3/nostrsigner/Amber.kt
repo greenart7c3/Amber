@@ -31,6 +31,9 @@ import com.greenart7c3.nostrsigner.service.LocalBunkerRelayServer
 import com.greenart7c3.nostrsigner.service.NetworkState
 import com.greenart7c3.nostrsigner.service.NotificationSubscription
 import com.greenart7c3.nostrsigner.service.ProfileSubscription
+import com.greenart7c3.nostrsigner.service.ProxyIntentHandler
+import com.greenart7c3.nostrsigner.service.ProxyResponseSubscription
+import com.greenart7c3.nostrsigner.service.RemoteBunkerClient
 import com.greenart7c3.nostrsigner.service.SharedFiles
 import com.greenart7c3.nostrsigner.service.TorStartup
 import com.greenart7c3.nostrsigner.service.TrustScoreService
@@ -93,6 +96,15 @@ class Amber :
         SecureCryptoHelper.install(this, accountDatabases)
         LocalPreferences.install(this, accountDatabases)
         IntentUtils.install(accountDatabases, applicationIOScope, payloadStore) { getMainActivity() }
+        ProxyIntentHandler.install(accountDatabases, applicationIOScope) { getMainActivity() }
+        RemoteBunkerClient.install(
+            accountRepository = accountDatabases,
+            appScope = applicationIOScope,
+            relayClientProvider = { relayClient },
+            proxySubscriptionProvider = { proxyResponseSubscription },
+            settingsStore = this,
+            ensureTransportReady = { torStartup.start() },
+        )
     }
 
     override var settings: AmberSettings = AmberSettings()
@@ -116,10 +128,12 @@ class Amber :
             updateSubscriptions = {
                 if (isAppInForeground) profileSubscription.updateFilters()
                 notificationSubscription.updateFilter()
+                proxyResponseSubscription.updateFilter()
             },
             closeSubscriptions = {
                 profileSubscription.closeSub()
                 notificationSubscription.closeAllSubs()
+                proxyResponseSubscription.closeAllSubs()
             },
         ).also { created ->
             RelayAuthenticator(created.client, applicationIOScope) { _, event, _ -> signedByEveryAccountThatCan(event) }
@@ -140,10 +154,20 @@ class Amber :
 
     val notificationCache = LruCache<String, Long>(512)
 
-    private suspend fun signedByEveryAccountThatCan(template: EventTemplate<RelayAuthEvent>): List<RelayAuthEvent> = AccountStorage.all(this).mapNotNull { account ->
-        runCatching { account.sign(template) }.onFailure { e ->
-            AmberLog.e(TAG, "NIP-42 auth signing failed for ${account.npub}", e)
-        }.getOrNull()
+    private suspend fun signedByEveryAccountThatCan(template: EventTemplate<RelayAuthEvent>): List<RelayAuthEvent> {
+        val saved = AccountStorage.all(this).mapNotNull { account ->
+            runCatching {
+                if (account.isProxy) account.signer.sign(template) else account.sign(template)
+            }.onFailure { e ->
+                AmberLog.e(TAG, "NIP-42 auth signing failed for ${account.npub}", e)
+            }.getOrNull()
+        }
+        val transient = proxyResponseSubscription.transientAuthSigners.mapNotNull { signer ->
+            runCatching { signer.sign(template) }.onFailure { e ->
+                AmberLog.e(TAG, "NIP-42 transient auth signing failed", e)
+            }.getOrNull()
+        }
+        return saved + transient
     }
 
     val localBunkerRelay by lazy { LocalBunkerRelayServer(this, this, accountDatabases, relayClient) }
@@ -165,6 +189,10 @@ class Amber :
 
     val profileSubscription: ProfileSubscription by lazy {
         ProfileSubscription(relayClient.client, this, applicationIOScope, settingsStore = this, relayClient = relayClient)
+    }
+
+    val proxyResponseSubscription: ProxyResponseSubscription by lazy {
+        ProxyResponseSubscription(relayClient.client, this, applicationIOScope, relayClient::ensureConnected)
     }
 
     val zapstoreUpdater: ZapstoreUpdater? by lazy {
@@ -224,6 +252,7 @@ class Amber :
         relayClient.stats.createNotificationChannel()
         notificationSubscription
         profileSubscription
+        proxyResponseSubscription
         zapstoreUpdater
     }
 

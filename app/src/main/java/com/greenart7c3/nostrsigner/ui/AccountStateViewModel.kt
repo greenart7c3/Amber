@@ -16,6 +16,7 @@ import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.data.RelayClient
 import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.models.Account
+import com.greenart7c3.nostrsigner.models.ProxyAccountMetadata
 import com.greenart7c3.nostrsigner.models.TorMode
 import com.greenart7c3.nostrsigner.service.ApplicationBackup
 import com.greenart7c3.nostrsigner.service.ApplicationBackupPayloads
@@ -24,10 +25,13 @@ import com.greenart7c3.nostrsigner.service.BackupApplication
 import com.greenart7c3.nostrsigner.service.BackupPayload
 import com.greenart7c3.nostrsigner.service.RestoreResult
 import com.greenart7c3.nostrsigner.service.TorManager
+import com.vitorpamplona.quartz.nip01Core.core.hexToByteArray
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
+import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.nip06KeyDerivation.Nip06
+import com.vitorpamplona.quartz.nip19Bech32.toNpub
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -202,6 +206,47 @@ class AccountStateViewModel(
         startUI(account, null)
     }
 
+    suspend fun startProxyUI(
+        localKeyPair: KeyPair,
+        remotePubkeyHex: String,
+        remoteSignerPubkeyHex: String,
+        relays: List<NormalizedRelayUrl>,
+        bunkerName: String,
+    ) {
+        val targetNpub = remotePubkeyHex.hexToByteArray().toNpub()
+        if (SavedAccounts.contains(appContext, targetNpub)) {
+            val existing = AccountStorage.load(appContext, targetNpub)
+            check(existing?.isProxy == true) { "An account with this key already exists locally" }
+        }
+        val proxyMetadata = ProxyAccountMetadata(
+            remotePubkey = remotePubkeyHex,
+            relays = relays,
+            bunkerName = bunkerName,
+            remoteSignerPubkey = remoteSignerPubkeyHex,
+        )
+        val account = Account(
+            signer = NostrSignerInternal(localKeyPair),
+            name = MutableStateFlow(bunkerName),
+            picture = MutableStateFlow(""),
+            signPolicy = 2,
+            didBackup = true,
+            scope = appScope,
+            appContext = appContext,
+            proxy = proxyMetadata,
+        )
+        AccountStorage.login(
+            appContext,
+            account,
+            remotePubkeyHex,
+            localKeyPair.privKey!!.toHexKey(),
+            null,
+        )
+        startUI(account, null)
+        appScope.launch {
+            relayClient.checkForNewRelaysAndUpdateAllFilters()
+        }
+    }
+
     fun startUI(
         account: Account,
         route: String?,
@@ -218,7 +263,7 @@ class AccountStateViewModel(
     }
 
     fun maybeOfferRestore(account: Account) {
-        if (BuildFlavorChecker.isOfflineFlavor()) return
+        if (BuildFlavorChecker.isOfflineFlavor() || account.isProxy) return
 
         appScope.launch {
             try {

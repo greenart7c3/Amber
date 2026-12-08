@@ -3,11 +3,13 @@ package com.greenart7c3.nostrsigner
 import android.annotation.SuppressLint
 import android.content.Context
 import androidx.core.content.edit
+import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.database.AppDatabase
 import com.greenart7c3.nostrsigner.database.HistoryDatabase
 import com.greenart7c3.nostrsigner.database.LogDatabase
 import com.greenart7c3.nostrsigner.models.Account
+import com.greenart7c3.nostrsigner.models.ProxyAccountMetadata
 import com.vitorpamplona.quartz.nip01Core.core.hexToByteArray
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
@@ -49,6 +51,17 @@ object AccountStorage {
             putString(AccountPrefKeys.PROFILE_URL.key, account.picture.value)
             putInt(AccountPrefKeys.SIGN_POLICY.key, account.signPolicy)
             putBoolean(AccountPrefKeys.DID_BACKUP.key, account.didBackup)
+            account.proxy?.let { proxy ->
+                putString(AccountPrefKeys.PROXY_REMOTE_PUBKEY.key, proxy.remotePubkey)
+                putString(AccountPrefKeys.PROXY_REMOTE_SIGNER_PUBKEY.key, proxy.remoteSignerPubkey)
+                putString(AccountPrefKeys.PROXY_RELAYS.key, proxy.relays.joinToString(separator = ",") { it.url })
+                putString(AccountPrefKeys.PROXY_BUNKER_NAME.key, proxy.bunkerName)
+            } ?: run {
+                remove(AccountPrefKeys.PROXY_REMOTE_PUBKEY.key)
+                remove(AccountPrefKeys.PROXY_REMOTE_SIGNER_PUBKEY.key)
+                remove(AccountPrefKeys.PROXY_RELAYS.key)
+                remove(AccountPrefKeys.PROXY_BUNKER_NAME.key)
+            }
         }
         accountCache.put(account.npub, account)
     }
@@ -156,6 +169,22 @@ object AccountStorage {
         val prefs = accountPreferences(context, npub)
         val saveIsIncomplete = prefs.getString(AccountPrefKeys.NOSTR_PUBKEY.key, null) == null
         if (saveIsIncomplete) return null
+        val proxyRemote = prefs.getString(AccountPrefKeys.PROXY_REMOTE_PUBKEY.key, null)
+        val proxy = if (!proxyRemote.isNullOrBlank()) {
+            val relayCsv = prefs.getString(AccountPrefKeys.PROXY_RELAYS.key, "") ?: ""
+            val relays = relayCsv.split(",")
+                .mapNotNull { it.trim().takeIf(String::isNotEmpty) }
+                .mapNotNull { normalizeAsciiRelayUrlOrNull(it) }
+            ProxyAccountMetadata(
+                remotePubkey = proxyRemote,
+                relays = relays,
+                bunkerName = prefs.getString(AccountPrefKeys.PROXY_BUNKER_NAME.key, "") ?: "",
+                remoteSignerPubkey = prefs.getString(AccountPrefKeys.PROXY_REMOTE_SIGNER_PUBKEY.key, null)
+                    ?.takeIf { it.isNotBlank() } ?: proxyRemote,
+            )
+        } else {
+            null
+        }
         return Account(
             signer = NostrSignerInternal(KeyPair(privKey.hexToByteArray())),
             name = MutableStateFlow(prefs.getString(AccountPrefKeys.ACCOUNT_NAME.key, "") ?: ""),
@@ -164,6 +193,7 @@ object AccountStorage {
             didBackup = prefs.getBoolean(AccountPrefKeys.DID_BACKUP.key, true),
             scope = appScope,
             appContext = context.applicationContext,
+            proxy = proxy,
         )
     }
 

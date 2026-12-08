@@ -1210,4 +1210,18 @@ Yang dapat Anda lakukan:
     <string name="d_windows_hello_upgrade_required">Buka kunci satu kali dengan frasa sandi Anda untuk menyelesaikan peningkatan perlindungan kunci Amber sebelum menggunakan Windows Hello.</string>
     <string name="d_windows_hello_enable_passphrase">Masukkan frasa sandi Anda terlebih dahulu, lalu konfirmasi Windows Hello.</string>
     <string name="d_change_passphrase_disables_hello">Mengubah frasa sandi Anda akan menonaktifkan buka kunci Windows Hello hingga Anda mengaktifkannya lagi.</string>
+    <string name="bunker_proxy_login_button">Masuk sebagai proksi bunker</string>
+    <string name="bunker_proxy_title">Proksi bunker</string>
+    <string name="bunker_proxy_description">Amber akan meneruskan setiap permintaan penandatanganan ke bunker NIP-46 jarak jauh. Tidak ada permintaan persetujuan yang akan ditampilkan — bunker jarak jauh adalah satu-satunya otoritas.</string>
+    <string name="bunker_proxy_offline_unsupported">Masuk sebagai proksi bunker memerlukan akses jaringan dan tidak tersedia di versi luring.</string>
+    <string name="bunker_proxy_tab_paste_uri">Tempel URI bunker</string>
+    <string name="bunker_proxy_tab_generate">Buat URI</string>
+    <string name="bunker_proxy_uri_label">URI bunker://</string>
+    <string name="bunker_proxy_connect">Hubungkan</string>
+    <string name="bunker_proxy_invalid_uri">URI bunker tidak valid</string>
+    <string name="bunker_proxy_connect_failed">Gagal terhubung ke bunker</string>
+    <string name="bunker_proxy_no_pubkey">Bunker tidak mengembalikan kunci publik</string>
+    <string name="bunker_proxy_connecting">Menghubungkan ke bunker…</string>
+    <string name="bunker_proxy_generate_explanation">Buka URI ini di bunker Anda untuk mengizinkan Amber bertindak sebagai proksinya. Setelah Anda menyetujui di bunker, kembali ke sini dan ketuk “Tunggu koneksi”.</string>
+    <string name="bunker_proxy_wait_for_connect">Tunggu koneksi</string>
 </resources>

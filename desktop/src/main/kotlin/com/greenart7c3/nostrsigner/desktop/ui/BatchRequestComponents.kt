@@ -141,7 +141,6 @@ private data class DesktopGroupHeaderModel(
     val collapsible: Boolean,
     val expanded: Boolean,
     val narrowLayout: Boolean,
-    val collapsedSummary: String?,
 )
 
 @Composable
@@ -513,8 +512,8 @@ private fun DesktopBatchGroupCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        color = if (expanded) desktopElevatedCardColor() else MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (expanded) 0.7f else 0.45f)),
+        color = desktopElevatedCardColor(),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (expanded) 0.7f else 0.5f)),
     ) {
         Column(Modifier.fillMaxWidth()) {
             DesktopGroupHeaderRow(
@@ -526,19 +525,18 @@ private fun DesktopBatchGroupCard(
                     collapsible = collapsible,
                     expanded = expanded,
                     narrowLayout = narrowLayout,
-                    collapsedSummary = if (!expanded) desktopCollapsedSummary(first, rememberType, scope) else null,
                 ),
                 onApproveChange = { BatchDecisions.setBatchApproved(group.requests, it) },
                 onExpandToggle = onExpandToggle,
             )
+            DesktopGroupOptionsBar(
+                first = first,
+                scope = scope,
+                rememberType = rememberType,
+                onScopeChange = { RequestChoices.setGroupScope(group.requests, it) },
+                onRememberChange = { RequestChoices.setGroupRemember(group.requests, it) },
+            )
             if (expanded) {
-                DesktopGroupOptionsBar(
-                    first = first,
-                    scope = scope,
-                    rememberType = rememberType,
-                    onScopeChange = { RequestChoices.setGroupScope(group.requests, it) },
-                    onRememberChange = { RequestChoices.setGroupRemember(group.requests, it) },
-                )
                 group.requests.forEach { req ->
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     DesktopBatchRequestRow(
@@ -574,21 +572,17 @@ private fun DesktopGroupHeaderRow(
                     Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp).rotate(rotation))
                 }
             }
-            if (header.collapsedSummary != null) {
-                Text(header.collapsedSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
             DesktopApproveDenyToggle(state = header.state, onApproveChange = onApproveChange)
         }
     } else {
         Row(headerMod, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(header.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    DesktopCountPill(header.approvedCount, header.totalCount, header.state)
-                }
-                if (header.collapsedSummary != null) {
-                    Text(header.collapsedSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-                }
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Text(header.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                DesktopCountPill(header.approvedCount, header.totalCount, header.state)
             }
             DesktopApproveDenyToggle(state = header.state, onApproveChange = onApproveChange)
             if (header.collapsible) {
@@ -668,22 +662,6 @@ private fun DesktopApproveDenyToggle(
                 .padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
-}
-
-@Composable
-private fun desktopCollapsedSummary(
-    first: PendingBunkerRequest,
-    rememberType: RememberType,
-    scope: EncryptionScope,
-): String {
-    val remember = stringResource(Res.string.d_remember_prefix, rememberType.label())
-    if (!first.hasScopeChoice) return remember
-    val scopeRes = when {
-        first.isRelayAuth -> if (scope == EncryptionScope.SPECIFIC) Res.string.for_this_relay_only else Res.string.for_all_relays
-        first.type in nip44v3SignerTypes -> if (scope == EncryptionScope.SPECIFIC) Res.string.for_this_kind_only else Res.string.for_all_kinds
-        else -> if (scope == EncryptionScope.SPECIFIC) Res.string.for_this_method_only else Res.string.for_all_methods
-    }
-    return "${stringResource(scopeRes)} · $remember"
 }
 
 @OptIn(ExperimentalLayoutApi::class)

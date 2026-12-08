@@ -58,7 +58,6 @@ import com.greenart7c3.nostrsigner.commonsui.batch_denied_count
 import com.greenart7c3.nostrsigner.commonsui.batch_deny_all
 import com.greenart7c3.nostrsigner.commonsui.batch_requests_count
 import com.greenart7c3.nostrsigner.commonsui.confirm
-import com.greenart7c3.nostrsigner.commonsui.d_remember_prefix
 import com.greenart7c3.nostrsigner.commonsui.deny
 import com.greenart7c3.nostrsigner.commonsui.encryption_scope
 import com.greenart7c3.nostrsigner.commonsui.for_all_kinds
@@ -77,7 +76,6 @@ import com.greenart7c3.nostrsigner.ui.RememberType
 import com.greenart7c3.nostrsigner.ui.rememberTypeDisplayOrder
 import com.greenart7c3.nostrsigner.ui.theme.amoledBorder
 import com.greenart7c3.nostrsigner.ui.theme.isAmberDarkTheme
-import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -124,7 +122,6 @@ private data class BatchGroupHeaderState(
     val state: GroupApprovalState,
     val collapsible: Boolean,
     val expanded: Boolean,
-    val collapsedSummary: String?,
 )
 
 @Composable
@@ -362,7 +359,7 @@ fun BatchGroupCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = if (header.expanded) batchElevatedCardColor() else MaterialTheme.colorScheme.surfaceContainerLow,
+        color = batchElevatedCardColor(),
         border = border,
     ) {
         Column(Modifier.fillMaxWidth()) {
@@ -374,19 +371,14 @@ fun BatchGroupCard(
                     state = state,
                     collapsible = header.collapsible,
                     expanded = header.expanded,
-                    collapsedSummary = if (!header.expanded && options.groupKey.hasGroupOptions()) {
-                        collapsedOptionsSummary(options)
-                    } else {
-                        null
-                    },
                 ),
                 onApproveChange = onApproveChange,
                 onExpandToggle = onExpandToggle,
             )
+            if (options.groupKey.hasGroupOptions()) {
+                BatchGroupOptionsStrip(options)
+            }
             if (header.expanded) {
-                if (options.groupKey.hasGroupOptions()) {
-                    BatchGroupOptionsStrip(options)
-                }
                 content()
             }
         }
@@ -425,16 +417,6 @@ private fun BatchGroupHeaderRow(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 BatchCountPill(approvedCount = header.approvedCount, totalCount = header.totalCount, state = header.state)
-            }
-            if (header.collapsedSummary != null) {
-                Text(
-                    text = header.collapsedSummary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
             }
         }
         CompactApproveDenyToggle(state = header.state, onApproveChange = onApproveChange)
@@ -529,16 +511,6 @@ private fun CompactApproveDenyToggle(
                 .padding(horizontal = 9.dp, vertical = 5.dp),
         )
     }
-}
-
-@Composable
-private fun collapsedOptionsSummary(options: BatchGroupOptions): String {
-    val rememberLabel = stringResource(
-        Res.string.d_remember_prefix,
-        stringResource(options.rememberType.shortResourceId),
-    )
-    val scopeRes = scopeSummaryResource(options.groupKey, options.relayAuthScope, options.decryptTypeScope)
-    return if (scopeRes != null) "${stringResource(scopeRes)} · $rememberLabel" else rememberLabel
 }
 
 @Composable
@@ -826,19 +798,4 @@ fun BatchAppSectionHeader(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-}
-
-fun scopeSummaryResource(
-    groupKey: RequestGroupKey,
-    relayAuthScope: RelayAuthScope,
-    decryptTypeScope: DecryptTypeScope,
-): StringResource? = when (groupKey.scopeKind()) {
-    RequestGroupScopeKind.RELAY_AUTH -> if (relayAuthScope == RelayAuthScope.SPECIFIC) Res.string.for_this_relay_only else Res.string.for_all_relays
-    RequestGroupScopeKind.ENCRYPTION_METHOD -> if (decryptTypeScope == DecryptTypeScope.SPECIFIC) Res.string.for_this_method_only else Res.string.for_all_methods
-    RequestGroupScopeKind.NIP44_V3_KIND -> if (groupKey.kind != null) {
-        if (decryptTypeScope == DecryptTypeScope.SPECIFIC) Res.string.for_this_kind_only else Res.string.for_all_kinds
-    } else {
-        null
-    }
-    RequestGroupScopeKind.NONE -> null
 }

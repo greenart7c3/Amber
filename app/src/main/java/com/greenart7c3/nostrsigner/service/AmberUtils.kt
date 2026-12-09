@@ -69,6 +69,7 @@ object AmberUtils {
         relays: List<NormalizedRelayUrl>,
         closeApplication: Boolean,
         onLoading: (Boolean) -> Unit,
+        closeActivity: Boolean = true,
     ) {
         bunkerResponder.sendBunkerResponse(
             account,
@@ -80,7 +81,7 @@ object AmberUtils {
                 if (!result) {
                     onLoading(false)
                 } else {
-                    bunkerResponder.finishRequest(bunkerRequest, closeApplication)
+                    bunkerResponder.finishRequest(bunkerRequest, closeApplication, closeActivity)
                 }
             },
         )

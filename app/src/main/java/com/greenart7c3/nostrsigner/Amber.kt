@@ -21,6 +21,7 @@ import com.greenart7c3.nostrsigner.models.UpdateCheckFrequency
 import com.greenart7c3.nostrsigner.okhttp.HttpClientManager
 import com.greenart7c3.nostrsigner.relays.AppRelayClient
 import com.greenart7c3.nostrsigner.relays.NostrClientLoggerListener
+import com.greenart7c3.nostrsigner.service.BunkerNotificationActions
 import com.greenart7c3.nostrsigner.service.BunkerResponder
 import com.greenart7c3.nostrsigner.service.ConnectivityService
 import com.greenart7c3.nostrsigner.service.EphemeralPayloadStore
@@ -104,6 +105,12 @@ class Amber :
             proxySubscriptionProvider = { proxyResponseSubscription },
             settingsStore = this,
             ensureTransportReady = { torStartup.start() },
+        )
+        BunkerNotificationActions.install(
+            settingsStore = this,
+            accountRepository = accountDatabases,
+            bunkerResponderProvider = { bunkerResponder },
+            appScope = applicationIOScope,
         )
     }
 

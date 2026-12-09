@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -476,11 +477,67 @@ class BunkerRequestUtilsTest {
     fun `removeAllForClient drops only that client's queued requests`() {
         val a = createAmberBunkerRequest(id = "a").copy(localKey = "clientA")
         val b = createAmberBunkerRequest(id = "b").copy(localKey = "clientB")
+        val idA = a.queueKey.hashCode()
         BunkerRequestUtils.addRequest(a)
         BunkerRequestUtils.addRequest(b)
 
-        BunkerRequestUtils.removeAllForClient(mockk(relaxed = true), "clientA")
+        val nm = mockk<android.app.NotificationManager>(relaxed = true)
+        val context = mockk<android.content.Context>(relaxed = true)
+        every { context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) } returns nm
+
+        BunkerRequestUtils.removeAllForClient(context, "clientA")
 
         assertEquals(listOf("b"), BunkerRequestUtils.getBunkerRequests().map { it.request.id })
+        io.mockk.verify(exactly = 1) { nm.cancel(idA) }
+        io.mockk.verify(exactly = 0) { nm.cancelAll() }
+    }
+
+    @Test
+    fun `finishRequest cancels only the finished request notification when others remain`() {
+        val (amber, _) = amberWithDao(getByKeyReturnsNull = false)
+        val nm = amber.getSystemService(android.app.NotificationManager::class.java)
+        val a = createAmberBunkerRequest(id = "a")
+        val b = createAmberBunkerRequest(id = "b")
+        val idA = a.queueKey.hashCode()
+        BunkerRequestUtils.addRequest(a)
+        BunkerRequestUtils.addRequest(b)
+
+        responder(amber).finishRequest(a, closeApplication = false)
+
+        assertEquals(listOf("b"), BunkerRequestUtils.getBunkerRequests().map { it.request.id })
+        io.mockk.verify(exactly = 1) { nm.cancel(idA) }
+        io.mockk.verify(exactly = 0) { nm.cancelAll() }
+    }
+
+    @Test
+    fun `finishRequest with closeActivity false cancels only that notification and leaves activity open`() {
+        val (amber, _) = amberWithDao(getByKeyReturnsNull = false)
+        val nm = amber.getSystemService(android.app.NotificationManager::class.java)
+        val activity = mockk<android.app.Activity>(relaxed = true)
+        val a = createAmberBunkerRequest(id = "a")
+        val idA = a.queueKey.hashCode()
+        BunkerRequestUtils.addRequest(a)
+
+        BunkerResponder(amber, amber, amber.accountDatabases, amber.relayClient, amber.applicationIOScope, mockk(relaxed = true)) { activity }
+            .finishRequest(a, closeApplication = true, closeActivity = false)
+
+        assertTrue(BunkerRequestUtils.getBunkerRequests().isEmpty())
+        io.mockk.verify(exactly = 1) { nm.cancel(idA) }
+        io.mockk.verify(exactly = 0) { nm.cancelAll() }
+        io.mockk.verify(exactly = 0) { activity.finishAndRemoveTask() }
+    }
+
+    @Test
+    fun `takeIf removes matching request and leaves non-matching requests queued`() {
+        val a = createAmberBunkerRequest(id = "a")
+        BunkerRequestUtils.addRequest(a)
+
+        assertNull(BunkerRequestUtils.takeIf(a.queueKey) { false })
+        assertEquals(listOf("a"), BunkerRequestUtils.getBunkerRequests().map { it.request.id })
+
+        val taken = BunkerRequestUtils.takeIf(a.queueKey) { true }
+        assertEquals(a.queueKey, taken?.queueKey)
+        assertTrue(BunkerRequestUtils.getBunkerRequests().isEmpty())
+        assertNull(BunkerRequestUtils.takeIf(a.queueKey) { true })
     }
 }

@@ -34,7 +34,9 @@ import com.greenart7c3.nostrsigner.MainActivity
 import com.greenart7c3.nostrsigner.R
 import com.greenart7c3.nostrsigner.SignerActivity
 import com.greenart7c3.nostrsigner.commonsui.Res
+import com.greenart7c3.nostrsigner.commonsui.approve
 import com.greenart7c3.nostrsigner.commonsui.bunker_notifications
+import com.greenart7c3.nostrsigner.commonsui.deny
 import com.greenart7c3.nostrsigner.commonsui.error_notifications
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.new_event_to_sign
@@ -124,7 +126,9 @@ object NotificationUtils {
         return errorsChannel!!
     }
 
-    private fun notificationIdKeyedLikeTheQueueNotByClientChosenId(bunkerRequest: AmberBunkerRequest): Int = bunkerRequest.queueKey.hashCode()
+    internal fun notificationIdKeyedLikeTheQueueNotByClientChosenId(queueKey: String): Int = queueKey.hashCode()
+
+    private fun notificationIdKeyedLikeTheQueueNotByClientChosenId(bunkerRequest: AmberBunkerRequest): Int = notificationIdKeyedLikeTheQueueNotByClientChosenId(bunkerRequest.queueKey)
 
     fun NotificationManager.sendNotification(
         messageBody: String,
@@ -132,66 +136,101 @@ object NotificationUtils {
         channelId: String,
         applicationContext: Context,
         bunkerRequest: AmberBunkerRequest,
+        allowQuickApprove: Boolean = bunkerRequest.allowsQuickApprove(),
     ) {
         val notId = notificationIdKeyedLikeTheQueueNotByClientChosenId(bunkerRequest)
-        val notifications: Array<StatusBarNotification> = activeNotifications
-        for (notification in notifications) {
-            if (notification.id == notId) {
-                return
-            }
-        }
+        if (activeNotifications.any { it.id == notId }) return
 
-        val contentIntent = Intent(applicationContext, SignerActivity::class.java)
-        contentIntent.putExtra("route", Route.IncomingRequest.route)
-        contentIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        val contentPendingIntent =
-            PendingIntent.getActivity(
-                applicationContext,
-                notId,
-                contentIntent,
-                PendingIntent.FLAG_IMMUTABLE,
-            )
-
+        val contentPendingIntent = bunkerContentPendingIntent(applicationContext, notId)
         BunkerRequestUtils.addRequest(bunkerRequest)
 
-        val builderPublic =
-            NotificationCompat.Builder(
-                applicationContext,
-                channelId,
-            )
-                .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(messageTitle)
-                .setContentText(messageBody)
-                .setGroup(bunkerGroup?.id)
-                .setContentIntent(contentPendingIntent)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setAutoCancel(true)
-                .setExtras(
-                    Bundle().apply {
-                        putString("route", Route.IncomingRequest.route)
-                    },
-                )
-
-        val builder =
-            NotificationCompat.Builder(
-                applicationContext,
-                channelId,
-            )
-                .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(messageTitle)
-                .setContentText(messageBody)
-                .setGroup(bunkerGroup?.id)
-                .setContentIntent(contentPendingIntent)
-                .setPublicVersion(builderPublic.build())
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setAutoCancel(true)
-                .setExtras(
-                    Bundle().apply {
-                        putString("route", Route.IncomingRequest.route)
-                    },
-                )
+        val builderPublic = bunkerNotificationBuilder(applicationContext, channelId, messageTitle, messageBody, contentPendingIntent)
+        val builder = bunkerNotificationBuilder(applicationContext, channelId, messageTitle, messageBody, contentPendingIntent)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(messageBody))
+            .setPublicVersion(builderPublic.build())
+        addBunkerActions(builder, applicationContext, notId, bunkerRequest, allowQuickApprove)
 
         notify(notId, builder.build())
+    }
+
+    private fun bunkerContentPendingIntent(applicationContext: Context, notId: Int): PendingIntent {
+        val contentIntent = Intent(applicationContext, SignerActivity::class.java).apply {
+            putExtra("route", Route.IncomingRequest.route)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        return PendingIntent.getActivity(applicationContext, notId, contentIntent, PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    private fun bunkerNotificationBuilder(
+        applicationContext: Context,
+        channelId: String,
+        messageTitle: String,
+        messageBody: String,
+        contentPendingIntent: PendingIntent,
+    ): NotificationCompat.Builder = NotificationCompat.Builder(applicationContext, channelId)
+        .setSmallIcon(R.drawable.ic_notification)
+        .setContentTitle(messageTitle)
+        .setContentText(messageBody)
+        .setGroup(bunkerGroup?.id)
+        .setContentIntent(contentPendingIntent)
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setAutoCancel(true)
+        .setExtras(
+            Bundle().apply {
+                putString("route", Route.IncomingRequest.route)
+            },
+        )
+
+    private fun addBunkerActions(
+        builder: NotificationCompat.Builder,
+        applicationContext: Context,
+        notId: Int,
+        bunkerRequest: AmberBunkerRequest,
+        allowQuickApprove: Boolean,
+    ) {
+        if (allowQuickApprove) {
+            builder.addAction(
+                bunkerAction(
+                    applicationContext,
+                    notId,
+                    bunkerRequest.queueKey,
+                    BunkerNotificationActionReceiver.ACTION_APPROVE,
+                    getStringBlocking(Res.string.approve),
+                ),
+            )
+        }
+        builder.addAction(
+            bunkerAction(
+                applicationContext,
+                notId,
+                bunkerRequest.queueKey,
+                BunkerNotificationActionReceiver.ACTION_DENY,
+                getStringBlocking(Res.string.deny),
+            ),
+        )
+    }
+
+    private fun bunkerAction(
+        applicationContext: Context,
+        notId: Int,
+        queueKey: String,
+        action: String,
+        label: String,
+    ): NotificationCompat.Action {
+        val intent = Intent(applicationContext, BunkerNotificationActionReceiver::class.java).apply {
+            this.action = action
+            putExtra(BunkerNotificationActionReceiver.EXTRA_QUEUE_KEY, queueKey)
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            applicationContext,
+            notId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Action.Builder(0, label, pendingIntent)
+            .setAuthenticationRequired(true)
+            .setShowsUserInterface(false)
+            .build()
     }
 
     fun getOrCreateUpdatesChannel(applicationContext: Context): NotificationChannel {

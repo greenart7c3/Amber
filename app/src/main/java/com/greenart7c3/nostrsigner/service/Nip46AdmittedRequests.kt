@@ -4,6 +4,7 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.core.net.toUri
 import com.greenart7c3.nostrsigner.BuildConfig
+import com.greenart7c3.nostrsigner.SavedAccounts
 import com.greenart7c3.nostrsigner.SignerProviderQuery
 import com.greenart7c3.nostrsigner.common.NIP44V3_DECRYPT_FAILED
 import com.greenart7c3.nostrsigner.common.NIP44V3_KIND_REQUIRED
@@ -14,6 +15,7 @@ import com.greenart7c3.nostrsigner.common.nip44v3Scope
 import com.greenart7c3.nostrsigner.common.sanitizeAppName
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.Res
+import com.greenart7c3.nostrsigner.commonsui.account
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.localizedBlocking
 import com.greenart7c3.nostrsigner.commonsui.requests
@@ -52,8 +54,11 @@ internal class Nip46AdmittedRequests(
     }
 
     private fun askUser(a: Admitted) {
-        val message = generateMessage(a.type, a.amberEvent, a.request, a.event, a.permission, a.applicationWithSecret)
-        notificationManager().sendNotification(message, "Bunker", "BunkerID", applicationContext, a.request)
+        val body = generateMessage(a.type, a.amberEvent, a.request, a.event, a.permission, a.applicationWithSecret)
+        val message = listOfNotNull(body, notificationAccountLine(applicationContext, a.acc)).joinToString("\n")
+        val settings = services.settingsStore.settings
+        val allowQuickApprove = a.request.allowsQuickApprove() && !settings.useAuth && !settings.usePin
+        notificationManager().sendNotification(message, "Bunker", "BunkerID", applicationContext, a.request, allowQuickApprove)
     }
 
     private suspend fun switchRelays(a: Admitted, result: String?) {
@@ -194,6 +199,13 @@ private fun generateMessage(
         }
     }
     return message
+}
+
+private fun notificationAccountLine(context: Context, acc: Account): String? {
+    if (SavedAccounts.all(context).size < 2) return null
+    val name = acc.name.value
+    val label = if (name.isBlank()) acc.npub.toShortenHex() else "$name · ${acc.npub.toShortenHex()}"
+    return "${getStringBlocking(Res.string.account)}: $label"
 }
 
 private fun validateNip44v3Request(

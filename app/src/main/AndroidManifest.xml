@@ -45,6 +45,10 @@
         android:windowSoftInputMode="adjustResize"
         tools:targetApi="33">
         <receiver
+            android:name=".service.BunkerNotificationActionReceiver"
+            android:enabled="true"
+            android:exported="false" />
+        <receiver
             android:name=".service.KillSwitchReceiver"
             android:enabled="true"
             android:exported="false" />

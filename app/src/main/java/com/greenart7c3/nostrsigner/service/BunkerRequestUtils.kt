@@ -92,12 +92,32 @@ object BunkerRequestUtils {
         }
     }
 
-    fun removeAllForClient(context: Context, key: String) {
+    fun takeIf(queueKey: String, predicate: (AmberBunkerRequest) -> Boolean): AmberBunkerRequest? {
+        var taken: AmberBunkerRequest? = null
         state.update { current ->
+            val match = current.firstOrNull { it.queueKey == queueKey }
+            if (match == null || !predicate(match)) {
+                taken = null
+                current
+            } else {
+                taken = match
+                current.filter { it.queueKey != queueKey }.toPersistentList()
+            }
+        }
+        return taken
+    }
+
+    fun removeAllForClient(context: Context, key: String) {
+        val removed = mutableListOf<AmberBunkerRequest>()
+        state.update { current ->
+            removed.clear()
+            removed.addAll(current.filter { it.localKey == key })
             current.filter { it.localKey != key }.toPersistentList()
         }
+        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        removed.forEach { notificationManager?.cancel(NotificationUtils.notificationIdKeyedLikeTheQueueNotByClientChosenId(it.queueKey)) }
         if (state.value.isEmpty()) {
-            context.getSystemService(NotificationManager::class.java).cancelAll()
+            notificationManager?.cancelAll()
         }
     }
 
@@ -136,11 +156,13 @@ class BunkerResponder(
     private val localBunkerRelay: LocalBunkerRelayServer,
     private val currentActivity: () -> Activity?,
 ) {
-    fun finishRequest(bunkerRequest: AmberBunkerRequest, closeApplication: Boolean) {
+    fun finishRequest(bunkerRequest: AmberBunkerRequest, closeApplication: Boolean, closeActivity: Boolean = true) {
         BunkerRequestUtils.remove(bunkerRequest)
-        if (BunkerRequestUtils.state.value.isNotEmpty()) return
+        val notificationManager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        notificationManager?.cancel(NotificationUtils.notificationIdKeyedLikeTheQueueNotByClientChosenId(bunkerRequest.queueKey))
+        if (!closeActivity || BunkerRequestUtils.state.value.isNotEmpty()) return
 
-        appContext.getSystemService(NotificationManager::class.java).cancelAll()
+        notificationManager?.cancelAll()
         val activity = currentActivity()
         activity?.intent = null
         if (closeApplication || activity is SignerActivity) {
@@ -242,6 +264,7 @@ class BunkerResponder(
         relay: String = "",
         encryptedData: EncryptedDataKind? = null,
         decryptTypeScope: DecryptTypeScope = DecryptTypeScope.ALL,
+        closeActivity: Boolean = true,
     ) {
         onLoading(true)
         scope.launch {
@@ -251,8 +274,8 @@ class BunkerResponder(
             val grantsBeforeApproval = savedApplication?.permissions?.map { it.toGrant() }.orEmpty()
 
             if (wasRevokedWhileQueued(savedApplication, bunkerRequest)) {
-                finishRequest(bunkerRequest, bunkerRequest.closeApplication)
-                AmberUtils.sendBunkerError(this@BunkerResponder, account, bunkerRequest, relays, closeApplication = true, onLoading = onLoading)
+                finishRequest(bunkerRequest, bunkerRequest.closeApplication, closeActivity)
+                AmberUtils.sendBunkerError(this@BunkerResponder, account, bunkerRequest, relays, closeApplication = true, onLoading = onLoading, closeActivity = closeActivity)
                 return@launch
             }
 
@@ -268,7 +291,7 @@ class BunkerResponder(
             application.application.isConnected = true
             application = withConnectDetails(application, bunkerRequest, relays, isNew = savedApplication == null)
 
-            finishRequest(bunkerRequest, application.application.closeApplication)
+            finishRequest(bunkerRequest, application.application.closeApplication, closeActivity)
 
             delay(500.milliseconds)
 
@@ -536,6 +559,7 @@ class BunkerResponder(
         onLoading: (Boolean) -> Unit,
         relay: String = "",
         decryptTypeScope: DecryptTypeScope = DecryptTypeScope.ALL,
+        closeActivity: Boolean = true,
     ) {
         onLoading(true)
         scope.launch(Dispatchers.IO) {
@@ -544,8 +568,8 @@ class BunkerResponder(
             val relays = BunkerRequestUtils.responseRelays(bunkerRequest, savedApplication?.application?.relays, defaultRelays)
 
             if (wasRevokedWhileQueued(savedApplication, bunkerRequest)) {
-                finishRequest(bunkerRequest, closeApplication = true)
-                AmberUtils.sendBunkerError(this@BunkerResponder, account, bunkerRequest, relays, closeApplication = true, onLoading = onLoading)
+                finishRequest(bunkerRequest, closeApplication = true, closeActivity = closeActivity)
+                AmberUtils.sendBunkerError(this@BunkerResponder, account, bunkerRequest, relays, closeApplication = true, onLoading = onLoading, closeActivity = closeActivity)
                 return@launch
             }
 
@@ -559,7 +583,7 @@ class BunkerResponder(
                 bunkerRequest
             }
 
-            finishRequest(effectiveBunkerRequest, application.application.closeApplication)
+            finishRequest(effectiveBunkerRequest, application.application.closeApplication, closeActivity)
 
             replyEvenIfBookkeepingFails(bunkerRequest) {
                 recordRejection(account, application, bunkerRequest, rememberType, signerType, kind, relay, decryptTypeScope)
@@ -572,6 +596,7 @@ class BunkerResponder(
                 relays,
                 closeApplication = application.application.closeApplication,
                 onLoading = onLoading,
+                closeActivity = closeActivity,
             )
         }
     }

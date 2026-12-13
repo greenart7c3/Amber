@@ -1,6 +1,7 @@
 package com.greenart7c3.nostrsigner.common.nip55
 
 import com.greenart7c3.nostrsigner.common.SignerType
+import java.net.URLEncoder
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,6 +13,38 @@ import org.junit.Test
 
 class Nip55ParsingTest {
     private val pubKey = "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d"
+
+    @Test
+    fun `parseNip55Uri preserves question marks in event content and tag URLs`() {
+        val event = """{"kind":1,"created_at":1700000000,"content":"Is this working?","tags":[["r","https://example.com/post?id=42"]]}"""
+        val encoded = URLEncoder.encode(event, "utf-8").replace("+", "%20")
+        val request = parseNip55Uri("nostrsigner:$encoded?type=sign_event&callbackUrl=https%3A%2F%2Fexample.com%2Fcallback%3Fid%3D7")!!
+
+        assertEquals(event, request.data)
+        assertEquals(SignerType.SIGN_EVENT, request.type)
+        assertEquals("https://example.com/callback?id=7", request.callbackUrl)
+    }
+
+    @Test
+    fun `parseNip55Uri preserves encoded question marks in nip44 plaintext`() {
+        val request = parseNip55Uri("nostrsigner:hi%3F%20there?type=nip44_encrypt&pubkey=$pubKey")!!
+
+        assertEquals("hi? there", request.data)
+    }
+
+    @Test
+    fun `parseNip55Uri preserves encoded question marks in nip04 plaintext`() {
+        val request = parseNip55Uri("nostrsigner:hi%3F%20there?type=nip04_encrypt&pubkey=$pubKey")!!
+
+        assertEquals("hi? there", request.data)
+    }
+
+    @Test
+    fun `parseNip55Uri preserves the encoded nip04 iv separator`() {
+        val request = parseNip55Uri("nostrsigner:YWJj%2Bx%3D%3D%3Fiv%3DZGVm?type=nip04_decrypt&pubkey=$pubKey")!!
+
+        assertEquals("YWJj+x==?iv=ZGVm", request.data)
+    }
 
     @Test
     fun `parseNip55Uri rejects malformed percent escapes while parseNip55Extras falls back`() {

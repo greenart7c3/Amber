@@ -102,7 +102,7 @@ private fun hasNip55TypeQueryParameter(dataString: String?): Boolean {
 fun parseNip55Uri(uri: String): Nip55ParsedRequest? {
     val stripped = uri.replace("nostrsigner:", "")
     val content = nip04CiphertextWithIv(uri, stripped)
-    val data = content.ifEmpty { decodeNip55Data(uri).split("?").first() }
+    val data = content.ifEmpty { decodeNip55Data(stripped.substringBefore('?')) }
     val parameters = if (content.isEmpty()) {
         stripped.split("?").drop(1)
     } else {

@@ -41,6 +41,7 @@ object ExitReasons {
     private const val KEY_PENDING = "pending_records"
     private const val MAX_RECORDS = 5
     private const val MAX_TRACE_CHARS = 2_000
+    private const val SIGKILL = 9
 
     private val detectionLock = Any()
     private val timestampFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
@@ -67,7 +68,7 @@ object ExitReasons {
         6 to "SIGABRT",
         7 to "SIGBUS",
         8 to "SIGFPE",
-        9 to "SIGKILL",
+        SIGKILL to "SIGKILL",
         11 to "SIGSEGV",
         13 to "SIGPIPE",
         15 to "SIGTERM",
@@ -80,11 +81,25 @@ object ExitReasons {
         importance: Int,
         description: String? = null,
         processName: String? = null,
+        status: Int = 0,
     ): Boolean {
         if (isIntentTrampolineProcessName(processName)) return false
         if (importance > ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE) return false
+        if (isUnattributedForegroundServiceSigkill(reason, importance, status, description)) return false
         return reason in ABNORMAL_REASONS ||
             (reason == ApplicationExitInfo.REASON_OTHER && description in ABNORMAL_OTHER_DESCRIPTIONS)
+    }
+
+    @SuppressLint("InlinedApi")
+    private fun isUnattributedForegroundServiceSigkill(
+        reason: Int,
+        importance: Int,
+        status: Int,
+        description: String?,
+    ): Boolean {
+        if (reason != ApplicationExitInfo.REASON_SIGNALED || status != SIGKILL) return false
+        if (importance != ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE) return false
+        return description.isNullOrBlank()
     }
 
     fun signalLabel(signal: Int): String = SIGNAL_NAMES[signal]?.let { "$it($signal)" } ?: signal.toString()
@@ -126,8 +141,13 @@ object ExitReasons {
             }
             if (records.isNullOrEmpty()) return emptyList()
 
-            val fresh = records
-                .filter { it.timestamp > lastSeen && isAbnormal(it.reason, it.importance, it.description, it.processName) }
+            val unseen = records.filter { it.timestamp > lastSeen }
+            unseen
+                .filter { shouldLogSilently(it) }
+                .forEach { AmberLog.w("ExitReasons", describe(it)) }
+
+            val fresh = unseen
+                .filter { isAbnormal(it.reason, it.importance, it.description, it.processName, it.status) }
                 .map { describe(it) }
 
             prefs.edit {
@@ -147,6 +167,10 @@ object ExitReasons {
     fun clearPending(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { remove(KEY_PENDING) }
     }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun shouldLogSilently(info: ApplicationExitInfo): Boolean = !isIntentTrampolineProcessName(info.processName) &&
+        isUnattributedForegroundServiceSigkill(info.reason, info.importance, info.status, info.description)
 
     @RequiresApi(Build.VERSION_CODES.R)
     private fun describe(info: ApplicationExitInfo): String = buildString {

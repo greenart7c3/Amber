@@ -8,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExitReasonsTest {
+    private val foreground = ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     private val foregroundService = ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
     private val cached = ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED
 
@@ -72,6 +73,64 @@ class ExitReasonsTest {
                 foregroundService,
                 null,
                 "com.greenart7c3.nostrsigner",
+            ),
+        )
+    }
+
+    @Test
+    fun unattributedBackgroundForegroundServiceSigkillIsIgnored() {
+        assertFalse(
+            ExitReasons.isAbnormal(
+                reason = ApplicationExitInfo.REASON_SIGNALED,
+                importance = foregroundService,
+                description = null,
+                processName = "com.greenart7c3.nostrsigner",
+                status = 9,
+            ),
+        )
+        assertFalse(
+            ExitReasons.isAbnormal(
+                reason = ApplicationExitInfo.REASON_SIGNALED,
+                importance = foregroundService,
+                description = "   ",
+                processName = "com.greenart7c3.nostrsigner",
+                status = 9,
+            ),
+        )
+        assertTrue(
+            ExitReasons.isAbnormal(
+                reason = ApplicationExitInfo.REASON_SIGNALED,
+                importance = foreground,
+                description = null,
+                processName = "com.greenart7c3.nostrsigner",
+                status = 9,
+            ),
+        )
+        assertTrue(
+            ExitReasons.isAbnormal(
+                reason = ApplicationExitInfo.REASON_SIGNALED,
+                importance = foregroundService,
+                description = "system kill reason",
+                processName = "com.greenart7c3.nostrsigner",
+                status = 9,
+            ),
+        )
+        assertTrue(
+            ExitReasons.isAbnormal(
+                reason = ApplicationExitInfo.REASON_SIGNALED,
+                importance = foregroundService,
+                description = null,
+                processName = "com.greenart7c3.nostrsigner",
+                status = 6,
+            ),
+        )
+        assertTrue(
+            ExitReasons.isAbnormal(
+                reason = ApplicationExitInfo.REASON_CRASH_NATIVE,
+                importance = foregroundService,
+                description = null,
+                processName = "com.greenart7c3.nostrsigner",
+                status = 9,
             ),
         )
     }

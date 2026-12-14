@@ -171,6 +171,49 @@ class IntentRateLimiterTest {
     }
 
     @Test
+    fun `web sign_event URI with percent-encoded question mark still resolves type and event kind`() {
+        val uri = mockk<Uri>()
+        every { uri.toString() } returns "nostrsigner:%7B%22kind%22%3A1%2C%22content%22%3A%22Is%20this%20working%3F%22%2C%22tags%22%3A%5B%5D%2C%22created_at%22%3A1765500000%7D?type=sign_event&returnType=signature"
+        val intent = mockk<Intent>(relaxed = true).also {
+            every { it.extras } returns null
+            every { it.data } returns uri
+        }
+
+        val bucket = IntentRateLimitInspector.inspect(intent, null)
+        assertEquals(IntentRateLimiter.BucketKey(IntentRateLimiter.UNKNOWN_PACKAGE, SignerType.SIGN_EVENT.name, 1), bucket)
+    }
+
+    @Test
+    fun `native sign_event intent with unencoded question mark still resolves event kind`() {
+        val uri = mockk<Uri>()
+        every { uri.toString() } returns """nostrsigner:{"kind":1,"content":"Is this working?"}"""
+        val intent = intentOfType("sign_event").also {
+            every { it.data } returns uri
+        }
+
+        val bucket = IntentRateLimitInspector.inspect(intent, "com.app")
+        assertEquals(IntentRateLimiter.BucketKey("com.app", SignerType.SIGN_EVENT.name, 1), bucket)
+    }
+
+    @Test
+    fun `web nip04_decrypt URIs with unencoded iv resolve type`() {
+        listOf(
+            "nostrsigner:cipher?iv=abc&type=nip04_decrypt&pubkey=abc",
+            "nostrsigner:cipher?iv=abc?type=nip04_decrypt&pubkey=abc",
+        ).forEach { raw ->
+            val uri = mockk<Uri>()
+            every { uri.toString() } returns raw
+            val intent = mockk<Intent>(relaxed = true).also {
+                every { it.extras } returns null
+                every { it.data } returns uri
+            }
+
+            val bucket = IntentRateLimitInspector.inspect(intent, "com.browser")
+            assertEquals(raw, IntentRateLimiter.BucketKey("com.browser", SignerType.NIP04_DECRYPT.name, null), bucket)
+        }
+    }
+
+    @Test
     fun `corrupt intent extras are ignored safely`() {
         val intent = mockk<Intent>(relaxed = true).also {
             every { it.extras } throws RuntimeException("BadParcelableException")

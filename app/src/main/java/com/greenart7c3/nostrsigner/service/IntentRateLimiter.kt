@@ -4,6 +4,9 @@ import android.content.Intent
 import com.greenart7c3.nostrsigner.common.AmberJson
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.asJsonObjectOrNull
+import com.greenart7c3.nostrsigner.common.decodeQueryParamValue
+import com.greenart7c3.nostrsigner.common.nip55.isNip55UrlEncoded
+import com.greenart7c3.nostrsigner.common.nip55.splitNip55Uri
 import com.greenart7c3.nostrsigner.common.textOf
 import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
@@ -92,38 +95,43 @@ object IntentRateLimitInspector {
         if (!intent.hasValidExtras("type")) return null
         val pkg = callingPackage?.takeIf { it.isNotBlank() } ?: IntentRateLimiter.UNKNOWN_PACKAGE
 
-        val typeStr = intent.safeBundleString("type") ?: extractTypeFromUrl(intent)
+        val typeExtra = intent.safeBundleString("type")?.takeIf { it.isNotBlank() }
+        val typeStr = typeExtra ?: extractTypeFromUrl(intent)
         val type = NostrSignerRequestParser.parseSignerType(typeStr).takeIf { it != SignerType.INVALID } ?: return null
 
         val hasStagedPayload = !intent.safeBundleString(EphemeralPayloadStore.EXTRA_PAYLOAD_URI).isNullOrBlank()
-        val kind = if (type == SignerType.SIGN_EVENT && !hasStagedPayload) extractEventKind(intent) else null
+        val kind = if (type == SignerType.SIGN_EVENT && !hasStagedPayload) {
+            extractEventKind(intent, fromUri = typeExtra == null)
+        } else {
+            null
+        }
         return IntentRateLimiter.BucketKey(pkg, type.name, kind)
     }
 
     private fun extractTypeFromUrl(intent: Intent): String? {
         val raw = intent.data?.toString() ?: return null
-        val query = if (raw.length > MAX_INSPECT_CHARS) {
-            decodeFragmentSafely(raw.substringAfter('?', ""))
-        } else {
-            decodeDataSafely(raw).substringAfter('?', "")
-        }
+        val query = splitNip55Uri(raw).rawQuery
         if (query.isEmpty()) return null
         for (pair in query.split('&')) {
             val idx = pair.indexOf('=')
             if (idx <= 0) continue
             if (pair.substring(0, idx) == "type") {
-                val value = pair.substring(idx + 1)
+                val value = decodeQueryParamValue(pair.substring(idx + 1))
                 if (value.isNotBlank()) return value
             }
         }
         return null
     }
 
-    private fun extractEventKind(intent: Intent): Int? {
+    private fun extractEventKind(intent: Intent, fromUri: Boolean): Int? {
         val raw = intent.data?.toString() ?: return null
         if (raw.length > MAX_INSPECT_CHARS) return null
-        val decoded = decodeDataSafely(raw)
-        val json = decoded.substringBefore('?')
+        val json = if (fromUri) {
+            decodeFragmentSafely(splitNip55Uri(raw).rawPayload)
+        } else {
+            val stripped = raw.removePrefix("nostrsigner:")
+            if (isNip55UrlEncoded(stripped)) decodeFragmentSafely(stripped) else stripped
+        }
         if (json.isBlank() || !json.trimStart().startsWith('{')) return null
         return try {
             AmberJson.parse(json).asJsonObjectOrNull()?.get("kind").textOf()?.toIntOrNull()
@@ -131,8 +139,6 @@ object IntentRateLimitInspector {
             null
         }
     }
-
-    private fun decodeDataSafely(raw: String): String = decodeFragmentSafely(raw.removePrefix("nostrsigner:"))
 
     private fun decodeFragmentSafely(fragment: String): String = try {
         URLDecoder.decode(fragment.replace("+", "%2b"), "utf-8")

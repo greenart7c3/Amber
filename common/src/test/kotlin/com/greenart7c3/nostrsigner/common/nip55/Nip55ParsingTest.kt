@@ -30,7 +30,7 @@ class Nip55ParsingTest {
         val request = parseNip55Uri("nostrsigner:cipher?iv=abc&type=nip04_decrypt&PubKey=$pubKey&compressionType=gzip&returnType=event&kind=7&scope=s")!!
 
         assertEquals(SignerType.NIP04_DECRYPT, request.type)
-        assertTrue(request.data.startsWith("cipher?iv=abc"))
+        assertEquals("cipher?iv=abc", request.data)
         assertEquals(pubKey, request.pubKey)
         assertTrue(request.gzipCompression)
         assertTrue(request.returnEvent)
@@ -38,6 +38,54 @@ class Nip55ParsingTest {
         assertEquals("s", request.nip44v3Scope)
         assertNull(nip55RequestRejection(request.type, request.rawType, request.fromUri))
         assertNull(parseNip55Uri("nostrsigner:plain"))
+        assertNull(parseNip55Uri("nostrsigner:cipher?iv=abc"))
+    }
+
+    @Test
+    fun `parseNip55Uri preserves percent-encoded question marks in event and encryption payloads`() {
+        val signUri = "nostrsigner:%7B%22kind%22%3A1%2C%22content%22%3A%22Is%20this%20working%3F%22%2C%22tags%22%3A%5B%5B%22r%22%2C%22https%3A%2F%2Fexample.com%2Fwatch%3Fv%3D1%26t%3D2%22%5D%5D%2C%22created_at%22%3A1765500000%7D?type=sign_event&returnType=signature&compressionType=none&callbackUrl=https%3A%2F%2Fexample.com%2F%23result%3D"
+        val signRequest = parseNip55Uri(signUri)!!
+
+        assertEquals(SignerType.SIGN_EVENT, signRequest.type)
+        assertEquals("https://example.com/#result=", signRequest.callbackUrl)
+        val event = parseNip55EventJson(signRequest.data)
+        assertEquals(1, event.kind)
+        assertEquals("Is this working?", event.content)
+        assertArrayEquals(arrayOf("r", "https://example.com/watch?v=1&t=2"), event.tags[0])
+
+        val nip44Request = parseNip55Uri("nostrsigner:hi%3F%20there?type=nip44_encrypt&pubkey=$pubKey")!!
+        assertEquals(SignerType.NIP44_ENCRYPT, nip44Request.type)
+        assertEquals("hi? there", nip44Request.data)
+
+        val nip04EncryptRequest = parseNip55Uri("nostrsigner:hi%3F%20there?type=nip04_encrypt&pubkey=$pubKey")!!
+        assertEquals(SignerType.NIP04_ENCRYPT, nip04EncryptRequest.type)
+        assertEquals("hi? there", nip04EncryptRequest.data)
+    }
+
+    @Test
+    fun `parseNip55Uri handles encoded and unencoded nip04 ciphertexts and callbackUrl question marks`() {
+        val encodedNip04 = parseNip55Uri("nostrsigner:YWJj%2Bx%3D%3D%3Fiv%3DZGVm?type=nip04_decrypt&pubkey=$pubKey")!!
+        assertEquals(SignerType.NIP04_DECRYPT, encodedNip04.type)
+        assertEquals("YWJj+x==?iv=ZGVm", encodedNip04.data)
+
+        val unencodedPlusNip04 = parseNip55Uri("nostrsigner:YWJj+x==?iv=ZGVm==&type=nip04_decrypt&pubkey=$pubKey")!!
+        assertEquals(SignerType.NIP04_DECRYPT, unencodedPlusNip04.type)
+        assertEquals("YWJj+x==?iv=ZGVm==", unencodedPlusNip04.data)
+
+        val secondQuestionNip04 = parseNip55Uri("nostrsigner:cipher?iv=abc?type=nip04_decrypt&pubkey=$pubKey")!!
+        assertEquals(SignerType.NIP04_DECRYPT, secondQuestionNip04.type)
+        assertEquals("cipher?iv=abc", secondQuestionNip04.data)
+        assertEquals(pubKey, secondQuestionNip04.pubKey)
+
+        val callbackWithIv = parseNip55Uri("nostrsigner:%7B%22kind%22%3A1%7D?type=sign_event&callbackUrl=https://example.com/?iv=1")!!
+        assertEquals(SignerType.SIGN_EVENT, callbackWithIv.type)
+        assertEquals("""{"kind":1}""", callbackWithIv.data)
+        assertEquals("https://example.com/?iv=1", callbackWithIv.callbackUrl)
+
+        val callbackWithQuery = parseNip55Uri("nostrsigner:?type=get_public_key&callbackUrl=https://example.com/?event=")!!
+        assertEquals(SignerType.GET_PUBLIC_KEY, callbackWithQuery.type)
+        assertEquals("", callbackWithQuery.data)
+        assertEquals("https://example.com/?event=", callbackWithQuery.callbackUrl)
     }
 
     @Test

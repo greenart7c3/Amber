@@ -99,19 +99,41 @@ private fun hasNip55TypeQueryParameter(dataString: String?): Boolean {
     }
 }
 
+data class Nip55UriParts(
+    val rawPayload: String,
+    val rawQuery: String,
+)
+
+fun splitNip55Uri(uri: String): Nip55UriParts {
+    val stripped = uri.removePrefix("nostrsigner:")
+    val questionIndex = stripped.indexOf('?')
+    if (questionIndex < 0) {
+        return Nip55UriParts(rawPayload = stripped, rawQuery = "")
+    }
+    val before = stripped.substring(0, questionIndex)
+    val after = stripped.substring(questionIndex + 1)
+    if (before.isNotEmpty() && after.startsWith("iv=")) {
+        val ivEnd = after.indexOfAny(charArrayOf('&', '?'))
+        return if (ivEnd < 0) {
+            Nip55UriParts(rawPayload = stripped, rawQuery = "")
+        } else {
+            Nip55UriParts(
+                rawPayload = "$before?${after.substring(0, ivEnd)}",
+                rawQuery = after.substring(ivEnd + 1),
+            )
+        }
+    }
+    return Nip55UriParts(rawPayload = before, rawQuery = after)
+}
+
 fun parseNip55Uri(uri: String): Nip55ParsedRequest? {
-    val stripped = uri.replace("nostrsigner:", "")
-    val content = nip04CiphertextWithIv(uri, stripped)
-    val data = content.ifEmpty { decodeNip55Data(uri).split("?").first() }
-    val parameters = if (content.isEmpty()) {
-        stripped.split("?").drop(1)
-    } else {
-        decodeNip55Data(content, false).split("?").drop(1)
-    }.filter { it.isNotBlank() }
+    val parts = splitNip55Uri(uri)
+    val parameters = parts.rawQuery.split('&').filter { it.isNotBlank() }
     if (parameters.isEmpty()) return null
+    val data = decodeNip55Data(parts.rawPayload)
 
     val values = mutableMapOf<String, String>()
-    parameters.flatMap { it.split("&") }.forEach {
+    parameters.forEach {
         val name = it.substringBefore("=")
         val key = if (name.lowercase() == "pubkey") "pubkey" else name
         values[key] = decodeQueryParamValue(it.substringAfter("=", ""))
@@ -131,8 +153,6 @@ fun parseNip55Uri(uri: String): Nip55ParsedRequest? {
         fromUri = true,
     )
 }
-
-private fun nip04CiphertextWithIv(uri: String, stripped: String): String = if (uri.contains("?iv")) stripped.split("?").let { it[0] + "?" + it[1] } else ""
 
 fun parseNip55Extras(
     uri: String,

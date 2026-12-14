@@ -47,9 +47,23 @@ class NostrSignerRequestTest {
     fun `fromUri reads the parameters after a NIP-04 iv`() {
         val request = NostrSignerRequestParser.fromUri("nostrsigner:cipher?iv=abc&type=nip04_decrypt&pubkey=$pubKey")!!
 
-        assertTrue(request.data.startsWith("cipher?iv=abc"))
+        assertEquals("cipher?iv=abc", request.data)
         assertEquals(SignerType.NIP04_DECRYPT, request.type)
         assertEquals(pubKey, request.pubKey)
+    }
+
+    @Test
+    fun `fromUri keeps percent-encoded question marks in payloads and NIP-04 ciphertexts`() {
+        val signEvent = NostrSignerRequestParser.fromUri(
+            "nostrsigner:%7B%22kind%22%3A1%2C%22content%22%3A%22Is%20this%20working%3F%22%7D?type=sign_event&callbackUrl=https%3A%2F%2Fexample.com%2F%23result%3D",
+        )!!
+        assertEquals(SignerType.SIGN_EVENT, signEvent.type)
+        assertEquals("""{"kind":1,"content":"Is this working?"}""", signEvent.data)
+        assertEquals("https://example.com/#result=", signEvent.callbackUrl)
+
+        val nip04 = NostrSignerRequestParser.fromUri("nostrsigner:YWJj%2Bx%3D%3D%3Fiv%3DZGVm?type=nip04_decrypt&pubkey=$pubKey")!!
+        assertEquals(SignerType.NIP04_DECRYPT, nip04.type)
+        assertEquals("YWJj+x==?iv=ZGVm", nip04.data)
     }
 
     @Test

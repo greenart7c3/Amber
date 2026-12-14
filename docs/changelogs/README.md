@@ -4,6 +4,7 @@ Release notes for Amber, one file per version (pre-releases included). The most 
 
 | Version     | Changelog                        |
 | ----------- | -------------------------------- |
+| 7.0.1       | [7.0.1.md](7.0.1.md)             |
 | 7.0.0       | [7.0.0.md](7.0.0.md)             |
 | 7.0.0-pre8  | [7.0.0-pre8.md](7.0.0-pre8.md)   |
 | 7.0.0-pre7  | [7.0.0-pre7.md](7.0.0-pre7.md)   |

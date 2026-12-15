@@ -66,6 +66,7 @@ Both auto-select the device when only one is connected; with more than one, pass
 `android layout`  returns a JSON tree of the UI elements on screen.
 
 Each JSON object represents a UI element in the Android app. The following properties may be present:
+- `package` - the Android package name that owns the element. Included on each window object when non-empty, and omitted on elements when it matches the nearest emitted ancestor (or the enclosing window in `--flat` mode) or is empty.
 - `text` - any literal text the element contains
 - `resource-id` - the Android resource id used to refer to the element
 - `content-desc` - a description of a UI element for use by accessibility tools
@@ -75,6 +76,7 @@ Each JSON object represents a UI element in the Android app. The following prope
 - `center` - the screen coordinates of the center of the element, in the format `[x,y]`
 - `off-screen` - if true, the element is in the UI hierarchy but not within the bounds of the screen; it may require scrolling to view.
 - `hidden` - if true, the element is in the UI hierarchy but not visible or interactive on screen.
+- `disabled` - if true, the element is currently disabled (omitted when enabled; `android input` selectors filter via `enabled=true|false`).
 
 Use `layout` as a primary means of examining an Android app.
 
@@ -349,8 +351,8 @@ Commands:
   skills      Manages Android CLI skills. Includes commands to install, remove,
               list, and search for skills by keyword
   studio      Connects Android CLI to a running Android Studio instance to
-              analyze files, find declarations and usages, render Compose
-              previews, and look up library versions
+              analyze files, find declarations and usages, and look up library
+              versions
   update      Updates Android CLI to the latest version
 
 analyze
@@ -360,8 +362,8 @@ analyze
 
           Options:
                 --analysis=PARAM  Analysis category to filter output (basic,
-                                  optimization). Supports comma-separated values
-                                  (default: all)
+                                  permissions, optimization). Supports
+                                  comma-separated values (default: all)
             -f, --format=PARAM    Output format: json, textproto. If omitted,
                                   output is formatted for human readability
 
@@ -378,8 +380,21 @@ auth
             status  Prints the currently signed-in account
 
 build
-          Usage: android build [-h] [<reference>] [-- <build_args>]
+          Usage: android build [-h] [--build-system=PARAM] [--build-working-dir=PARAM]
+                               [--build-workspace=PARAM] [<reference>] [--
+                               <build_args>]
           Build android artifacts
+
+          Options:
+                --build-system=PARAM       Build system name, for example
+                                           gradle, bazel, or a custom build
+                                           system from .androidconfig (by
+                                           default, detected from the workspace)
+                --build-working-dir=PARAM  Directory to resolve the build from
+                                           (the default value is the current
+                                           directory)
+                --build-workspace=PARAM    Workspace root directory (by default,
+                                           detected from the working directory)
 
           Positional Parameters:
             <reference>      Build reference ([system://][path]?[target])
@@ -506,7 +521,8 @@ input
             text    Type text into a UI element matching a selector
 
 install
-          Usage: android install [-h] [--apks=PARAM] [--device=PARAM] [--install-options=PARAM]
+          Usage: android install [-h] [--apks=PARAM] [--build-system=PARAM] [--build-working-dir=PARAM]
+                                 [--build-workspace=PARAM] [--device=PARAM] [--install-options=PARAM]
                                  [--use-delta-install] [<apks_or_reference>] [--
                                  <build_args>]
           Installs an Android app (one or more APKs) on a connected device or
@@ -514,15 +530,25 @@ install
           optimizations for faster deployment than `adb`
 
           Options:
-                --apks=PARAM             The paths to the APKs, comma separated
-                --device=PARAM           The device serial number
-                --install-options=PARAM  Additional options or flags to pass to
-                                         package manager install (for example,
-                                         `-g`, `-d`)
-                --use-delta-install      Use fast delta install (speeds up
-                                         incremental updates by transferring
-                                         only modified code and resources;
-                                         default: `true`)
+                --apks=PARAM               The paths to the APKs, comma
+                                           separated
+                --build-system=PARAM       Build system name, for example
+                                           gradle, bazel, or a custom build
+                                           system from .androidconfig (by
+                                           default, detected from the workspace)
+                --build-working-dir=PARAM  Directory to resolve the build from
+                                           (the default value is the current
+                                           directory)
+                --build-workspace=PARAM    Workspace root directory (by default,
+                                           detected from the working directory)
+                --device=PARAM             The device serial number
+                --install-options=PARAM    Additional options or flags to pass
+                                           to package manager install (for
+                                           example, `-g`, `-d`)
+                --use-delta-install        Use fast delta install (speeds up
+                                           incremental updates by transferring
+                                           only modified code and resources;
+                                           default: `true`)
 
           Positional Parameters:
             <apks_or_reference>  APK file path(s) or a build reference
@@ -554,11 +580,13 @@ preview
           optionally exports component tree JSON files. Runs without a device or
           an IDE
           Commands:
-            list    Lists available Jetpack Compose @Preview functions in a
-                    target
-            render  Builds a target and renders its Jetpack Compose @Preview
-                    functions to PNG images and optional component tree JSON
-                    files
+            list     Lists available Jetpack Compose @Preview functions in a
+                     target
+            release  Frees the resources currently held by the preview rendering
+                     engine
+            render   Builds a target and renders its Jetpack Compose @Preview
+                     functions to PNG images and optional component tree JSON
+                     files
 
 profiler
           Usage: android profiler [-h] [COMMAND]
@@ -566,35 +594,48 @@ profiler
           Commands:
             heapdump     Capture Android JVM heap dump snapshots (requires API
                          31+ for --type=perfetto, or API 29+ with --type=hprof)
+            leakcanary   Detect memory leaks with LeakCanary (requires API 29+)
             session      Manage profiling sessions of any type: list them, query
                          their status, or terminate them
             systemtrace  System tracing tools. Captures CPU scheduling, thread
-                         slices, frame lifecycle, GPU counters, Vulkan timing,
-                         and Jetpack Compose composition into a Perfetto trace
-                         file
+                         slices, frame lifecycle, GPU counters, memory usage,
+                         Vulkan timing, and Jetpack Compose composition into a
+                         Perfetto trace file
 
 run
-          Usage: android run [-h] [--activity=PARAM] [--apks=PARAM] [--debug] [--device=PARAM]
-                             [--install-options=PARAM] [--type=PARAM] [--use-delta-install]
+          Usage: android run [-h] [--activity=PARAM] [--apks=PARAM] [--build-system=PARAM]
+                             [--build-working-dir=PARAM] [--build-workspace=PARAM]
+                             [--debug] [--device=PARAM] [--install-options=PARAM]
+                             [--type=PARAM] [--use-delta-install]
                              [<apks_or_reference>] [-- <build_args>]
           Deploys and launches an Android app on a connected device or emulator
 
           Options:
-                --activity=PARAM         The activity name
-                --apks=PARAM             The paths to the APKs, comma separated
-                --debug                  Run in debug mode
-                --device=PARAM           The device serial number
-                --install-options=PARAM  Additional options or flags to pass to
-                                         package manager install (for example,
-                                         `-g`, `-d`)
-                --type=PARAM             The component type (`ACTIVITY`,
-                                         `WATCH_FACE`, `TILE`, `COMPLICATION`,
-                                         `DECLARATIVE_WATCH_FACE`,
-                                         `WEAR_WIDGET`)
-                --use-delta-install      Use fast delta install (speeds up
-                                         incremental updates by transferring
-                                         only modified code and resources;
-                                         default: `true`)
+                --activity=PARAM           The activity name
+                --apks=PARAM               The paths to the APKs, comma
+                                           separated
+                --build-system=PARAM       Build system name, for example
+                                           gradle, bazel, or a custom build
+                                           system from .androidconfig (by
+                                           default, detected from the workspace)
+                --build-working-dir=PARAM  Directory to resolve the build from
+                                           (the default value is the current
+                                           directory)
+                --build-workspace=PARAM    Workspace root directory (by default,
+                                           detected from the working directory)
+                --debug                    Run in debug mode
+                --device=PARAM             The device serial number
+                --install-options=PARAM    Additional options or flags to pass
+                                           to package manager install (for
+                                           example, `-g`, `-d`)
+                --type=PARAM               The component type (`ACTIVITY`,
+                                           `WATCH_FACE`, `TILE`, `COMPLICATION`,
+                                           `DECLARATIVE_WATCH_FACE`,
+                                           `WEAR_WIDGET`)
+                --use-delta-install        Use fast delta install (speeds up
+                                           incremental updates by transferring
+                                           only modified code and resources;
+                                           default: `true`)
 
           Positional Parameters:
             <apks_or_reference>  APK file path(s) or a build reference
@@ -657,19 +698,16 @@ skills
 studio
           Usage: android studio [-h] [COMMAND]
           Connects Android CLI to a running Android Studio instance to analyze
-          files, find declarations and usages, render Compose previews, and look
-          up library versions
+          files, find declarations and usages, and look up library versions
           Commands:
-            analyze-file            Analyzes a file in Android Studio
-            check                   Checks the status of running Android Studio
-                                    instances
-            find-declaration        Finds the declaration of a symbol
-            find-usages             Finds usages of a symbol
-            open-file               Opens a file in Android Studio
-            render-compose-preview  Renders a Compose preview in Android Studio
-            version-lookup          Looks up the latest available versions of
-                                    Maven artifacts, Android versions, and SDK
-                                    tools
+            analyze-file      Analyzes a file in Android Studio
+            check             Checks the status of running Android Studio
+                              instances
+            find-declaration  Finds the declaration of a symbol
+            find-usages       Finds usages of a symbol
+            open-file         Opens a file in Android Studio
+            version-lookup    Looks up the latest available versions of Maven
+                              artifacts, Android versions, and SDK tools
 
 update
           Usage: android update [-h] [--url=PARAM]

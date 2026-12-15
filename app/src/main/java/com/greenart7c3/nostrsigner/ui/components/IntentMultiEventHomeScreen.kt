@@ -21,6 +21,7 @@ import androidx.compose.ui.text.capitalize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.greenart7c3.nostrsigner.common.SignerType
+import com.greenart7c3.nostrsigner.common.eventPreview
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.connect
@@ -44,7 +45,6 @@ import com.greenart7c3.nostrsigner.models.ReturnType
 import com.greenart7c3.nostrsigner.models.TagArrayEncryptedDataKind
 import com.greenart7c3.nostrsigner.service.MultiEventScreenIntents
 import com.greenart7c3.nostrsigner.service.isBlockedByAuthWhitelist
-import com.greenart7c3.nostrsigner.service.model.AmberEvent
 import com.greenart7c3.nostrsigner.ui.LocalAccountRepository
 import com.greenart7c3.nostrsigner.ui.LocalAppScope
 import com.greenart7c3.nostrsigner.ui.LocalPayloadStore
@@ -256,7 +256,7 @@ private fun decryptLabel(
 private fun intentRequestPreview(intent: IntentData): String {
     if (intent.type == SignerType.SIGN_EVENT) {
         val event = intent.event!!
-        return truncateForPreview(if (event.kind == 22242) AmberEvent.relay(event) ?: event.content else event.content)
+        return eventPreview(event.kind, event.content, event.tags, max = BATCH_EVENT_PREVIEW_MAX).orEmpty()
     }
     val encryptedData = intent.encryptedData
     val raw = if (intent.type.name.contains("ENCRYPT") && encryptedData is ClearTextEncryptedDataKind) {

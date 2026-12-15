@@ -192,4 +192,13 @@ class RequestDetailsTest {
         val named = DetailEvent(kind = 1, pubKey = "", createdAt = 0, content = "", tags = listOf(listOf("alt", "ignored")))
         assertFalse(named.kindName() == "ignored")
     }
+
+    @Test
+    fun eventSummaryPrefersAltAndFallsBackToIdentifyingTags() {
+        val reaction = """{"kind":7,"content":"+","tags":[["k","30617"],["alt","Star repository amber"]],"created_at":1700000000}"""
+        assertEquals("Star repository amber", RequestDetails.of(req(SignerType.SIGN_EVENT, preview = reaction))!!.summary())
+
+        val repoState = """{"kind":30618,"content":"","tags":[["d","amber"]],"created_at":1700000000}"""
+        assertEquals("amber", RequestDetails.of(req(SignerType.SIGN_EVENT, preview = repoState))!!.summary())
+    }
 }

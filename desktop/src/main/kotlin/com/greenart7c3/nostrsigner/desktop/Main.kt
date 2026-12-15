@@ -58,9 +58,8 @@ import com.greenart7c3.nostrsigner.desktop.core.Strings
 import com.greenart7c3.nostrsigner.desktop.core.UriLaunch
 import com.greenart7c3.nostrsigner.desktop.core.WindowsHello
 import com.greenart7c3.nostrsigner.desktop.core.allowsQuickApprove
-import com.greenart7c3.nostrsigner.desktop.core.describe
 import com.greenart7c3.nostrsigner.desktop.core.dropPending
-import com.greenart7c3.nostrsigner.desktop.core.notificationAccountLine
+import com.greenart7c3.nostrsigner.desktop.core.notificationMessage
 import com.greenart7c3.nostrsigner.desktop.core.notificationTitle
 import com.greenart7c3.nostrsigner.desktop.core.pruneExpired
 import com.greenart7c3.nostrsigner.desktop.core.pruneExpiredApplications
@@ -445,10 +444,7 @@ private fun dismissStaleNotifications(
     }
 }
 
-private fun requestNotificationMessage(request: PendingBunkerRequest): String = listOfNotNull(
-    request.type.describe(request.kind, request.encryptedContent),
-    request.notificationAccountLine(AccountsStore.accounts.value),
-).joinToString("\n")
+private fun requestNotificationMessage(request: PendingBunkerRequest): String = request.notificationMessage(AccountsStore.accounts.value)
 
 private suspend fun postNativeRequestNotification(
     request: PendingBunkerRequest,

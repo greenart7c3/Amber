@@ -29,10 +29,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.greenart7c3.nostrsigner.common.AmberJson
-import com.greenart7c3.nostrsigner.common.RELAY_AUTH_KIND
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.asJsonObjectOrNull
 import com.greenart7c3.nostrsigner.common.contentScopedSignerTypes
+import com.greenart7c3.nostrsigner.common.eventPreview
 import com.greenart7c3.nostrsigner.common.nip44v3SignerTypes
 import com.greenart7c3.nostrsigner.common.psbt.DecodedPsbt
 import com.greenart7c3.nostrsigner.common.psbt.DecodedPsbtOutput
@@ -101,7 +101,7 @@ internal fun DetailEvent.kindName(): String {
 
 private fun DetailEvent.isGenericKindLabel(name: String) = name == getStringBlocking(Res.string.event_kind, kind.toString())
 
-private fun DetailEvent.authenticatedRelay(): String? = tags.firstOrNull { it.size > 1 && it[0] == "relay" }?.get(1)
+private const val EVENT_SUMMARY_MAX = 280
 
 private fun List<List<String>>.format(): String = joinToString(", ") { tag -> tag.joinToString(", ", "[", "]") { "\"$it\"" } }
 
@@ -115,11 +115,7 @@ internal sealed interface RequestDetails {
     data class OfPsbt(val decoded: DecodedPsbt, val psbt: String) : RequestDetails
 
     fun summary(): String = when (this) {
-        is OfEvent -> if (event.kind == RELAY_AUTH_KIND) {
-            event.authenticatedRelay() ?: event.content
-        } else {
-            event.content
-        }
+        is OfEvent -> eventPreview(event.kind, event.content, event.tags, max = EVENT_SUMMARY_MAX).orEmpty()
         is OfTags -> tags.format()
         is OfText -> text
         is OfPsbt -> decoded.parseError?.let { getStringBlocking(Res.string.psbt_decode_error, it) }

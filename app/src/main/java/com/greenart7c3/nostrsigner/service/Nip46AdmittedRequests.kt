@@ -10,6 +10,7 @@ import com.greenart7c3.nostrsigner.common.NIP44V3_DECRYPT_FAILED
 import com.greenart7c3.nostrsigner.common.NIP44V3_KIND_REQUIRED
 import com.greenart7c3.nostrsigner.common.Nip46Step
 import com.greenart7c3.nostrsigner.common.SignerType
+import com.greenart7c3.nostrsigner.common.eventPreview
 import com.greenart7c3.nostrsigner.common.nip44v3Kind
 import com.greenart7c3.nostrsigner.common.nip44v3Scope
 import com.greenart7c3.nostrsigner.common.sanitizeAppName
@@ -54,11 +55,24 @@ internal class Nip46AdmittedRequests(
     }
 
     private fun askUser(a: Admitted) {
-        val body = generateMessage(a.type, a.amberEvent, a.request, a.event, a.permission, a.applicationWithSecret)
-        val message = listOfNotNull(body, notificationAccountLine(applicationContext, a.acc)).joinToString("\n")
+        val headline = generateMessage(a.type, a.amberEvent, a.request, a.event, a.permission, a.applicationWithSecret)
+        val preview = if (a.type == SignerType.SIGN_EVENT) {
+            a.amberEvent?.let { eventPreview(it.kind, it.content, it.tags) }
+        } else {
+            null
+        }
+        val notification = formatBunkerNotification(headline, preview, notificationAccountLine(applicationContext, a.acc))
         val settings = services.settingsStore.settings
         val allowQuickApprove = a.request.allowsQuickApprove() && !settings.useAuth && !settings.usePin
-        notificationManager().sendNotification(message, "Bunker", "BunkerID", applicationContext, a.request, allowQuickApprove)
+        notificationManager().sendNotification(
+            messageBody = notification.message,
+            messageTitle = "Bunker",
+            channelId = "BunkerID",
+            applicationContext = applicationContext,
+            bunkerRequest = a.request,
+            allowQuickApprove = allowQuickApprove,
+            publicMessageBody = notification.publicMessage,
+        )
     }
 
     private suspend fun switchRelays(a: Admitted, result: String?) {
@@ -199,6 +213,23 @@ private fun generateMessage(
         }
     }
     return message
+}
+
+internal data class BunkerNotificationText(
+    val message: String,
+    val publicMessage: String,
+)
+
+internal fun formatBunkerNotification(
+    headline: String,
+    eventPreview: String?,
+    accountLine: String?,
+): BunkerNotificationText {
+    val sanitizedPreview = eventPreview?.takeIf { it.isNotBlank() }
+    return BunkerNotificationText(
+        message = listOfNotNull(headline, sanitizedPreview, accountLine).joinToString("\n"),
+        publicMessage = listOfNotNull(headline, accountLine).joinToString("\n"),
+    )
 }
 
 private fun notificationAccountLine(context: Context, acc: Account): String? {

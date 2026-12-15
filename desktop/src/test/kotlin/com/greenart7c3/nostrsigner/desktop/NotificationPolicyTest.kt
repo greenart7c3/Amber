@@ -9,6 +9,8 @@ import com.greenart7c3.nostrsigner.desktop.core.DesktopAccount
 import com.greenart7c3.nostrsigner.desktop.core.PendingBunkerRequest
 import com.greenart7c3.nostrsigner.desktop.core.allowsQuickApprove
 import com.greenart7c3.nostrsigner.desktop.core.notificationAccountLine
+import com.greenart7c3.nostrsigner.desktop.core.notificationEventPreview
+import com.greenart7c3.nostrsigner.desktop.core.notificationMessage
 import com.greenart7c3.nostrsigner.desktop.core.notificationTitle
 import com.greenart7c3.nostrsigner.desktop.core.toShortenHex
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
@@ -106,5 +108,27 @@ class NotificationPolicyTest {
     fun aNameThatSanitizesToNothingFallsBackToTheKey() {
         val blank = req(SignerType.SIGN_EVENT, 1).copy(appName = "\u202E\u200B\n", localKey = "ab".repeat(32))
         assertEquals("ab".repeat(32).toShortenHex(), blank.notificationTitle())
+    }
+
+    @Test
+    fun signEventNotificationsIncludeAltContentOrDTagPreview() {
+        val mine = AccountRecord(npub = account.npub, name = "main")
+        val other = AccountRecord(npub = "npub1other", name = "other")
+        val repoEvent = """{"kind":30617,"content":"","tags":[["d","amber"],["alt","Git repository: amber"]]}"""
+        val repoReq = req(SignerType.SIGN_EVENT, 30617).copy(preview = repoEvent)
+
+        assertEquals("Git repository: amber", repoReq.notificationEventPreview())
+        assertEquals(
+            "wants you to sign a Git repository\nGit repository: amber",
+            repoReq.notificationMessage(listOf(mine)),
+        )
+        assertEquals(
+            "wants you to sign a Git repository\nGit repository: amber\nAccount: main · ${account.npub.toShortenHex()}",
+            repoReq.notificationMessage(listOf(mine, other)),
+        )
+
+        val dTagOnly = """{"kind":30618,"content":"","tags":[["d","amber"]]}"""
+        assertEquals("amber", req(SignerType.SIGN_EVENT, 30618).copy(result = dTagOnly).notificationEventPreview())
+        assertNull(req(SignerType.NIP44_ENCRYPT).copy(preview = repoEvent).notificationEventPreview())
     }
 }

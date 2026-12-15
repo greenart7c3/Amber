@@ -132,13 +132,22 @@ private fun ShowDetailsPill(onClick: () -> Unit) {
     )
 }
 
+internal fun usesAltAsEventKindLabel(
+    kind: Int,
+    tags: Array<Array<String>>,
+): Boolean {
+    val kindName = Permission("sign_event", kind).localizedBlocking()
+    if (kindName != getStringBlocking(Res.string.event_kind, kind.toString())) return false
+    return !tags.firstOrNull { it.size > 1 && it[0] == "alt" }?.getOrNull(1).isNullOrBlank()
+}
+
 fun eventKindLabel(
     kind: Int,
     tags: Array<Array<String>>,
 ): String {
     val kindName = Permission("sign_event", kind).localizedBlocking()
     if (kindName != getStringBlocking(Res.string.event_kind, kind.toString())) return kindName
-    return tags.firstOrNull { it.size > 1 && it[0] == "alt" }?.getOrNull(1) ?: kindName
+    return tags.firstOrNull { it.size > 1 && it[0] == "alt" }?.getOrNull(1)?.takeIf { it.isNotBlank() } ?: kindName
 }
 
 @Composable

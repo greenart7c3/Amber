@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.greenart7c3.nostrsigner.common.EncryptionType
 import com.greenart7c3.nostrsigner.common.SignerType
+import com.greenart7c3.nostrsigner.common.eventPreview
 import com.greenart7c3.nostrsigner.common.nip46SignerType
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.Res
@@ -48,7 +49,6 @@ import com.greenart7c3.nostrsigner.models.TagArrayEncryptedDataKind
 import com.greenart7c3.nostrsigner.service.BunkerRequestUtils
 import com.greenart7c3.nostrsigner.service.MultiEventScreenIntents
 import com.greenart7c3.nostrsigner.service.isBlockedByAuthWhitelist
-import com.greenart7c3.nostrsigner.service.model.AmberEvent
 import com.greenart7c3.nostrsigner.service.toShortenHex
 import com.greenart7c3.nostrsigner.ui.LocalAccountRepository
 import com.greenart7c3.nostrsigner.ui.LocalAppScope
@@ -394,7 +394,7 @@ private fun bunkerRequestLabel(bunkerRequest: AmberBunkerRequest, type: SignerTy
 private fun bunkerRequestPreview(bunkerRequest: AmberBunkerRequest, type: SignerType): String {
     if (bunkerRequest.request is BunkerRequestSign) {
         val event = bunkerRequest.signedEvent!!
-        return if (event.kind == 22242) AmberEvent.relay(event) ?: event.content else event.content
+        return eventPreview(event.kind, event.content, event.tags, max = BATCH_EVENT_PREVIEW_MAX).orEmpty()
     }
     val encryptedData = bunkerRequest.encryptedData
     return if (type.name.contains("ENCRYPT") && encryptedData is ClearTextEncryptedDataKind) {

@@ -137,6 +137,7 @@ object NotificationUtils {
         applicationContext: Context,
         bunkerRequest: AmberBunkerRequest,
         allowQuickApprove: Boolean = bunkerRequest.allowsQuickApprove(),
+        publicMessageBody: String = messageBody,
     ) {
         val notId = notificationIdKeyedLikeTheQueueNotByClientChosenId(bunkerRequest)
         if (activeNotifications.any { it.id == notId }) return
@@ -144,7 +145,7 @@ object NotificationUtils {
         val contentPendingIntent = bunkerContentPendingIntent(applicationContext, notId)
         BunkerRequestUtils.addRequest(bunkerRequest)
 
-        val builderPublic = bunkerNotificationBuilder(applicationContext, channelId, messageTitle, messageBody, contentPendingIntent)
+        val builderPublic = bunkerNotificationBuilder(applicationContext, channelId, messageTitle, publicMessageBody, contentPendingIntent)
         val builder = bunkerNotificationBuilder(applicationContext, channelId, messageTitle, messageBody, contentPendingIntent)
             .setStyle(NotificationCompat.BigTextStyle().bigText(messageBody))
             .setPublicVersion(builderPublic.build())

@@ -8,6 +8,8 @@ import androidx.room.Query
 import androidx.room.Transaction
 import com.greenart7c3.nostrsigner.Amber
 import com.greenart7c3.nostrsigner.AmberLog
+import com.greenart7c3.nostrsigner.common.SignerType
+import com.greenart7c3.nostrsigner.common.compactEventJsonForHistory
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.localizedBlocking
 import com.greenart7c3.nostrsigner.models.encryptDecryptHistoryTypeNames
@@ -75,6 +77,10 @@ abstract class HistoryDao(private val database: HistoryDatabase) {
             return when {
                 isCiphertextKeptWholeForOnDemandDecryption -> {
                     if (entity.content.length > MAX_STORED_CIPHERTEXT_LENGTH) "" else entity.content
+                }
+                entity.type.equals(SignerType.SIGN_EVENT.name, ignoreCase = true) -> {
+                    compactEventJsonForHistory(entity.content)
+                        ?: entity.content.take(MAX_CONTENT_LENGTH)
                 }
                 entity.content.length > MAX_CONTENT_LENGTH -> entity.content.take(MAX_CONTENT_LENGTH)
                 else -> entity.content

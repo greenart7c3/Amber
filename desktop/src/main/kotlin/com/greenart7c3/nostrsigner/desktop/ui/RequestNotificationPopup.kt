@@ -95,7 +95,7 @@ fun RequestNotificationPopup(
     modifier: Modifier = Modifier,
     hover: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
-    val cardSize = if (isMac) DpSize(344.dp, 86.dp) else DpSize(364.dp, 160.dp)
+    val cardSize = if (isMac) DpSize(344.dp, 96.dp) else DpSize(364.dp, 180.dp)
     val windowSize = DpSize(cardSize.width + SHADOW_PADDING * 2, cardSize.height + SHADOW_PADDING * 2)
     val position = remember { popupPosition(windowSize) }
 
@@ -229,7 +229,7 @@ private fun WindowsToast(
             }
             Column(Modifier.padding(horizontal = 16.dp)) {
                 Text(title, color = primary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(message, color = secondary, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(message, color = secondary, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
         Row(
@@ -289,7 +289,7 @@ private fun MacNotification(
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text(title, color = primary, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(message, color = primary, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(message, color = primary, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
             }
             Box(Modifier.width(1.dp).fillMaxHeight().background(divider))

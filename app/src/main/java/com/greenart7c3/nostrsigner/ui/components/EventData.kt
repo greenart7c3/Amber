@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,9 +24,11 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.capitalize
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.greenart7c3.nostrsigner.common.eventPreview
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.event_kind
@@ -66,6 +69,7 @@ fun EventData(
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
+        EventPreviewText(event)
         if (isUnnamedKind(event)) {
             val appInfo = packageName?.let { rememberAppDisplayInfo(it) }
             ReportMissingEventKindButton(event.kind, appInfo?.name)
@@ -79,6 +83,31 @@ fun EventData(
             alwaysShowRemember = false,
             onAccept = onAccept,
             onReject = onReject,
+        )
+    }
+}
+
+@Composable
+private fun EventPreviewText(event: Event) {
+    val preview = remember(event) {
+        eventPreview(
+            kind = event.kind,
+            content = event.content,
+            tags = event.tags,
+            excludeAlt = usesAltAsEventKindLabel(event.kind, event.tags),
+        )
+    }
+    if (!preview.isNullOrBlank()) {
+        Text(
+            text = preview,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp, end = 24.dp, top = 8.dp),
         )
     }
 }
@@ -177,6 +206,7 @@ fun BunkerEventData(
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
+        EventPreviewText(event)
         if (isUnnamedKind(event)) {
             ReportMissingEventKindButton(event.kind, appName)
         }

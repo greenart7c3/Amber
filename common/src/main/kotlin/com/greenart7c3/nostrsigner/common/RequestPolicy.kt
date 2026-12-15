@@ -14,9 +14,9 @@ private val HEX_PUBKEY = Regex("[0-9a-f]{64}")
 
 fun isHexPubKey(value: String): Boolean = HEX_PUBKEY.matches(value)
 
-fun sanitizeAppName(name: String, max: Int = APP_NAME_MAX): String {
+fun sanitizeSingleLine(text: String, max: Int): String {
     val cleaned = buildString {
-        name.codePoints().forEach { cp ->
+        text.codePoints().forEach { cp ->
             when (Character.getType(cp).toByte()) {
                 Character.CONTROL, Character.FORMAT, Character.PRIVATE_USE, Character.UNASSIGNED, Character.SURROGATE -> {
                     if (Character.isWhitespace(cp)) append(' ')
@@ -29,6 +29,8 @@ fun sanitizeAppName(name: String, max: Int = APP_NAME_MAX): String {
     if (cleaned.codePointCount(0, cleaned.length) <= max) return cleaned
     return cleaned.substring(0, cleaned.offsetByCodePoints(0, max - 1)).trimEnd() + "…"
 }
+
+fun sanitizeAppName(name: String, max: Int = APP_NAME_MAX): String = sanitizeSingleLine(name, max)
 
 fun sanitizeAppUrl(url: String, max: Int = APP_URL_MAX): String = sanitizeAppName(url, max)
 

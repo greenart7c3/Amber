@@ -36,24 +36,37 @@ class OsCredentialStore(
     }
 
     override fun load(): String? = try {
-        keyring?.getPassword(service, account)
+        if (FreedesktopSecretService.isLinux()) {
+            FreedesktopSecretService.getPassword(service, account)
+        } else {
+            keyring?.getPassword(service, account)
+        }
     } catch (_: PasswordAccessException) {
         null
     } catch (e: Throwable) {
-        AmberLogger.e("OsCredentialStore", "Failed to read from the credential store", e)
+        AmberLogger.d("OsCredentialStore", "Failed to read from the credential store: ${e.message}")
         null
     }
 
     override fun store(secret: String): Boolean = try {
-        keyring?.setPassword(service, account, secret) != null
+        if (FreedesktopSecretService.isLinux()) {
+            FreedesktopSecretService.setPassword(service, account, secret)
+            true
+        } else {
+            keyring?.setPassword(service, account, secret) != null
+        }
     } catch (e: Throwable) {
-        AmberLogger.e("OsCredentialStore", "Failed to write to the credential store", e)
+        AmberLogger.d("OsCredentialStore", "Failed to write to the credential store: ${e.message}")
         false
     }
 
     override fun delete() {
         try {
-            keyring?.deletePassword(service, account)
+            if (FreedesktopSecretService.isLinux()) {
+                FreedesktopSecretService.deletePassword(service, account)
+            } else {
+                keyring?.deletePassword(service, account)
+            }
         } catch (_: Throwable) {
         }
     }

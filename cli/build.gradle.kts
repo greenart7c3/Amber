@@ -33,6 +33,8 @@ application {
 
 tasks.test {
     useJUnit()
+    val testHome = layout.buildDirectory.dir("cli-test-home").get().asFile
+    environment("DBUS_SESSION_BUS_ADDRESS", "unix:path=${File(testHome, "no-dbus").absolutePath}")
 }
 
 dependencies {

@@ -31,6 +31,7 @@ tasks.test {
     // XDG_DATA_HOME and APPDATA at the pristine home instead.
     environment("XDG_DATA_HOME", File(testHome, "xdg-data").absolutePath)
     environment("APPDATA", File(testHome, "appdata").absolutePath)
+    environment("DBUS_SESSION_BUS_ADDRESS", "unix:path=${File(testHome, "no-dbus").absolutePath}")
     systemProperty("user.home", testHome.absolutePath)
     // Strings follow the JVM default locale: assertions on English text must not
     // depend on the machine running the tests.

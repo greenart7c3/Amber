@@ -98,6 +98,13 @@ class PinnedSecretStore(
 @Volatile
 internal var keyringTimeoutSeconds: Long = 120
 
+private fun keyringTimeoutError(seconds: Long, what: String): CliError = CliError(
+    "the OS credential store did not answer within ${seconds}s while $what. It may be locked: " +
+        "unlock it (your login keyring) and run the command again, or set ${SecretStore.KEY_STORE_ENV}=file " +
+        "to keep the key in a file instead (and pair again).",
+    Exit.TIMEOUT,
+)
+
 internal fun <T> withKeyringTimeout(
     seconds: Long,
     what: String,
@@ -108,14 +115,11 @@ internal fun <T> withKeyringTimeout(
     return try {
         task.get(seconds, TimeUnit.SECONDS)
     } catch (_: TimeoutException) {
-        throw CliError(
-            "the OS credential store did not answer within ${seconds}s while $what. It may be locked: " +
-                "unlock it (your login keyring) and run the command again, or set ${SecretStore.KEY_STORE_ENV}=file " +
-                "to keep the key in a file instead (and pair again).",
-            Exit.TIMEOUT,
-        )
+        task.cancel(true)
+        throw keyringTimeoutError(seconds, what)
     } catch (e: ExecutionException) {
-        throw e.cause ?: e
+        val cause = e.cause ?: e
+        throw if (cause is SecretServiceTimeoutException) keyringTimeoutError(seconds, what) else cause
     }
 }
 
@@ -133,6 +137,19 @@ class KeyringSecretStore(
 
     @Suppress("NoComments")
     fun works(): Boolean {
+        if (FreedesktopSecretService.isLinux()) {
+            val timeoutMs = TimeUnit.SECONDS.toMillis(keyringTimeoutSeconds)
+            return withKeyringTimeout(keyringTimeoutSeconds, "checking it") {
+                try {
+                    FreedesktopSecretService.getPassword(service, account, timeoutMs)
+                    true
+                } catch (e: SecretServiceTimeoutException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
+                }
+            }
+        }
         val ring = keyring ?: return false
         return withKeyringTimeout(keyringTimeoutSeconds, "checking it") {
             try {
@@ -148,33 +165,61 @@ class KeyringSecretStore(
     }
 
     override fun read(): ByteArray? {
-        val ring = keyring ?: throw CliError("the OS credential store is not available")
+        val timeoutMs = TimeUnit.SECONDS.toMillis(keyringTimeoutSeconds)
         val stored = withKeyringTimeout(keyringTimeoutSeconds, "reading the connection key") {
-            try {
-                ring.getPassword(service, account)
-            } catch (_: PasswordAccessException) {
-                null
-            } catch (e: Exception) {
-                throw CliError("could not read the connection key from the OS credential store: ${e.message}")
-            }
+            readStoredPassword(timeoutMs)
         } ?: return null
         return Base64.getDecoder().decode(stored)
     }
 
     override fun write(key: ByteArray) {
-        val ring = keyring ?: throw CliError("the OS credential store is not available")
+        val encoded = Base64.getEncoder().encodeToString(key)
+        val timeoutMs = TimeUnit.SECONDS.toMillis(keyringTimeoutSeconds)
         withKeyringTimeout(keyringTimeoutSeconds, "saving the connection key") {
-            try {
-                ring.setPassword(service, account, Base64.getEncoder().encodeToString(key))
-            } catch (e: Exception) {
-                throw CliError("could not save the connection key to the OS credential store: ${e.message}")
-            }
+            writeStoredPassword(encoded, timeoutMs)
         }
     }
 
     override fun delete() {
-        runCatching { withKeyringTimeout(keyringTimeoutSeconds, "deleting the connection key") { keyring?.deletePassword(service, account) } }
+        val timeoutMs = TimeUnit.SECONDS.toMillis(keyringTimeoutSeconds)
+        runCatching {
+            withKeyringTimeout(keyringTimeoutSeconds, "deleting the connection key") {
+                if (FreedesktopSecretService.isLinux()) {
+                    FreedesktopSecretService.deletePassword(service, account, timeoutMs)
+                } else {
+                    keyring?.deletePassword(service, account)
+                }
+            }
+        }
     }
+
+    private fun readStoredPassword(timeoutMs: Long): String? = try {
+        if (FreedesktopSecretService.isLinux()) {
+            FreedesktopSecretService.getPassword(service, account, timeoutMs)
+        } else {
+            requireKeyring().getPassword(service, account)
+        }
+    } catch (_: PasswordAccessException) {
+        null
+    } catch (e: Exception) {
+        if (e is CliError || e is SecretServiceTimeoutException) throw e
+        throw CliError("could not read the connection key from the OS credential store: ${e.message}")
+    }
+
+    private fun writeStoredPassword(encoded: String, timeoutMs: Long) {
+        try {
+            if (FreedesktopSecretService.isLinux()) {
+                FreedesktopSecretService.setPassword(service, account, encoded, timeoutMs)
+            } else {
+                requireKeyring().setPassword(service, account, encoded)
+            }
+        } catch (e: Exception) {
+            if (e is CliError || e is SecretServiceTimeoutException) throw e
+            throw CliError("could not save the connection key to the OS credential store: ${e.message}")
+        }
+    }
+
+    private fun requireKeyring(): Keyring = keyring ?: throw CliError("the OS credential store is not available")
 }
 
 class FileSecretStore(

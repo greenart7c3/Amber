@@ -9,4 +9,5 @@
     <string name="app_name_benchmark" translatable="false" tools:ignore="UnusedResources">Amber Benchmark</string>
     <string name="app_name_offline" translatable="false" tools:ignore="UnusedResources">Amber Offline</string>
     <string name="app_name_offline_debug" translatable="false" tools:ignore="UnusedResources">Amber Offline Debug</string>
+    <string name="kill_switch_tile_label" translatable="false" tools:ignore="UnusedResources">Kill switch</string>
 </resources>

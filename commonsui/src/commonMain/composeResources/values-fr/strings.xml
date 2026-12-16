@@ -776,6 +776,9 @@ Découvrez toutes les applications Nostr pour Android sur</string>
     <string name="kill_switch_settings_subtitle">Déconnecte Amber de tous les relais. La connexion à distance et la récupération de profil ne fonctionneront pas</string>
     <string name="kill_switch_connect_title">Désactiver le kill switch ?</string>
     <string name="kill_switch_connect_message">Le kill switch est activé et Amber est déconnecté de tous les relais. Répondre à cette demande de connexion nécessite un accès réseau. Voulez-vous désactiver le kill switch ?</string>
+    <string name="kill_switch_tile_label">Kill switch</string>
+    <string name="kill_switch_tile_on">Activé</string>
+    <string name="kill_switch_tile_off">Désactivé</string>
     <string name="edit_relays">Modifier les relays</string>
     <string name="one_hour">Une heure</string>
     <string name="one_day">Un jour</string>

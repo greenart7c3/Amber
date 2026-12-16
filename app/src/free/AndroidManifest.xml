@@ -26,6 +26,20 @@
                 />
         </service>
 
+        <service
+            android:name=".service.KillSwitchTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_kill_switch"
+            android:label="@string/kill_switch_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+
         <activity
             android:name=".MainActivity"
             android:exported="true">

@@ -775,6 +775,9 @@ Entdecke alle Nostr-Apps für Android unter</string>
     <string name="kill_switch_settings_subtitle">Trennt Amber von allen Relays. Remote-Anmeldung und Profilabruf funktionieren nicht</string>
     <string name="kill_switch_connect_title">Kill-Switch deaktivieren?</string>
     <string name="kill_switch_connect_message">Der Kill-Switch ist aktiviert und Amber ist von allen Relays getrennt. Zum Beantworten dieser Verbindungsanfrage ist Netzwerkzugriff nötig. Möchtest du den Kill-Switch deaktivieren?</string>
+    <string name="kill_switch_tile_label">Kill-Switch</string>
+    <string name="kill_switch_tile_on">Ein</string>
+    <string name="kill_switch_tile_off">Aus</string>
     <string name="edit_relays">Relays bearbeiten</string>
     <string name="one_hour">Eine Stunde</string>
     <string name="one_day">Ein Tag</string>

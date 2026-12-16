@@ -35,6 +35,9 @@ import com.greenart7c3.nostrsigner.commonsui.event_kind_5000_5999
 import com.greenart7c3.nostrsigner.commonsui.export_failed
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.invalid_request
+import com.greenart7c3.nostrsigner.commonsui.kill_switch_tile_label
+import com.greenart7c3.nostrsigner.commonsui.kill_switch_tile_off
+import com.greenart7c3.nostrsigner.commonsui.kill_switch_tile_on
 import com.greenart7c3.nostrsigner.commonsui.localizedBlocking
 import com.greenart7c3.nostrsigner.commonsui.nip44_v3_binary_payload
 import com.greenart7c3.nostrsigner.commonsui.nip44v3PayloadText
@@ -195,6 +198,15 @@ class StringsTest {
     fun requestDescriptionsAreTranslatedInEveryLanguage() {
         assertTranslatedEverywhere(Res.string.switch_relays)
         assertTranslatedEverywhere(Res.string.invalid_request)
+    }
+
+    @Test
+    fun killSwitchTileStringsAreLocalizedInEveryLanguage() {
+        assertTranslatedEverywhere(Res.string.kill_switch_tile_on)
+        assertTranslatedEverywhere(Res.string.kill_switch_tile_off)
+        Strings.supportedLanguages.forEach { (tag, _) ->
+            assertTrue("kill_switch_tile_label missing for $tag", string(tag, Res.string.kill_switch_tile_label).isNotBlank())
+        }
     }
 
     @Test

@@ -16,6 +16,7 @@ import com.greenart7c3.nostrsigner.R
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.language
 import com.greenart7c3.nostrsigner.commonsui.language_description
+import com.greenart7c3.nostrsigner.service.KillSwitchActions
 import com.greenart7c3.nostrsigner.ui.components.TitleExplainer
 import java.io.IOException
 import java.util.Locale
@@ -56,6 +57,7 @@ fun LanguageScreen(
                             LocalPreferences.saveSettingsToEncryptedStorage(context, settingsStore.settings)
                             AppLanguage.apply(settingsStore.settings.language)
                             LauncherShortcuts.publish(context)
+                            KillSwitchActions.sync(context)
                         }
                     },
                 )

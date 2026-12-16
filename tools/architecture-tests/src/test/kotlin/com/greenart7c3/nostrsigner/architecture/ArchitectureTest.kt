@@ -325,7 +325,6 @@ class ArchitectureTest {
             "service/BootReceiver.kt",
             "service/ClearLogsWorker.kt",
             "service/ConnectivityService.kt",
-            "service/KillSwitchReceiver.kt",
             "service/ReconnectReceiver.kt",
             "service/StopServiceReceiver.kt",
             "service/TorRestartReceiver.kt",

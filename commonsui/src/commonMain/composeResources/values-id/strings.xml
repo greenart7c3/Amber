@@ -774,6 +774,9 @@ Temukan semua aplikasi Nostr untuk android di</string>
     <string name="kill_switch_settings_subtitle">Putuskan Amber dari semua relay. Login jarak jauh dan pengambilan profil tidak akan berfungsi</string>
     <string name="kill_switch_connect_title">Nonaktifkan kill switch?</string>
     <string name="kill_switch_connect_message">Kill switch diaktifkan dan Amber terputus dari semua relay. Menjawab permintaan koneksi ini membutuhkan akses jaringan. Apakah Anda ingin menonaktifkan kill switch?</string>
+    <string name="kill_switch_tile_label">Kill switch</string>
+    <string name="kill_switch_tile_on">Aktif</string>
+    <string name="kill_switch_tile_off">Mati</string>
     <string name="edit_relays">Edit Relay</string>
     <string name="one_hour">Satu jam</string>
     <string name="one_day">Satu hari</string>

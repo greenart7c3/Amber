@@ -14,6 +14,7 @@ import com.greenart7c3.nostrsigner.models.UpdateCheckFrequency
 import com.greenart7c3.nostrsigner.models.defaultAppRelays
 import com.greenart7c3.nostrsigner.models.defaultIndexerRelays
 import com.greenart7c3.nostrsigner.okhttp.HttpClientManager
+import com.greenart7c3.nostrsigner.service.KillSwitchActions
 import com.greenart7c3.nostrsigner.service.TorManager
 import com.greenart7c3.nostrsigner.ui.parseBiometricsTimeType
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
@@ -108,6 +109,7 @@ object LocalPreferences {
         AccountStorage.all(context)
         settingsStore.settings = loadSettingsFromEncryptedStorage(context)
         settingsStore.settings.language?.let { AppLanguage.apply(it) }
+        KillSwitchActions.sync(context)
     }
 
     fun presetProxyFromPrefs(context: Context) {

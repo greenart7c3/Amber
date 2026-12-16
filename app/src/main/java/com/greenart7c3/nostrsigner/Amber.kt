@@ -28,6 +28,7 @@ import com.greenart7c3.nostrsigner.service.EphemeralPayloadStore
 import com.greenart7c3.nostrsigner.service.ImageLoaderFactory
 import com.greenart7c3.nostrsigner.service.IntentRateLimiter
 import com.greenart7c3.nostrsigner.service.IntentUtils
+import com.greenart7c3.nostrsigner.service.KillSwitchActions
 import com.greenart7c3.nostrsigner.service.LocalBunkerRelayServer
 import com.greenart7c3.nostrsigner.service.NetworkState
 import com.greenart7c3.nostrsigner.service.NotificationSubscription
@@ -86,6 +87,8 @@ class Amber :
 
     internal val trampolineWarmup by lazy { IntentTrampolineWarmup(this, applicationIOScope) }
 
+    override var settings: AmberSettings = AmberSettings()
+
     init {
         if (!isIntentTrampolineProcess()) {
             installBeforeContentProvidersAreCreated()
@@ -112,9 +115,12 @@ class Amber :
             bunkerResponderProvider = { bunkerResponder },
             appScope = applicationIOScope,
         )
+        KillSwitchActions.install(
+            settingsStore = this,
+            relayClientProvider = { relayClient },
+            appScope = applicationIOScope,
+        )
     }
-
-    override var settings: AmberSettings = AmberSettings()
 
     val intentRateLimiter = IntentRateLimiter(
         config = { IntentRateLimiter.Config(settings.rateLimitEnabled, settings.rateLimitMaxPerWindow, settings.rateLimitWindowSeconds) },
@@ -246,7 +252,10 @@ class Amber :
         settings = LocalPreferences.loadSettingsAtStartup(this)
         isSettingsLoaded = true
         settings.language?.let { AppLanguage.apply(it) }
-        applicationIOScope.launch { LauncherShortcuts.publish(this@Amber) }
+        applicationIOScope.launch {
+            LauncherShortcuts.publish(this@Amber)
+            KillSwitchActions.sync(this@Amber)
+        }
         attachRelayListeners()
         trampolineWarmup.ensureWarm()
         UnexpectedCrashSaver.install(this, crashReportCache, applicationIOScope)

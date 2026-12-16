@@ -804,6 +804,9 @@ Discover all Nostr apps for android at</string>
     <string name="kill_switch_settings_subtitle">Disconnect Amber from all relays. Remote login and profile fetching will not work</string>
     <string name="kill_switch_connect_title">Disable kill switch?</string>
     <string name="kill_switch_connect_message">The kill switch is enabled and Amber is disconnected from all relays. Answering this connection request needs network access. Do you want to disable the kill switch?</string>
+    <string name="kill_switch_tile_label">Kill switch</string>
+    <string name="kill_switch_tile_on">On</string>
+    <string name="kill_switch_tile_off">Off</string>
     <string name="edit_relays">Edit Relays</string>
     <string name="one_hour">One hour</string>
     <string name="one_day">One day</string>

@@ -1,8 +1,10 @@
 package com.greenart7c3.nostrsigner.desktop
 
 import com.greenart7c3.nostrsigner.desktop.core.DesktopEntryEscaping
+import com.greenart7c3.nostrsigner.desktop.core.SchemeHandlerPolicy
 import com.greenart7c3.nostrsigner.desktop.core.UriLaunch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -68,5 +70,21 @@ class UriLaunchTest {
             "/opt/back\\slash/Amber",
             "/opt/it's (new) & <odd> ~ | ; * ? #/Amber",
         ).forEach { assertEquals(it, DesktopEntryEscaping.unquoteDesktopEntryArg(DesktopEntryEscaping.quoteForDesktopEntry(it))) }
+    }
+
+    @Test
+    fun skipPropertyDisablesRuntimeSchemeRegistration() {
+        assertTrue(SchemeHandlerPolicy.shouldRegister(linux = true, debug = false, debugUriHandler = false, skipRegistration = false))
+        assertFalse(SchemeHandlerPolicy.shouldRegister(linux = true, debug = false, debugUriHandler = false, skipRegistration = true))
+        assertFalse(SchemeHandlerPolicy.shouldRegister(linux = true, debug = true, debugUriHandler = false, skipRegistration = false))
+        assertTrue(SchemeHandlerPolicy.shouldRegister(linux = true, debug = true, debugUriHandler = true, skipRegistration = false))
+        assertFalse(SchemeHandlerPolicy.shouldRegister(linux = false, debug = false, debugUriHandler = false, skipRegistration = false))
+    }
+
+    @Test
+    fun ephemeralNixStorePathDoesNotOverwriteSchemeHandler() {
+        assertNull(SchemeHandlerPolicy.resolvePackagedExecutable("/nix/store/abc123-amber-desktop-7.0.1/bin/amber-desktop"))
+        assertNull(SchemeHandlerPolicy.resolvePackagedExecutable("/usr/bin/java"))
+        assertEquals("/opt/Amber/bin/Amber", SchemeHandlerPolicy.resolvePackagedExecutable("/opt/Amber/bin/Amber"))
     }
 }

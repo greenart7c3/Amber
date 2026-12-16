@@ -40,6 +40,13 @@ ln -sf ~/.local/opt/amber-cli/bin/amber ~/.local/bin/amber
 
 Make sure `~/.local/bin` is in your `PATH`, then verify with `amber --version`.
 
+**Nix / NixOS (`x86_64-linux` and `aarch64-linux`):**
+
+```bash
+nix run github:greenart7c3/Amber#amber-cli -- --version
+nix profile install github:greenart7c3/Amber#amber-cli
+```
+
 ### macOS
 
 ```bash

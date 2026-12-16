@@ -93,4 +93,51 @@ class AutoStartTest {
         val plist = AutoStart.launchAgentContent("/Users/a&b/Apps/<Amber>.app/Contents/MacOS/Amber")
         assertTrue(plist.contains("<string>/Users/a&amp;b/Apps/&lt;Amber&gt;.app/Contents/MacOS/Amber</string>"))
     }
+
+    @Test
+    fun nixProfileSymlinkIsPreservedInsteadOfCanonicalizingToStorePath() {
+        assertEquals(
+            "/run/current-system/sw/bin/amber-desktop",
+            AutoStart.resolveLinuxExecutable(
+                exePath = "/run/current-system/sw/bin/amber-desktop",
+                canonicalPath = "/nix/store/abc123-amber-desktop-7.0.1/bin/amber-desktop",
+            ),
+        )
+        assertEquals(
+            "/home/u/.nix-profile/bin/amber-desktop",
+            AutoStart.resolveLinuxExecutable(
+                exePath = "/home/u/.nix-profile/bin/amber-desktop",
+                canonicalPath = "/nix/store/abc123-amber-desktop-7.0.1/bin/amber-desktop",
+            ),
+        )
+    }
+
+    @Test
+    fun ephemeralNixStoreExecutableAndPlainJavaAreNotAutoStartSupported() {
+        assertEquals(
+            null,
+            AutoStart.resolveLinuxExecutable(
+                exePath = "/nix/store/abc123-amber-desktop-7.0.1/bin/amber-desktop",
+                canonicalPath = "/nix/store/abc123-amber-desktop-7.0.1/bin/amber-desktop",
+            ),
+        )
+        assertEquals(
+            null,
+            AutoStart.resolveLinuxExecutable(
+                exePath = "/usr/lib/jvm/java-21/bin/java",
+                canonicalPath = "/usr/lib/jvm/java-21/bin/java",
+            ),
+        )
+    }
+
+    @Test
+    fun standardLinuxExecutableStillCanonicalizes() {
+        assertEquals(
+            "/opt/amber/bin/Amber",
+            AutoStart.resolveLinuxExecutable(
+                exePath = "/usr/local/bin/Amber",
+                canonicalPath = "/opt/amber/bin/Amber",
+            ),
+        )
+    }
 }

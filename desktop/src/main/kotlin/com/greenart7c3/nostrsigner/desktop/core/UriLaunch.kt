@@ -170,8 +170,7 @@ object UriLaunch {
     }
 
     fun registerSchemeHandler() {
-        if (!isLinux) return
-        if (BuildVariant.isDebug && !System.getProperty("amber.uriHandler").toBoolean()) return
+        if (!SchemeHandlerPolicy.shouldRegister(linux = isLinux, debug = BuildVariant.isDebug)) return
         runCatching {
             val exe = handlerExecutable() ?: return
             val appsDir = xdgAppsDir().apply { mkdirs() }
@@ -191,7 +190,7 @@ object UriLaunch {
 
     internal fun handlerExecutable(): String? {
         val commandLine = currentCommandLine() ?: return null
-        if (File(commandLine).name != "java") return commandLine
+        if (File(commandLine).name != "java") return SchemeHandlerPolicy.resolvePackagedExecutable(commandLine)
 
         val projectDir = System.getProperty("user.dir") ?: return null
         val gradlew = File(projectDir, "gradlew")
@@ -235,6 +234,29 @@ object UriLaunch {
     }.getOrNull()
 
     private fun socketPath(): Path = Path.of(xdgRuntimeDir(), SOCKET_NAME)
+}
+
+internal object SchemeHandlerPolicy {
+    private const val SKIP_HANDLER_REGISTRATION_PROPERTY = "amber.skipUriHandlerRegistration"
+
+    private const val NIX_STORE_PREFIX = "/nix/store/"
+
+    fun shouldRegister(
+        linux: Boolean,
+        debug: Boolean,
+        debugUriHandler: Boolean = System.getProperty("amber.uriHandler").toBoolean(),
+        skipRegistration: Boolean = System.getProperty(SKIP_HANDLER_REGISTRATION_PROPERTY).toBoolean(),
+    ): Boolean {
+        if (!linux || skipRegistration) return false
+        return !debug || debugUriHandler
+    }
+
+    fun resolvePackagedExecutable(commandLine: String): String? {
+        if (File(commandLine).name == "java") return null
+        val normalized = File(commandLine).absoluteFile.normalize().path
+        if (normalized.startsWith(NIX_STORE_PREFIX)) return null
+        return commandLine
+    }
 }
 
 object DesktopEntryEscaping {

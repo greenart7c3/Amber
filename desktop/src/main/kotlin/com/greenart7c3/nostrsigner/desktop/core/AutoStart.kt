@@ -32,7 +32,7 @@ object AutoStart {
     fun isSupported(): Boolean = when {
         isWindows -> packagedExecutable() != null
         isMac -> packagedExecutable() != null
-        isLinux -> currentExecutable()?.let { File(it).name != "java" } ?: false
+        isLinux -> currentExecutable()?.let { resolveLinuxExecutable(it) } != null
         else -> false
     }
 
@@ -52,7 +52,7 @@ object AutoStart {
         }
         runCatching {
             val exe = currentExecutable()
-                ?.let { File(it).canonicalFile.path }
+                ?.let { resolveLinuxExecutable(it) }
                 ?: return
             unitDir().mkdirs()
             val appImageCache = if (System.getenv("APPIMAGE").isNullOrBlank()) null else prepareAppImageCache()
@@ -140,6 +140,18 @@ object AutoStart {
     }
 
     internal fun isUnitSafe(vararg paths: String): Boolean = paths.all { path -> path.none { it < ' ' } }
+
+    internal fun resolveLinuxExecutable(
+        exePath: String,
+        canonicalPath: String = runCatching { File(exePath).canonicalFile.path }.getOrElse { File(exePath).absoluteFile.normalize().path },
+    ): String? {
+        if (File(exePath).name == "java") return null
+        val normalized = File(exePath).absoluteFile.normalize().path
+        if (normalized.startsWith(NIX_STORE_PREFIX)) return null
+        return if (canonicalPath.startsWith(NIX_STORE_PREFIX)) normalized else canonicalPath
+    }
+
+    private const val NIX_STORE_PREFIX = "/nix/store/"
 
     private fun prepareAppImageCache(): File {
         val cacheHome = System.getenv("XDG_CACHE_HOME")?.takeIf { it.isNotBlank() } ?: File(System.getProperty("user.home"), ".cache").path

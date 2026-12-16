@@ -75,16 +75,32 @@ permanent location (for example `~/.local/opt/Amber`) and run its helper script:
 ./Amber/install-desktop-entry.sh --uninstall
 ```
 
+**Nix / NixOS (`x86_64-linux` and `aarch64-linux`):**
+
+```bash
+# Run directly without installing
+nix run github:greenart7c3/Amber
+
+# Install Amber Desktop + CLI into your user profile
+nix profile install github:greenart7c3/Amber
+
+# Or install only Amber Desktop
+nix profile install github:greenart7c3/Amber#amber-desktop
+```
+
+In a NixOS or Home Manager flake configuration, add `inputs.amber.url = "github:greenart7c3/Amber";` and use `inputs.amber.packages.${system}.default` (Desktop + CLI), `amber-desktop`, `amber-cli`, or apply `inputs.amber.overlays.default` (which exposes `pkgs.amber`, `pkgs.amber-desktop` and `pkgs.amber-cli`). On NixOS, prefer configuring autostart declaratively (for example via `systemd.user.services` in NixOS or Home Manager) rather than the in-app toggle; the Nix package already ships the `amber.desktop` launcher and `nostrconnect://` scheme handler.
+
 **Linux notes:**
 
 - **System tray icon:** requires `libayatana-appindicator`
   (`libayatana-appindicator3-1` on Debian/Ubuntu,
   `libayatana-appindicator-gtk3` on Fedora, `libayatana-appindicator` on Arch)
   and a StatusNotifierItem host (such as waybar's `tray` module, KDE's system
-  tray, or the GNOME AppIndicator extension).
+  tray, or the GNOME AppIndicator extension). The Nix flake bundles and wraps
+  this library automatically.
 - **Other architectures (e.g. Linux ARM64):** prebuilt release packages are
-  currently published for `x86_64` only; build from source with JDK 21 (see
-  [Run and build](#run-and-build)).
+  currently published for `x86_64` only; use the Nix flake (`aarch64-linux`) or
+  build from source with JDK 21 (see [Run and build](#run-and-build)).
 
 ### macOS
 

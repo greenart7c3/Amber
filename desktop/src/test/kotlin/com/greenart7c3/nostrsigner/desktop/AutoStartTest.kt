@@ -124,6 +124,13 @@ class AutoStartTest {
         assertEquals(
             null,
             AutoStart.resolveLinuxExecutable(
+                exePath = "/nix/store/a/../abc123-amber-desktop-7.0.1/bin/amber-desktop",
+                canonicalPath = "/nix/store/abc123-amber-desktop-7.0.1/bin/amber-desktop",
+            ),
+        )
+        assertEquals(
+            null,
+            AutoStart.resolveLinuxExecutable(
                 exePath = "/usr/lib/jvm/java-21/bin/java",
                 canonicalPath = "/usr/lib/jvm/java-21/bin/java",
             ),

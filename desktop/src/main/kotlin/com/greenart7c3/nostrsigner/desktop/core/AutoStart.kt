@@ -143,12 +143,13 @@ object AutoStart {
 
     internal fun resolveLinuxExecutable(
         exePath: String,
-        canonicalPath: String = runCatching { File(exePath).canonicalFile.path }.getOrElse { File(exePath).absoluteFile.normalize().path },
+        canonicalPath: String = runCatching { File(exePath).canonicalFile.path }.getOrElse { normalizePosixPath(exePath) },
     ): String? {
-        if (File(exePath).name == "java") return null
-        val normalized = File(exePath).absoluteFile.normalize().path
+        val normalized = normalizePosixPath(exePath)
+        if (normalized.substringAfterLast('/') == "java") return null
         if (normalized.startsWith(NIX_STORE_PREFIX)) return null
-        return if (canonicalPath.startsWith(NIX_STORE_PREFIX)) normalized else canonicalPath
+        val normalizedCanonical = normalizePosixPath(canonicalPath)
+        return if (normalizedCanonical.startsWith(NIX_STORE_PREFIX)) normalized else canonicalPath
     }
 
     private const val NIX_STORE_PREFIX = "/nix/store/"
@@ -220,4 +221,17 @@ object AutoStart {
         [Install]
         WantedBy=graphical-session.target
     """.trimIndent() + "\n"
+}
+
+internal fun normalizePosixPath(path: String): String {
+    val segments = ArrayDeque<String>()
+    for (segment in path.split('/')) {
+        when (segment) {
+            "", "." -> Unit
+            ".." -> if (segments.isNotEmpty()) segments.removeLast()
+            else -> segments.addLast(segment)
+        }
+    }
+    val joined = segments.joinToString("/")
+    return if (path.startsWith('/')) "/$joined" else joined
 }

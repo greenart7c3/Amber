@@ -252,8 +252,8 @@ internal object SchemeHandlerPolicy {
     }
 
     fun resolvePackagedExecutable(commandLine: String): String? {
-        if (File(commandLine).name == "java") return null
-        val normalized = File(commandLine).absoluteFile.normalize().path
+        val normalized = normalizePosixPath(commandLine)
+        if (normalized.substringAfterLast('/') == "java") return null
         if (normalized.startsWith(NIX_STORE_PREFIX)) return null
         return commandLine
     }

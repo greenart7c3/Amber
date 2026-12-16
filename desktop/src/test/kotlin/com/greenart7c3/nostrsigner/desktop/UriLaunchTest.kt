@@ -84,6 +84,7 @@ class UriLaunchTest {
     @Test
     fun ephemeralNixStorePathDoesNotOverwriteSchemeHandler() {
         assertNull(SchemeHandlerPolicy.resolvePackagedExecutable("/nix/store/abc123-amber-desktop-7.0.1/bin/amber-desktop"))
+        assertNull(SchemeHandlerPolicy.resolvePackagedExecutable("/nix/store/a/../abc123-amber-desktop-7.0.1/bin/amber-desktop"))
         assertNull(SchemeHandlerPolicy.resolvePackagedExecutable("/usr/bin/java"))
         assertEquals("/opt/Amber/bin/Amber", SchemeHandlerPolicy.resolvePackagedExecutable("/opt/Amber/bin/Amber"))
     }

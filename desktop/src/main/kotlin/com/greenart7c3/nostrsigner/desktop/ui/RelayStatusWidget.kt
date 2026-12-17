@@ -38,11 +38,12 @@ import org.jetbrains.compose.resources.stringResource
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RelayStatusWidget(modifier: Modifier = Modifier) {
-    val available by AmberDesktop.client.availableRelaysFlow().collectAsState()
-    val connected by AmberDesktop.client.connectedRelaysFlow().collectAsState()
+    val available by AmberDesktop.engine.subscribedRelays.collectAsState()
+    val rawConnected by AmberDesktop.client.connectedRelaysFlow().collectAsState()
+    val connected = rawConnected intersect available
     val scope = rememberCoroutineScope()
 
-    if (available.isEmpty() && connected.isEmpty()) return
+    if (available.isEmpty()) return
 
     val label = stringResource(Res.string.reconnect)
     TooltipArea(

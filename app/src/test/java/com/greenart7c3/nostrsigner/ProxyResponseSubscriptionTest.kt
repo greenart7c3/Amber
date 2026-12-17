@@ -110,4 +110,23 @@ class ProxyResponseSubscriptionTest {
 
         assertEquals(proxyAccount, subscription.resolveForTaggedKey(PROXY_LOCAL_PUB))
     }
+
+    @Test
+    fun `subscribedRelays tracks proxy and transient relays and clears on close`() = runBlocking {
+        skipOnOfflineFlavor()
+        val proxyRelay = NormalizedRelayUrl("wss://relay.example.com")
+        val transientRelay = NormalizedRelayUrl("wss://transient.example.com")
+
+        subscription.updateFilter()
+        assertEquals(setOf(proxyRelay), subscription.subscribedRelays.value)
+
+        subscription.subscribeForLocalKey(NORMAL_LOCAL_PUB, listOf(transientRelay))
+        assertEquals(setOf(proxyRelay, transientRelay), subscription.subscribedRelays.value)
+
+        subscription.clearTransient(NORMAL_LOCAL_PUB)
+        assertEquals(setOf(proxyRelay), subscription.subscribedRelays.value)
+
+        subscription.closeAllSubs()
+        assertEquals(emptySet<NormalizedRelayUrl>(), subscription.subscribedRelays.value)
+    }
 }

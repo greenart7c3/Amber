@@ -1245,4 +1245,6 @@ Yang dapat Anda lakukan:
     <string name="app_icon_color_green">Hijau</string>
     <string name="app_icon_color_red">Merah</string>
     <string name="app_icon_color_monochrome">Monokrom</string>
+    <string name="connected_app_relays_edit_warning">Mengubah relay pada aplikasi yang terhubung tidak memperbarui aplikasi jarak jauh secara otomatis kecuali mendukung perpindahan relay NIP-46. Jika aplikasi berhenti merespons, hapus lalu hubungkan kembali.</string>
+    <string name="active_relay_bunker_proxy">Proksi bunker · %1$s</string>
 </resources>

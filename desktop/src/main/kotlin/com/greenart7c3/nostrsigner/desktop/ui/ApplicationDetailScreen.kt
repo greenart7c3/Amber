@@ -24,6 +24,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,6 +56,7 @@ import com.greenart7c3.nostrsigner.commonsui.allow
 import com.greenart7c3.nostrsigner.commonsui.ask
 import com.greenart7c3.nostrsigner.commonsui.automatically_sign_this_for
 import com.greenart7c3.nostrsigner.commonsui.cancel
+import com.greenart7c3.nostrsigner.commonsui.connected_app_relays_edit_warning
 import com.greenart7c3.nostrsigner.commonsui.copy
 import com.greenart7c3.nostrsigner.commonsui.d_accepted
 import com.greenart7c3.nostrsigner.commonsui.d_activity
@@ -436,12 +439,27 @@ private fun ApplicationRelaysTab(
     scope: CoroutineScope,
     modifier: Modifier = Modifier,
 ) {
-    val editable = (app.app.secret.isNotEmpty() || app.app.relays.isNotEmpty()) && !app.app.isConnected
+    val editable = app.app.secret.isNotEmpty() || app.app.relays.isNotEmpty()
     var relays by remember(app.app.relays) { mutableStateOf(app.app.relays) }
     val relaysScroll = rememberScrollState()
 
     ScrollbarBox(rememberScrollbarAdapter(relaysScroll), modifier) {
         Column(Modifier.fillMaxSize().verticalScroll(relaysScroll).padding(bottom = 8.dp)) {
+            if (editable && app.app.isConnected) {
+                Card(
+                    modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(bottom = 12.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    ),
+                ) {
+                    Text(
+                        text = stringResource(Res.string.connected_app_relays_edit_warning),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
+            }
             RelayListEditor(
                 relays = relays,
                 onChange = { relays = it },

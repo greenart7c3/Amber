@@ -10,6 +10,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.greenart7c3.nostrsigner.Amber
 import com.greenart7c3.nostrsigner.AmberLog
+import com.greenart7c3.nostrsigner.BuildFlavorChecker
 import com.greenart7c3.nostrsigner.SavedAccounts
 import com.greenart7c3.nostrsigner.amber
 import com.greenart7c3.nostrsigner.database.LogEntity
@@ -24,6 +25,7 @@ class ClearLogsWorker(appContext: Context, workerParams: WorkerParameters) : Cor
 
     val amber = applicationContext.amber
     override suspend fun doWork(): Result {
+        var anyExpiredAppsDeleted = false
         SavedAccounts.all(amber).forEach {
             try {
                 val now = System.currentTimeMillis()
@@ -41,6 +43,7 @@ class ClearLogsWorker(appContext: Context, workerParams: WorkerParameters) : Cor
                 dao.updateExpiredPermissions(TimeUtils.now())
                 val deleted = dao.deleteOldApplications(now / 1000)
                 if (deleted > 0) {
+                    anyExpiredAppsDeleted = true
                     amber.accountDatabases.getLogDatabase(it.npub).dao().insertLogIfEnabled(
                         LogEntity(
                             id = 0,
@@ -55,6 +58,9 @@ class ClearLogsWorker(appContext: Context, workerParams: WorkerParameters) : Cor
                 if (e is CancellationException) throw e
                 AmberLog.e(Amber.TAG, "Error in ClearLogsWorker", e)
             }
+        }
+        if (anyExpiredAppsDeleted && !BuildFlavorChecker.isOfflineFlavor()) {
+            amber.relayClient.checkForNewRelaysAndUpdateAllFilters()
         }
         return Result.success()
     }

@@ -69,7 +69,7 @@ data class ApplicationEntity(
         )
     }
 
-    fun shouldShowRelays(): Boolean = (secret.isNotEmpty() || relays.isNotEmpty()) && !isConnected
+    fun shouldShowRelays(): Boolean = secret.isNotEmpty() || relays.isNotEmpty()
 }
 
 data class ApplicationWithPermissions(

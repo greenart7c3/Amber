@@ -316,4 +316,29 @@ class NotificationSubscriptionTest {
         wakeTracked.updateFilter()
         assertEquals(1, wakeCalls)
     }
+
+    @Test
+    fun `subscribedRelays tracks active connection relays and clears on close`() = runBlocking {
+        assumeFalse(BuildFlavorChecker.isOfflineFlavor())
+        val relay1 = NormalizedRelayUrl("wss://relay1.example.com")
+        val relay2 = NormalizedRelayUrl("wss://relay2.example.com")
+        coEvery { dao.getAll(account.hexKey) } returns listOf(
+            connection().copy(relays = listOf(relay1, relay2)),
+        )
+        every { listDao.getAllRelayLists() } returns emptyList()
+
+        subscription.updateFilter()
+        assertEquals(setOf(relay1, relay2), subscription.subscribedRelays.value)
+
+        coEvery { dao.getAll(account.hexKey) } returns emptyList()
+        subscription.updateFilter()
+        assertEquals(emptySet<NormalizedRelayUrl>(), subscription.subscribedRelays.value)
+
+        coEvery { dao.getAll(account.hexKey) } returns listOf(connection().copy(relays = listOf(relay1)))
+        subscription.updateFilter()
+        assertEquals(setOf(relay1), subscription.subscribedRelays.value)
+
+        subscription.closeAllSubs()
+        assertEquals(emptySet<NormalizedRelayUrl>(), subscription.subscribedRelays.value)
+    }
 }

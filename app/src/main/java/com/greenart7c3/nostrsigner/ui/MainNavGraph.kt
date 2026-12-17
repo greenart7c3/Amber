@@ -185,9 +185,30 @@ internal fun NavGraphBuilder.accountDestinations(layout: MainLayout, account: Ac
     }
 }
 
-internal fun NavGraphBuilder.relayDestinations(layout: MainLayout, account: Account, navController: NavHostControllerWrapper) {
+internal fun NavGraphBuilder.relayDestinations(
+    layout: MainLayout,
+    account: Account,
+    navController: NavHostControllerWrapper,
+    onSwitchAccount: (npub: String, route: String?) -> Unit,
+) {
     composable(Route.ActiveRelays.route) {
-        ActiveRelaysScreen(navController = navController.navController, account = account, modifier = Modifier.scrollingScreen(layout, rememberScrollState()))
+        ActiveRelaysScreen(
+            navController = navController.navController,
+            account = account,
+            onOpenOwner = { owner ->
+                val targetRoute = if (owner.isProxy) {
+                    Route.Settings.route
+                } else {
+                    owner.appKey?.let { key -> "EditConfiguration/$key" }
+                } ?: return@ActiveRelaysScreen
+                if (owner.accountNpub == account.npub) {
+                    navController.navController.navigate(targetRoute)
+                } else {
+                    onSwitchAccount(owner.accountNpub, targetRoute)
+                }
+            },
+            modifier = Modifier.scrollingScreen(layout, rememberScrollState()),
+        )
     }
     composable(Route.DefaultRelays.route) { DefaultRelaysScreen(account = account, modifier = Modifier.fixedScreen(layout)) }
     composable(Route.RelaysScreen.route) { RelaysScreen(modifier = Modifier.scrollingScreen(layout, rememberScrollState()), navController = navController.navController) }

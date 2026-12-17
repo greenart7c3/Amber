@@ -1247,4 +1247,6 @@ Cosa puoi fare:
     <string name="app_icon_color_green">Verde</string>
     <string name="app_icon_color_red">Rosso</string>
     <string name="app_icon_color_monochrome">Monocromatico</string>
+    <string name="connected_app_relays_edit_warning">Modificare i relay di un'app connessa non aggiorna automaticamente l'app remota a meno che non supporti il cambio relay NIP-46. Se l'app smette di rispondere, eliminala e riconnettila.</string>
+    <string name="active_relay_bunker_proxy">Proxy bunker · %1$s</string>
 </resources>

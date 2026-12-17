@@ -1247,4 +1247,6 @@ Ce que vous pouvez faire :
     <string name="app_icon_color_green">Vert</string>
     <string name="app_icon_color_red">Rouge</string>
     <string name="app_icon_color_monochrome">Monochrome</string>
+    <string name="connected_app_relays_edit_warning">Modifier les relays d'une application connectée ne met pas automatiquement à jour l'application distante sauf si elle prend en charge le changement de relays NIP-46. Si l'application ne répond plus, supprimez-la et reconnectez-la.</string>
+    <string name="active_relay_bunker_proxy">Proxy bunker · %1$s</string>
 </resources>

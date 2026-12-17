@@ -1269,4 +1269,6 @@
     <string name="app_icon_color_green">เขียว</string>
     <string name="app_icon_color_red">แดง</string>
     <string name="app_icon_color_monochrome">โมโนโครม</string>
+    <string name="connected_app_relays_edit_warning">การเปลี่ยน relay ของแอปที่เชื่อมต่ออยู่จะไม่อัปเดตแอปปลายทางโดยอัตโนมัติ เว้นแต่แอปนั้นรองรับการสลับ relay ตาม NIP-46 หากแอปไม่ตอบสนอง ให้ลบแล้วเชื่อมต่อใหม่</string>
+    <string name="active_relay_bunker_proxy">พร็อกซีบังเกอร์ · %1$s</string>
 </resources>

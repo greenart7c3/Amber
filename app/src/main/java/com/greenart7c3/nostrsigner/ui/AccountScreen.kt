@@ -96,8 +96,10 @@ fun AccountScreen(
                 }
                 is AccountState.LoggedIn -> {
                     val restorePrompt by accountStateViewModel.restorePrompt.collectAsState()
+                    val pendingRoute by accountStateViewModel.pendingRoute.collectAsState()
                     LoggedInScreen(
                         state = state,
+                        pendingRoute = pendingRoute?.takeIf { it.accountNpub == state.account.npub }?.route,
                         intent = intent,
                         requests = ExternalRequestSource(packageName, appName, bunkerRequests, intentOwner, isExternalRequest, referrer),
                         navController = navController,
@@ -133,6 +135,7 @@ private fun accountActions(accountStateViewModel: AccountStateViewModel) = Accou
     onLogOff = accountStateViewModel::logOff,
     onAcceptRestore = accountStateViewModel::acceptRestore,
     onDismissRestore = accountStateViewModel::dismissRestore,
+    onConsumeRoute = accountStateViewModel::consumeRoute,
 )
 
 private class ExternalRequestSource(
@@ -147,6 +150,7 @@ private class ExternalRequestSource(
 @Composable
 private fun LoggedInScreen(
     state: AccountState.LoggedIn,
+    pendingRoute: String?,
     intent: IntentWrapper,
     requests: ExternalRequestSource,
     navController: NavHostControllerWrapper,
@@ -158,13 +162,13 @@ private fun LoggedInScreen(
     val bunkerRequests = requests.bunkerRequests
     val intents = rememberOwnIntents(intent, requests, state.account)
     val requestsBeingParsed by IntentUtils.requestsBeingParsed.collectAsState()
-    val localRoute = remember(intents, bunkerRequests, state.route) {
+    val localRoute = remember(intents, bunkerRequests, pendingRoute) {
         mutableStateOf(
             intents.firstNotNullOfOrNull { it.route } ?: if (bunkerRequests.isNotEmpty()) {
                 Route.IncomingRequest.route
             } else {
                 null
-            } ?: state.route,
+            } ?: pendingRoute,
         )
     }
 
@@ -180,7 +184,10 @@ private fun LoggedInScreen(
             isReadingRequest = requestsBeingParsed > 0,
         ),
         route = { localRoute.value },
-        onConsumeRoute = { localRoute.value = null },
+        onConsumeRoute = {
+            localRoute.value = null
+            actions.onConsumeRoute(state.account.npub)
+        },
         navController = navController,
         onRemoveIntentData = ::updateIntents,
         restorePrompt = restorePrompt,

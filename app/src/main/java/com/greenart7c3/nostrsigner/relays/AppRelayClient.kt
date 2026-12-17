@@ -26,6 +26,11 @@ import java.net.Socket
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class AppRelayClient(
@@ -52,12 +57,31 @@ class AppRelayClient(
 
     override val relayStats = RelayStats(client)
 
-    override val stats = AmberRelayStats(client, appContext, settingsStore = settingsStore, relayStats = relayStats, scope = scope)
+    private val subscribedRelaysBySource = MutableStateFlow<Map<String, Set<NormalizedRelayUrl>>>(emptyMap())
+
+    private val subscribedRelays: Flow<Set<NormalizedRelayUrl>> = subscribedRelaysBySource
+        .map { bySource -> bySource.values.flatten().toSet() }
+        .distinctUntilChanged()
+
+    override val stats = AmberRelayStats(
+        client = client,
+        appContext = appContext,
+        settingsStore = settingsStore,
+        relayStats = relayStats,
+        scope = scope,
+        availableRelays = subscribedRelays,
+    )
 
     @Volatile override var intentionalDisconnectTime = 0L
 
     init {
         disconnectWhenIdleOnEmptyRelays()
+    }
+
+    fun updateSubscribedRelays(source: String, relays: Set<NormalizedRelayUrl>) {
+        subscribedRelaysBySource.update { current ->
+            if (relays.isEmpty()) current - source else current + (source to relays)
+        }
     }
 
     private fun canDialRelay(url: NormalizedRelayUrl): Boolean = when {

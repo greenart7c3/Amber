@@ -26,6 +26,7 @@ data class AppConfiguration(
     val closeApplication: Boolean,
     val relays: List<NormalizedRelayUrl>,
     val showRelays: Boolean,
+    val isConnected: Boolean = false,
 )
 
 class EditConfigurationViewModel(
@@ -41,13 +42,26 @@ class EditConfigurationViewModel(
     suspend fun load(npub: String, key: String): AppConfiguration? {
         val loaded = withContext(Dispatchers.IO) { accountRepository.getDatabase(npub).dao().getByKey(key) }
         application = loaded
-        val config = loaded?.application?.let { AppConfiguration(it.key, it.name, it.closeApplication, it.relays, it.shouldShowRelays()) }
+        val config = loaded?.application?.let {
+            AppConfiguration(it.key, it.name, it.closeApplication, it.relays, it.shouldShowRelays(), it.isConnected)
+        }
         _configuration.value = config
         return config
     }
 
-    fun update(npub: String, name: String, relays: List<NormalizedRelayUrl>, closeApplication: Boolean, onDone: () -> Unit) {
+    fun update(
+        npub: String,
+        name: String,
+        relays: List<NormalizedRelayUrl>,
+        closeApplication: Boolean,
+        onEmptyRelays: () -> Unit = {},
+        onDone: () -> Unit,
+    ) {
         val it = application ?: return
+        if (it.application.shouldShowRelays() && relays.isEmpty()) {
+            onEmptyRelays()
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             val localApplicationData = it.application.copy(name = name, relays = relays, closeApplication = closeApplication)
             accountRepository.daos(npub).applicationWriteDao.delete(it.application)

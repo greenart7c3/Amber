@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +49,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -60,6 +63,7 @@ import com.greenart7c3.nostrsigner.LocalPreferences
 import com.greenart7c3.nostrsigner.checkNotInMainThread
 import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.greenart7c3.nostrsigner.commonsui.Res
+import com.greenart7c3.nostrsigner.commonsui.active_relay_bunker_proxy
 import com.greenart7c3.nostrsigner.commonsui.active_relays_connections_description
 import com.greenart7c3.nostrsigner.commonsui.active_relays_default_description
 import com.greenart7c3.nostrsigner.commonsui.add
@@ -90,6 +94,9 @@ import com.greenart7c3.nostrsigner.okhttp.OkHttpWebSocket
 import com.greenart7c3.nostrsigner.relays.AmberListenerSingleton
 import com.greenart7c3.nostrsigner.service.PrivateAddress
 import com.greenart7c3.nostrsigner.service.TrustScoreService
+import com.greenart7c3.nostrsigner.ui.ActiveRelayItem
+import com.greenart7c3.nostrsigner.ui.ActiveRelayOwner
+import com.greenart7c3.nostrsigner.ui.ActiveRelaysViewModel
 import com.greenart7c3.nostrsigner.ui.CenterCircularProgressIndicator
 import com.greenart7c3.nostrsigner.ui.LocalAccountRepository
 import com.greenart7c3.nostrsigner.ui.LocalRelayClient
@@ -125,7 +132,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -635,32 +641,27 @@ fun RelayLogScreen(
 fun ActiveRelaysScreen(
     navController: NavController,
     account: Account,
+    onOpenOwner: (ActiveRelayOwner) -> Unit,
     modifier: Modifier = Modifier,
+    viewModel: ActiveRelaysViewModel = viewModel(
+        factory = ActiveRelaysViewModel.factory(LocalContext.current.applicationContext, LocalAccountRepository.current),
+    ),
 ) {
     val settingsStore = LocalSettingsStore.current
-    val accountRepository = LocalAccountRepository.current
     val connectedRelays by LocalRelayClient.current.client.connectedRelaysFlow().collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val defaultRelays = remember { mutableStateListOf<NormalizedRelayUrl>() }
-    val connectionRelays = remember { mutableStateListOf<NormalizedRelayUrl>() }
     val trustScores = remember { mutableStateMapOf<String, Int?>() }
     val loadingScores = remember { mutableStateMapOf<String, Boolean>() }
 
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            val defaults = settingsStore.settings.defaultRelays
-            val saved = accountRepository.getSavedRelays(account)
-            defaultRelays.clear()
-            defaultRelays.addAll(defaults.distinct())
-            connectionRelays.clear()
-            connectionRelays.addAll(saved.filterNot { it in defaults })
-        }
+    LaunchedEffect(account.npub, settingsStore.settings.defaultRelays) {
+        viewModel.load(settingsStore)
     }
 
-    LaunchedEffect(defaultRelays.toList(), connectionRelays.toList()) {
-        if (TrustScoreService.isEnabled(settingsStore.settings)) {
-            (defaultRelays + connectionRelays).forEach { relay ->
-                val url = relay.url
+    LaunchedEffect(uiState.defaultRelays, uiState.connectionRelays) {
+        if (!BuildFlavorChecker.isOfflineFlavor() && TrustScoreService.isEnabled(settingsStore.settings)) {
+            (uiState.defaultRelays + uiState.connectionRelays).forEach { item ->
+                val url = item.relay.url
                 if (!trustScores.containsKey(url)) {
                     loadingScores[url] = true
                     scope.launch(Dispatchers.IO) {
@@ -673,92 +674,171 @@ fun ActiveRelaysScreen(
         }
     }
 
+    val scoreState = RelayTrustScoreState(trustScores, loadingScores)
+
     Column(
         modifier = modifier
             .fillMaxSize(),
     ) {
-        SectionLabel(stringResource(Res.string.default_relays))
-        Text(
-            text = stringResource(Res.string.active_relays_default_description),
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        ActiveRelaySection(
+            title = stringResource(Res.string.default_relays),
+            description = stringResource(Res.string.active_relays_default_description),
+            items = uiState.defaultRelays,
+            connectedRelays = connectedRelays,
+            hasMultipleAccounts = uiState.hasMultipleAccounts,
+            scoreState = scoreState,
+            navController = navController,
+            onOpenOwner = onOpenOwner,
         )
-        defaultRelays.forEach { relay ->
-            ActiveRelayRow(relay, relay in connectedRelays, trustScores, loadingScores, navController)
-        }
 
-        if (connectionRelays.isNotEmpty()) {
-            SectionLabel(stringResource(Res.string.relays_used_by_connections))
-            Text(
-                text = stringResource(Res.string.active_relays_connections_description),
-                fontSize = 14.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        if (uiState.connectionRelays.isNotEmpty()) {
+            ActiveRelaySection(
+                title = stringResource(Res.string.relays_used_by_connections),
+                description = stringResource(Res.string.active_relays_connections_description),
+                items = uiState.connectionRelays,
+                connectedRelays = connectedRelays,
+                hasMultipleAccounts = uiState.hasMultipleAccounts,
+                scoreState = scoreState,
+                navController = navController,
+                onOpenOwner = onOpenOwner,
             )
-            connectionRelays.forEach { relay ->
-                ActiveRelayRow(relay, relay in connectedRelays, trustScores, loadingScores, navController)
-            }
         }
+    }
+}
+
+@Stable
+private class RelayTrustScoreState(
+    val scores: Map<String, Int?>,
+    val loading: Map<String, Boolean>,
+)
+
+@Composable
+private fun ActiveRelaySection(
+    title: String,
+    description: String,
+    items: List<ActiveRelayItem>,
+    connectedRelays: Set<NormalizedRelayUrl>,
+    hasMultipleAccounts: Boolean,
+    scoreState: RelayTrustScoreState,
+    navController: NavController,
+    onOpenOwner: (ActiveRelayOwner) -> Unit,
+) {
+    SectionLabel(title)
+    Text(
+        text = description,
+        fontSize = 14.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    items.forEach { item ->
+        ActiveRelayRow(
+            item = item,
+            isConnected = item.relay in connectedRelays,
+            hasMultipleAccounts = hasMultipleAccounts,
+            scoreState = scoreState,
+            navController = navController,
+            onOpenOwner = onOpenOwner,
+        )
     }
 }
 
 @Composable
 private fun ActiveRelayRow(
-    relay: NormalizedRelayUrl,
+    item: ActiveRelayItem,
     isConnected: Boolean,
-    trustScores: Map<String, Int?>,
-    loadingScores: Map<String, Boolean>,
+    hasMultipleAccounts: Boolean,
+    scoreState: RelayTrustScoreState,
     navController: NavController,
+    onOpenOwner: (ActiveRelayOwner) -> Unit,
 ) {
-    val relayClient = LocalRelayClient.current
+    val relay = item.relay
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .clickable {
-                navController.navigate(
-                    "RelayLogScreen/${
-                        Base64
-                            .getEncoder()
-                            .encodeToString(relay.url.toByteArray())
-                    }",
-                )
+                val encoded = Base64.getEncoder().encodeToString(relay.url.toByteArray())
+                navController.navigate("RelayLogScreen/$encoded")
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(
-            verticalArrangement = Arrangement.Center,
-        ) {
+        Column(verticalArrangement = Arrangement.Center) {
             ActiveRelayNameRow(
                 url = relay.url,
                 isConnected = isConnected,
-                trustScore = trustScores[relay.url],
-                isLoadingScore = loadingScores[relay.url] == true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 16.dp),
+                trustScore = scoreState.scores[relay.url],
+                isLoadingScore = scoreState.loading[relay.url] == true,
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             )
-            val session = relayClient.stats.get(relay)
-            val errors = relayClient.relayStats.get(relay).errorCounter
-            val counters = buildList {
-                if (session.sent > 0) add(stringResource(Res.string.relay_stat_sent, session.sent))
-                if (session.failed > 0) add(stringResource(Res.string.relay_stat_failed, session.failed))
-                if (errors > 0) add(stringResource(Res.string.relay_stat_errors, errors))
-            }
-            val connection = if (isConnected) {
-                stringResource(Res.string.relay_ping, relayClient.relayStats.get(relay).pingInMs)
-            } else {
-                stringResource(Res.string.relay_unavailable)
-            }
             ActiveRelayStatusRow(
-                status = (listOf(connection) + counters).joinToString(" · "),
+                status = activeRelayStatusText(relay, isConnected),
                 isConnected = isConnected,
+                bottomPadding = if (item.owners.isEmpty()) 16.dp else 4.dp,
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (item.owners.isNotEmpty()) {
+                ActiveRelayOwnersRow(
+                    owners = item.owners,
+                    hasMultipleAccounts = hasMultipleAccounts,
+                    onOpenOwner = onOpenOwner,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
 
-            Spacer(Modifier.weight(1f))
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.primary,
+@Composable
+private fun activeRelayStatusText(
+    relay: NormalizedRelayUrl,
+    isConnected: Boolean,
+): String {
+    val relayClient = LocalRelayClient.current
+    val session = relayClient.stats.get(relay)
+    val errors = relayClient.relayStats.get(relay).errorCounter
+    val counters = buildList {
+        if (session.sent > 0) add(stringResource(Res.string.relay_stat_sent, session.sent))
+        if (session.failed > 0) add(stringResource(Res.string.relay_stat_failed, session.failed))
+        if (errors > 0) add(stringResource(Res.string.relay_stat_errors, errors))
+    }
+    val connection = if (isConnected) {
+        stringResource(Res.string.relay_ping, relayClient.relayStats.get(relay).pingInMs)
+    } else {
+        stringResource(Res.string.relay_unavailable)
+    }
+    return (listOf(connection) + counters).joinToString(" · ")
+}
+
+@Composable
+private fun ActiveRelayOwnersRow(
+    owners: List<ActiveRelayOwner>,
+    hasMultipleAccounts: Boolean,
+    onOpenOwner: (ActiveRelayOwner) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        owners.forEach { owner ->
+            val label = if (owner.isProxy) {
+                stringResource(Res.string.active_relay_bunker_proxy, owner.accountLabel)
+            } else if (hasMultipleAccounts) {
+                "${owner.appName} (${owner.accountLabel})"
+            } else {
+                owner.appName
+            }
+            AssistChip(
+                onClick = { onOpenOwner(owner) },
+                label = {
+                    Text(
+                        text = label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
             )
         }
     }
@@ -798,6 +878,7 @@ private fun ActiveRelayNameRow(
 private fun ActiveRelayStatusRow(
     status: String,
     isConnected: Boolean,
+    bottomPadding: Dp,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -805,7 +886,7 @@ private fun ActiveRelayStatusRow(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
-            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
+            modifier = Modifier.padding(top = 4.dp, bottom = bottomPadding),
             text = status,
             fontSize = 16.sp,
             maxLines = 2,

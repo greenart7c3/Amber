@@ -159,18 +159,44 @@ object BunkerRelays {
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun connectionRelaysFlow(): Flow<Set<NormalizedRelayUrl>> = AccountsStore.accounts.flatMapLatest { records ->
+    fun connectionRelayOwnersFlow(): Flow<Map<NormalizedRelayUrl, List<DesktopRelayOwner>>> = AccountsStore.accounts.flatMapLatest { records ->
         if (records.isEmpty()) {
-            flowOf(emptySet())
+            flowOf(emptyMap())
         } else {
             combine(records.map { AmberDesktop.store(it.npub).apps }) { perAccount ->
-                perAccount.flatMap { apps ->
-                    apps.filter { it.app.localKey.isNotEmpty() }.flatMap { it.app.normalizedRelays() }
-                }.toSet()
+                val ownersByRelay = linkedMapOf<NormalizedRelayUrl, MutableSet<DesktopRelayOwner>>()
+                records.forEachIndexed { index, record ->
+                    val accountLabel = record.name.ifBlank { record.npub.toShortenHex() }
+                    perAccount[index].forEach { entry ->
+                        val app = entry.app
+                        if (app.isExpired()) return@forEach
+                        val relays = app.normalizedRelays().ifEmpty {
+                            if (app.localKey.isNotEmpty()) savedRelays(record.npub).toList() else emptyList()
+                        }
+                        if (relays.isEmpty()) return@forEach
+                        val owner = DesktopRelayOwner(
+                            accountNpub = record.npub,
+                            accountLabel = accountLabel,
+                            appKey = app.key,
+                            appName = app.name.ifBlank { app.key.toShortenHex() },
+                        )
+                        relays.forEach { relay ->
+                            ownersByRelay.getOrPut(relay) { linkedSetOf() }.add(owner)
+                        }
+                    }
+                }
+                ownersByRelay.mapValues { it.value.toList() }
             }
         }
     }
 }
+
+data class DesktopRelayOwner(
+    val accountNpub: String,
+    val accountLabel: String,
+    val appKey: String,
+    val appName: String,
+)
 
 object RelayConnections {
     private val settings: DesktopSettings get() = AmberDesktop.settings

@@ -1,5 +1,6 @@
 package com.greenart7c3.nostrsigner.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -50,14 +51,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.greenart7c3.nostrsigner.BuildFlavorChecker
 import com.greenart7c3.nostrsigner.R
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.add
 import com.greenart7c3.nostrsigner.commonsui.close_application
+import com.greenart7c3.nostrsigner.commonsui.connected_app_relays_edit_warning
 import com.greenart7c3.nostrsigner.commonsui.delete
 import com.greenart7c3.nostrsigner.commonsui.delete_application
 import com.greenart7c3.nostrsigner.commonsui.edit_configuration_description
 import com.greenart7c3.nostrsigner.commonsui.name
+import com.greenart7c3.nostrsigner.commonsui.no_relays_added
 import com.greenart7c3.nostrsigner.commonsui.reset_bunker
 import com.greenart7c3.nostrsigner.commonsui.testing_relay
 import com.greenart7c3.nostrsigner.commonsui.update
@@ -96,45 +100,43 @@ fun EditConfigurationScreen(
     val accountRepository = LocalAccountRepository.current
     val application by viewModel.configuration.collectAsStateWithLifecycle()
     val state = remember { EditConfigurationState() }
+    val noRelaysAddedMessage = stringResource(Res.string.no_relays_added)
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(account.npub, key) {
+        state.isLoading.value = true
         state.show(viewModel.load(account.npub, key))
-
-        if (TrustScoreService.isEnabled(settingsStore.settings)) {
-            state.loadTrustScores(scope, settingsStore)
-        }
-
         state.isLoading.value = false
     }
 
+    LaunchedEffect(state.relays.toList()) {
+        if (!BuildFlavorChecker.isOfflineFlavor() && TrustScoreService.isEnabled(settingsStore.settings)) {
+            state.loadTrustScores(scope, settingsStore)
+        }
+    }
+
     if (state.isLoading.value) {
-        CenterCircularProgressIndicator(
-            modifier,
-            if (state.textFieldRelay.value.text.isNotBlank()) {
-                stringResource(Res.string.testing_relay)
-            } else {
-                null
-            },
-        )
+        val message = if (state.textFieldRelay.value.text.isNotBlank()) stringResource(Res.string.testing_relay) else null
+        CenterCircularProgressIndicator(modifier, message)
     } else {
         EditConfigurationForm(
             state = state,
             showRelays = application?.showRelays == true,
+            isConnected = application?.isConnected == true,
             onAddRelay = {
                 scope.launch(Dispatchers.IO) {
-                    onAddRelay(
-                        state.textFieldRelay,
-                        state.isLoading,
-                        state.relays,
-                        scope,
-                        savedRelays = { accountRepository.getSavedRelays(account) },
-                        factory = relayClient.factory,
-                        context = context,
-                        onDone = {},
-                    )
+                    onAddRelay(state.textFieldRelay, state.isLoading, state.relays, scope, { accountRepository.getSavedRelays(account) }, relayClient.factory, context) {}
                 }
             },
-            onUpdate = { viewModel.update(account.npub, state.name.text, state.relays.toList(), state.closeApp) { onNav(Route.Applications.route) } },
+            onUpdate = {
+                viewModel.update(
+                    npub = account.npub,
+                    name = state.name.text,
+                    relays = state.relays.toList(),
+                    closeApplication = state.closeApp,
+                    onEmptyRelays = { Toast.makeText(context, noRelaysAddedMessage, Toast.LENGTH_SHORT).show() },
+                    onDone = { onNav(Route.Applications.route) },
+                )
+            },
             onResetBunker = { viewModel.resetBunker(account.npub) { onNav(Route.Applications.route) } },
             onDelete = { viewModel.delete(account.npub) { onNav(Route.Applications.route) } },
             modifier = modifier,
@@ -155,7 +157,7 @@ private class EditConfigurationState {
     fun show(loaded: AppConfiguration?) {
         name = TextFieldValue(AnnotatedString(loaded?.name?.ifBlank { loaded.key.toShortenHex() } ?: ""))
         closeApp = loaded?.closeApplication != false
-
+        relays.clear()
         loaded?.relays?.forEach {
             relays.add(
                 it.copy(),
@@ -184,6 +186,7 @@ private class EditConfigurationState {
 private fun EditConfigurationForm(
     state: EditConfigurationState,
     showRelays: Boolean,
+    isConnected: Boolean,
     onAddRelay: () -> Unit,
     onUpdate: () -> Unit,
     onResetBunker: () -> Unit,
@@ -211,6 +214,10 @@ private fun EditConfigurationForm(
 
         Spacer(modifier = Modifier.height(16.dp))
         if (showRelays) {
+            if (isConnected) {
+                ConnectedRelaysEditWarning(modifier = Modifier.padding(bottom = 12.dp))
+            }
+
             RelayInputField(
                 value = state.textFieldRelay.value.text,
                 onValueChange = { state.textFieldRelay.value = TextFieldValue(it) },
@@ -237,6 +244,23 @@ private fun EditConfigurationForm(
             onUpdate = onUpdate,
             onResetBunker = onResetBunker,
             onDelete = onDelete,
+        )
+    }
+}
+
+@Composable
+private fun ConnectedRelaysEditWarning(modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        ),
+    ) {
+        Text(
+            text = stringResource(Res.string.connected_app_relays_edit_warning),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.padding(12.dp),
         )
     }
 }

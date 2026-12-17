@@ -61,6 +61,9 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -130,12 +133,16 @@ class BunkerEngine(
     val client: NostrClient,
     val scope: CoroutineScope,
 ) : RelayConnectionListener {
-    val pending = kotlinx.coroutines.flow.MutableStateFlow<List<PendingBunkerRequest>>(emptyList())
+    val pending = MutableStateFlow<List<PendingBunkerRequest>>(emptyList())
 
     val failedReplies = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
+    private val _subscribedRelays = MutableStateFlow<Set<NormalizedRelayUrl>>(emptySet())
+    val subscribedRelays: StateFlow<Set<NormalizedRelayUrl>> = _subscribedRelays.asStateFlow()
+
     internal var publishReplyEvent: suspend (Event, Set<NormalizedRelayUrl>) -> Boolean = { event, relaySet ->
-        client.publishAndConfirm(event = event, relayList = relaySet, timeoutInSeconds = 5, untilFirstAccept = true)
+        val targetRelays = relaySet.filterNot { RelayHealthTracker.isDead(it) }.ifEmpty { relaySet }.toSet()
+        client.publishAndConfirm(event = event, relayList = targetRelays, timeoutInSeconds = 5, untilFirstAccept = true)
     }
 
     internal var replyRetryInitialDelay: Duration = 200.milliseconds
@@ -260,6 +267,7 @@ class BunkerEngine(
                 client.unsubscribe(subId)
             }
         }
+        _subscribedRelays.value = keysByRelay.keys.toSet()
     }
 
     private fun publishCompleteRoutingIndexBeforeSubscribing(indexEntries: Map<String, Pair<String, String>>) {

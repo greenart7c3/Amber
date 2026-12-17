@@ -1269,4 +1269,6 @@ Bạn có thể làm:
     <string name="app_icon_color_green">Xanh lá</string>
     <string name="app_icon_color_red">Đỏ</string>
     <string name="app_icon_color_monochrome">Đơn sắc</string>
+    <string name="connected_app_relays_edit_warning">Thay đổi relay trên ứng dụng đã kết nối sẽ không tự động cập nhật ứng dụng từ xa trừ khi ứng dụng đó hỗ trợ chuyển đổi relay NIP-46. Nếu ứng dụng ngừng phản hồi, hãy xóa và kết nối lại.</string>
+    <string name="active_relay_bunker_proxy">Proxy bunker · %1$s</string>
 </resources>

@@ -43,7 +43,10 @@ fun AmberBottomBar(
             account = account,
         )
     } else if (destinationRoute != "create" && destinationRoute != "loginPage") {
-        val localBackButtonTitle = routes.find { it.route == navController.navController.previousBackStackEntry?.destination?.route }?.title() ?: ""
+        val localBackButtonTitle = backButtonTitle(
+            destinationRoute = destinationRoute,
+            previousRoute = navController.navController.previousBackStackEntry?.destination?.route,
+        )
         if (localBackButtonTitle.isNotBlank()) {
             BackButtonAppBar(
                 destinationRoute = destinationRoute,
@@ -60,4 +63,12 @@ fun AmberBottomBar(
             )
         }
     }
+}
+
+internal fun backButtonTitle(
+    destinationRoute: String,
+    previousRoute: String?,
+): String {
+    val resolvedRoute = previousRoute?.takeIf { it != destinationRoute }
+    return routes.find { it.route == resolvedRoute }?.title() ?: ""
 }

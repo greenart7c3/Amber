@@ -1269,4 +1269,6 @@ Android 向け Nostr アプリをすべて見つけるには</string>
     <string name="app_icon_color_green">グリーン</string>
     <string name="app_icon_color_red">レッド</string>
     <string name="app_icon_color_monochrome">モノクロ</string>
+    <string name="connected_app_relays_edit_warning">接続済みアプリの Relay を変更しても、リモートアプリが NIP-46 の Relay 切り替えに対応していない限り自動では更新されません。アプリが応答しなくなった場合は、削除して再接続してください。</string>
+    <string name="active_relay_bunker_proxy">バンカープロキシ · %1$s</string>
 </resources>

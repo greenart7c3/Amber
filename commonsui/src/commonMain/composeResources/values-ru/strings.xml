@@ -1248,4 +1248,6 @@
     <string name="app_icon_color_green">Зелёный</string>
     <string name="app_icon_color_red">Красный</string>
     <string name="app_icon_color_monochrome">Монохромный</string>
+    <string name="connected_app_relays_edit_warning">Изменение relay-серверов у подключённого приложения не обновляет их автоматически на стороне приложения, если оно не поддерживает смену relay по NIP-46. Если приложение перестанет отвечать, удалите его и подключите заново.</string>
+    <string name="active_relay_bunker_proxy">Бункер-прокси · %1$s</string>
 </resources>

@@ -41,6 +41,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+data class PendingAccountRoute(
+    val accountNpub: String,
+    val route: String,
+)
+
 sealed interface RestorePromptState {
     data object Loading : RestorePromptState
     data class Found(val account: Account, val payload: BackupPayload, val createdAt: Long) : RestorePromptState
@@ -57,6 +62,8 @@ class AccountStateViewModel(
 ) : ViewModel() {
     private val _accountContent = MutableStateFlow<AccountState>(AccountState.Loading)
     val accountContent = _accountContent.asStateFlow()
+    private val _pendingRoute = MutableStateFlow<PendingAccountRoute?>(null)
+    val pendingRoute = _pendingRoute.asStateFlow()
     private var observerJob: Job? = null
 
     val restorePrompt: MutableStateFlow<RestorePromptState?> = MutableStateFlow(null)
@@ -95,7 +102,14 @@ class AccountStateViewModel(
 
     private fun prepareLogoutOrSwitch() {
         observerJob?.cancel()
+        _pendingRoute.value = null
         showLoadingSoTheLoginPageDoesNotFlash()
+    }
+
+    fun consumeRoute(accountNpub: String) {
+        _pendingRoute.update { current ->
+            if (current?.accountNpub == accountNpub) null else current
+        }
     }
 
     private fun showLoadingSoTheLoginPageDoesNotFlash() {
@@ -251,7 +265,8 @@ class AccountStateViewModel(
         account: Account,
         route: String?,
     ) {
-        _accountContent.update { AccountState.LoggedIn(account, route) }
+        _pendingRoute.value = route?.let { PendingAccountRoute(account.npub, it) }
+        _accountContent.update { AccountState.LoggedIn(account) }
 
         observerJob?.cancel()
         observerJob = appScope.launch(Dispatchers.IO) {

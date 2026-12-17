@@ -92,7 +92,7 @@ private fun approvedResult(req: PendingBunkerRequest, acc: DesktopAccount): Stri
     else -> req.nostrConnectSecret.ifBlank { req.result }
 }
 
-private fun BunkerEngine.revertApproval(req: PendingBunkerRequest, store: AccountStore, approved: AppRecord, grantsBefore: List<AppPermissionRecord>, grantsAfter: List<AppPermissionRecord>) {
+private suspend fun BunkerEngine.revertApproval(req: PendingBunkerRequest, store: AccountStore, approved: AppRecord, grantsBefore: List<AppPermissionRecord>, grantsAfter: List<AppPermissionRecord>) {
     val key = approved.key
     store.addLog(key, "bunker response", "The reply did not reach the client, so its approval was taken back")
     failedReplies.tryEmit(Unit)
@@ -101,6 +101,7 @@ private fun BunkerEngine.revertApproval(req: PendingBunkerRequest, store: Accoun
         revertedConnectKey(req.isNostrConnectUri, approved.secret)?.let { secret ->
             store.upsert(AppWithPermissions(approved.copy(key = secret, isConnected = false), grantsAfter.toMutableList()))
         }
+        if (req.responder == null) checkForNewRelaysAndUpdateAllFilters()
         return
     }
     val current = store.lookup.getByKey(key) ?: return

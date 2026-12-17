@@ -30,6 +30,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
 
@@ -99,6 +100,24 @@ class AccountStateViewModelRestoreTest {
 
         assertEquals(listOf(kept), restored.captured.applications)
         assertNull(viewModel.restorePrompt.value)
+    }
+
+    @Test
+    fun `consumeRoute clears pendingRoute only for matching account without replacing LoggedIn state`() {
+        val viewModel = newViewModel()
+        val account = newTestAccount(callingThreadScope)
+
+        viewModel.startUI(account, "EditConfiguration/app-key")
+        val stateBefore = viewModel.accountContent.value
+        assertEquals(PendingAccountRoute(account.npub, "EditConfiguration/app-key"), viewModel.pendingRoute.value)
+
+        viewModel.consumeRoute("npub1otheraccount")
+        assertEquals(PendingAccountRoute(account.npub, "EditConfiguration/app-key"), viewModel.pendingRoute.value)
+
+        viewModel.consumeRoute(account.npub)
+
+        assertNull(viewModel.pendingRoute.value)
+        assertSame(stateBefore, viewModel.accountContent.value)
     }
 
     private fun newViewModel() = AccountStateViewModel(

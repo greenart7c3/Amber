@@ -1246,4 +1246,6 @@ Yapabilecekleriniz:
     <string name="app_icon_color_green">Yeşil</string>
     <string name="app_icon_color_red">Kırmızı</string>
     <string name="app_icon_color_monochrome">Tek renk</string>
+    <string name="connected_app_relays_edit_warning">Bağlı bir uygulamanın relay listesini değiştirmek, uzak uygulama NIP-46 relay geçişini desteklemiyorsa uygulamayı otomatik olarak güncellemez. Uygulama yanıt vermeyi durdurursa silip yeniden bağlayın.</string>
+    <string name="active_relay_bunker_proxy">Bunker proxy · %1$s</string>
 </resources>

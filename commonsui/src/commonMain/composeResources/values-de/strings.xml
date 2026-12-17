@@ -1246,4 +1246,6 @@ Was du tun kannst:
     <string name="app_icon_color_green">Grün</string>
     <string name="app_icon_color_red">Rot</string>
     <string name="app_icon_color_monochrome">Monochrom</string>
+    <string name="connected_app_relays_edit_warning">Das Ändern von Relays einer verbundenen App aktualisiert die entfernte App nicht automatisch, es sei denn, sie unterstützt NIP-46-Relay-Wechsel. Wenn die App nicht mehr reagiert, lösche sie und verbinde sie erneut.</string>
+    <string name="active_relay_bunker_proxy">Bunker-Proxy · %1$s</string>
 </resources>

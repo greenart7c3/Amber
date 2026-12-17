@@ -3,7 +3,10 @@ package com.greenart7c3.nostrsigner.database
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip01Core.crypto.Nip01Crypto
+import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ApplicationEntityTest {
@@ -35,5 +38,19 @@ class ApplicationEntityTest {
 
         val expectedPubKey = KeyPair(privKey = privKey).pubKey.toHexKey()
         assertEquals(expectedPubKey, app.localPubKey)
+    }
+
+    @Test
+    fun `shouldShowRelays is true for connected and disconnected nip46 apps and false for nip55 apps`() {
+        val relay = NormalizedRelayUrl("wss://relay.example.com")
+        val connectedWithRelays = ApplicationEntity.empty().copy(relays = listOf(relay), isConnected = true)
+        val disconnectedWithSecret = ApplicationEntity.empty().copy(secret = "sec", isConnected = false)
+        val connectedWithSecret = ApplicationEntity.empty().copy(secret = "sec", isConnected = true)
+        val nip55App = ApplicationEntity.empty().copy(secret = "", relays = emptyList(), isConnected = true)
+
+        assertTrue(connectedWithRelays.shouldShowRelays())
+        assertTrue(disconnectedWithSecret.shouldShowRelays())
+        assertTrue(connectedWithSecret.shouldShowRelays())
+        assertFalse(nip55App.shouldShowRelays())
     }
 }

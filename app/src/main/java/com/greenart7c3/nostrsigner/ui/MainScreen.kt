@@ -183,6 +183,7 @@ class AccountActions(
     val onLogOff: (npub: String) -> Unit,
     val onAcceptRestore: (List<BackupApplication>, (RestoreResult) -> Unit) -> Unit,
     val onDismissRestore: () -> Unit,
+    val onConsumeRoute: (npub: String) -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -239,7 +240,7 @@ fun MainScreen(
                     )
                     requestDestination(layout, account, requests, onRemoveIntentData, onLoading = { isLoading = it })
                     accountDestinations(layout, account, navController)
-                    relayDestinations(layout, account, navController)
+                    relayDestinations(layout, account, navController, actions.onSwitchAccount)
                     applicationDestinations(layout, account, navController)
                     securityDestinations(layout, account, navController)
                     profileDestinations(layout, navController, viewModel::useOrbot, viewModel::useBuiltinTor, onSaveProfile = { actions.onSwitchAccount(account.npub, Route.Settings.route) })
@@ -249,6 +250,7 @@ fun MainScreen(
                 RestoreBackupDialog(restorePrompt, onAccept = actions.onAcceptRestore, onDismiss = actions.onDismissRestore)
 
                 DisplayCrashMessages(appContext, pendingReports, account, navController)
+                PendingParameterizedRouteEffect(account.npub, route(), requests.isExternalRequest, navController, onConsumeRoute)
 
                 LaunchedEffect(account) {
                     pendingReports.pendingTranslationReport.collect { message ->
@@ -338,6 +340,29 @@ private fun LoadingOverlay() {
 }
 
 @Composable
+private fun PendingParameterizedRouteEffect(
+    accountNpub: String,
+    pendingRoute: String?,
+    isExternalRequest: Boolean,
+    navController: NavHostControllerWrapper,
+    onConsumeRoute: () -> Unit,
+) {
+    val currentOnConsumeRoute by rememberUpdatedState(onConsumeRoute)
+    LaunchedEffect(accountNpub, pendingRoute, isExternalRequest) {
+        if (!isExternalRequest && pendingRoute != null && !isStaticRoute(pendingRoute)) {
+            navController.navController.navigate(Route.Applications.route) {
+                popUpTo(0) { inclusive = true }
+                launchSingleTop = true
+            }
+            navController.navController.navigate(pendingRoute) {
+                launchSingleTop = true
+            }
+            currentOnConsumeRoute()
+        }
+    }
+}
+
+@Composable
 private fun rememberStartRoute(requests: IncomingRequests, route: () -> String?, onConsumeRoute: () -> Unit): String {
     val currentRoute by rememberUpdatedState(route)
     val currentOnConsumeRoute by rememberUpdatedState(onConsumeRoute)
@@ -349,7 +374,7 @@ private fun rememberStartRoute(requests: IncomingRequests, route: () -> String?,
         launch(Dispatchers.Main) {
             val asked = currentRoute()
             startDestination = startRoute(requests.isExternalRequest, asked, requests.intents.isNotEmpty() || requests.bunkerRequests.isNotEmpty())
-            if (!requests.isExternalRequest && asked != null) currentOnConsumeRoute()
+            if (!requests.isExternalRequest && asked != null && isStaticRoute(asked)) currentOnConsumeRoute()
         }
     }
     return startDestination

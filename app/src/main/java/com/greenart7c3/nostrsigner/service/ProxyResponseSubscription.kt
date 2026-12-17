@@ -28,6 +28,9 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -43,13 +46,17 @@ class ProxyResponseSubscription(
     val appContext: Context,
     private val scope: CoroutineScope,
     private val ensureConnected: () -> Unit = {},
+    private val onSubscribedRelaysChanged: (Set<NormalizedRelayUrl>) -> Unit = {},
 ) : RelayConnectionListener {
     private val subIds = ConcurrentHashMap<String, String>()
+    private val relaysBySubKey = ConcurrentHashMap<String, Set<NormalizedRelayUrl>>()
     private val refreshMutex = Mutex()
     private var closeGeneration = 0L
     private val transientLogins = ConcurrentHashMap<String, TransientLogin>()
     private val pendingInitialConnect = ConcurrentHashMap<String, CompletableDeferred<String>>()
     private val proxyAccountsByLocalPub = ConcurrentHashMap<String, Account>()
+    private val _subscribedRelays = MutableStateFlow<Set<NormalizedRelayUrl>>(emptySet())
+    val subscribedRelays: StateFlow<Set<NormalizedRelayUrl>> = _subscribedRelays.asStateFlow()
 
     val transientAuthSigners: MutableSet<NostrSignerInternal> = ConcurrentHashMap.newKeySet()
 
@@ -159,19 +166,23 @@ class ProxyResponseSubscription(
     fun subscribeForLocalKey(localPubHex: String, relays: List<NormalizedRelayUrl>) {
         if (BuildFlavorChecker.isOfflineFlavor() || relays.isEmpty()) return
         val subKey = "transient_$localPubHex"
-        val subId = subIds.getOrPut(subKey) { UUID.randomUUID().toString() }
-        client.subscribe(
-            subId,
-            relays.associateWith {
-                listOf(
-                    Filter(
-                        kinds = listOf(NostrConnectEvent.KIND),
-                        tags = mapOf("p" to listOf(localPubHex)),
-                        since = TimeUtils.now() - LOOKBACK_SECONDS,
-                    ),
-                )
-            },
-        )
+        synchronized(subIds) {
+            val subId = subIds.getOrPut(subKey) { UUID.randomUUID().toString() }
+            relaysBySubKey[subKey] = relays.toSet()
+            client.subscribe(
+                subId,
+                relays.associateWith {
+                    listOf(
+                        Filter(
+                            kinds = listOf(NostrConnectEvent.KIND),
+                            tags = mapOf("p" to listOf(localPubHex)),
+                            since = TimeUtils.now() - LOOKBACK_SECONDS,
+                        ),
+                    )
+                },
+            )
+            publishSubscribedRelays()
+        }
         ensureConnected()
     }
 
@@ -209,7 +220,12 @@ class ProxyResponseSubscription(
     fun clearTransient(localPubHex: String) {
         transientLogins.remove(localPubHex)
         pendingInitialConnect.remove(localPubHex)
-        subIds.remove("transient_$localPubHex")?.let { client.unsubscribe(it) }
+        val subKey = "transient_$localPubHex"
+        synchronized(subIds) {
+            subIds.remove(subKey)?.let { client.unsubscribe(it) }
+            relaysBySubKey.remove(subKey)
+            publishSubscribedRelays()
+        }
     }
 
     suspend fun ensureSubscribedFor(account: Account) {
@@ -246,6 +262,7 @@ class ProxyResponseSubscription(
             activeLocalPubs.add(localPub)
             val subKey = "proxy_${account.npub}"
             activeSubKeys.add(subKey)
+            relaysBySubKey[subKey] = proxy.relays.toSet()
             val subId = subIds.getOrPut(subKey) { UUID.randomUUID().toString() }
             client.subscribe(
                 subId,
@@ -269,8 +286,10 @@ class ProxyResponseSubscription(
         val stale = subIds.keys.filter { it !in activeSubKeys }
         for (subKey in stale) {
             subIds.remove(subKey)?.let { client.unsubscribe(it) }
+            relaysBySubKey.remove(subKey)
         }
         proxyAccountsByLocalPub.keys.retainAll(activeLocalPubs)
+        publishSubscribedRelays()
     }
 
     fun closeAllSubs() {
@@ -278,8 +297,16 @@ class ProxyResponseSubscription(
             closeGeneration++
             subIds.values.forEach { client.unsubscribe(it) }
             subIds.clear()
+            relaysBySubKey.clear()
             proxyAccountsByLocalPub.clear()
+            publishSubscribedRelays()
         }
+    }
+
+    private fun publishSubscribedRelays() {
+        val relays = relaysBySubKey.values.flatten().toSet()
+        _subscribedRelays.value = relays
+        onSubscribedRelaysChanged(relays)
     }
 
     private companion object {

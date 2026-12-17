@@ -42,6 +42,9 @@ import com.vitorpamplona.quartz.utils.TimeUtils
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -57,6 +60,7 @@ class NotificationSubscription(
     private val notificationCache: LruCache<String, Long>,
     bunkerResponder: BunkerResponder,
     private val ensureConnected: () -> Unit = {},
+    private val onSubscribedRelaysChanged: (Set<NormalizedRelayUrl>) -> Unit = {},
 ) : RelayConnectionListener {
     private val eventNotificationConsumer =
         EventNotificationConsumer(appContext, settingsStore, accountRepository, scope, notificationCache, bunkerResponder) { updateFilter() }
@@ -64,6 +68,8 @@ class NotificationSubscription(
     private val subIds = ConcurrentHashMap<String, String>()
     private val refreshMutex = Mutex()
     private var closeGeneration = 0L
+    private val _subscribedRelays = MutableStateFlow<Set<NormalizedRelayUrl>>(emptySet())
+    val subscribedRelays: StateFlow<Set<NormalizedRelayUrl>> = _subscribedRelays.asStateFlow()
 
     init {
         client.addConnectionListener(this)
@@ -125,6 +131,7 @@ class NotificationSubscription(
                         client.unsubscribe(subId)
                     }
                 }
+                publishSubscribedRelays(keysByRelay.keys.toSet())
             }
         }
     }
@@ -148,7 +155,13 @@ class NotificationSubscription(
             subIds.values.forEach { client.unsubscribe(it) }
             subIds.clear()
             LocalKeyAccountIndex.replaceAll(emptyMap())
+            publishSubscribedRelays(emptySet())
         }
+    }
+
+    private fun publishSubscribedRelays(relays: Set<NormalizedRelayUrl>) {
+        _subscribedRelays.value = relays
+        onSubscribedRelaysChanged(relays)
     }
 
     private suspend fun cachedConnections(account: Account): List<ApplicationEntity> = accountRepository.daos(account.npub).applicationDao.getAll(account.hexKey)

@@ -197,6 +197,7 @@ class Amber :
             scope = applicationIOScope,
             notificationCache = notificationCache,
             ensureConnected = relayClient::ensureConnected,
+            onSubscribedRelaysChanged = { relayClient.updateSubscribedRelays("bunker", it) },
         )
     }
 
@@ -205,7 +206,13 @@ class Amber :
     }
 
     val proxyResponseSubscription: ProxyResponseSubscription by lazy {
-        ProxyResponseSubscription(relayClient.client, this, applicationIOScope, relayClient::ensureConnected)
+        ProxyResponseSubscription(
+            relayClient.client,
+            this,
+            applicationIOScope,
+            relayClient::ensureConnected,
+            onSubscribedRelaysChanged = { relayClient.updateSubscribedRelays("proxy", it) },
+        )
     }
 
     val zapstoreUpdater: ZapstoreUpdater? by lazy {

@@ -7,5 +7,5 @@ sealed class AccountState {
 
     data object LoggedOff : AccountState()
 
-    class LoggedIn(val account: Account, val route: String?) : AccountState()
+    class LoggedIn(val account: Account) : AccountState()
 }

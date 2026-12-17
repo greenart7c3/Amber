@@ -23,6 +23,7 @@ import com.greenart7c3.nostrsigner.common.nip46SignerType
 import com.greenart7c3.nostrsigner.common.peerPubKeyParam
 import com.greenart7c3.nostrsigner.common.psbtParam
 import com.greenart7c3.nostrsigner.common.publishNip46Reply
+import com.greenart7c3.nostrsigner.common.relays.RelayHealthTracker
 import com.greenart7c3.nostrsigner.common.revertedConnectKey
 import com.greenart7c3.nostrsigner.common.revertedGrants
 import com.greenart7c3.nostrsigner.common.zapRequestParam
@@ -219,11 +220,12 @@ class BunkerResponder(
             }
         }
 
-        AmberLog.d(Amber.TAG, "Sending response to relays ${relays.map { relay -> relay.url }} type ${bunkerRequest.request.method}")
+        val targetRelays = relays.filterNot { RelayHealthTracker.isDead(it) }.ifEmpty { relays }
+        AmberLog.d(Amber.TAG, "Sending response to relays ${targetRelays.map { relay -> relay.url }} type ${bunkerRequest.request.method}")
         val key = connectionKeyOrAccountKey(bunkerRequest, account)
         relayClient.ensureConnected()
         val success = publishNip46Reply(bunkerResponse, bunkerRequest.localKey, bunkerRequest.encryptionType, key, attempts) { event ->
-            relayClient.client.publishAndConfirm(event = event, relayList = relays.toSet(), timeoutInSeconds = 5, untilFirstAccept = true)
+            relayClient.client.publishAndConfirm(event = event, relayList = targetRelays.toSet(), timeoutInSeconds = 5, untilFirstAccept = true)
         }
 
         if (success) {
@@ -541,6 +543,7 @@ class BunkerResponder(
             revertedConnectKey(bunkerRequest.isNostrConnectUri, application.application.secret)?.let { secret ->
                 daos.permissionWriteDao.insertApplicationWithPermissions(application.copy(application = application.application.copy(isConnected = false, key = secret)))
             }
+            relayClient.checkForNewRelaysAndUpdateAllFilters()
             return
         }
         val current = daos.applicationDao.getByKey(key) ?: return

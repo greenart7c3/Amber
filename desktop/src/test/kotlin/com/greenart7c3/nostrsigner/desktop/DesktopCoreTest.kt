@@ -8,6 +8,9 @@ import com.greenart7c3.nostrsigner.desktop.core.AccountManager
 import com.greenart7c3.nostrsigner.desktop.core.AccountStore
 import com.greenart7c3.nostrsigner.desktop.core.AmberDesktop
 import com.greenart7c3.nostrsigner.desktop.core.AppPermissionRecord
+import com.greenart7c3.nostrsigner.desktop.core.AppRecord
+import com.greenart7c3.nostrsigner.desktop.core.AppWithPermissions
+import com.greenart7c3.nostrsigner.desktop.core.BunkerRelays
 import com.greenart7c3.nostrsigner.desktop.core.DesktopAccount
 import com.greenart7c3.nostrsigner.desktop.core.DesktopKeyStore
 import com.greenart7c3.nostrsigner.desktop.core.DesktopSettings
@@ -15,15 +18,19 @@ import com.greenart7c3.nostrsigner.desktop.core.HistoryRecord
 import com.greenart7c3.nostrsigner.desktop.core.PendingBunkerRequest
 import com.greenart7c3.nostrsigner.desktop.core.RememberType
 import com.greenart7c3.nostrsigner.desktop.core.addPending
+import com.greenart7c3.nostrsigner.desktop.core.approve
 import com.greenart7c3.nostrsigner.desktop.core.constantTimeEquals
 import com.greenart7c3.nostrsigner.desktop.core.isRemembered
 import com.greenart7c3.nostrsigner.desktop.core.removePending
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
+import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.nip19Bech32.toNsec
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequest
 import com.vitorpamplona.quartz.utils.TimeUtils
 import java.io.File
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -225,5 +232,130 @@ class DesktopCoreTest {
         store.flushVolatile()
         assertEquals(listOf("volatile line"), AccountStore(account.npub).logs.value.map { it.message })
         assertEquals(listOf("ping"), AccountStore(account.npub).history.value.map { it.type })
+    }
+
+    @Test
+    fun subscribedRelaysAndConnectionOwnersTrackAppsAcrossAccounts() = runBlocking {
+        val relayA = NormalizedRelayUrl("wss://owner-a.example.com/")
+        val relayB = NormalizedRelayUrl("wss://owner-b.example.com/")
+        val accountA = AccountManager.addAccount(KeyPair(), name = "OwnerA")
+        val accountB = AccountManager.addAccount(KeyPair(), name = "OwnerB")
+        val storeA = AmberDesktop.store(accountA.npub)
+        val storeB = AmberDesktop.store(accountB.npub)
+        val keyA = "a1".repeat(32)
+        val keyB = "b2".repeat(32)
+
+        try {
+            storeA.upsert(
+                AppWithPermissions(
+                    AppRecord(
+                        key = keyA,
+                        name = "Ditto A",
+                        relays = listOf(relayA.url),
+                        pubKey = accountA.hexKey,
+                        isConnected = true,
+                        signPolicy = 1,
+                        localKey = generateBunkerPrivKey(),
+                    ),
+                ),
+            )
+            storeB.upsert(
+                AppWithPermissions(
+                    AppRecord(
+                        key = keyB,
+                        name = "Ditto B",
+                        relays = listOf(relayB.url),
+                        pubKey = accountB.hexKey,
+                        isConnected = true,
+                        signPolicy = 1,
+                        localKey = generateBunkerPrivKey(),
+                    ),
+                ),
+            )
+
+            AmberDesktop.engine.updateFilter()
+            assertTrue(relayA in AmberDesktop.engine.subscribedRelays.value)
+            assertTrue(relayB in AmberDesktop.engine.subscribedRelays.value)
+
+            val owners = BunkerRelays.connectionRelayOwnersFlow().first()
+            assertEquals("Ditto A", owners[relayA]?.single()?.appName)
+            assertEquals("OwnerA", owners[relayA]?.single()?.accountLabel)
+            assertEquals("Ditto B", owners[relayB]?.single()?.appName)
+            assertEquals("OwnerB", owners[relayB]?.single()?.accountLabel)
+
+            storeA.delete(keyA)
+            AmberDesktop.engine.updateFilter()
+            assertFalse(relayA in AmberDesktop.engine.subscribedRelays.value)
+            assertTrue(relayB in AmberDesktop.engine.subscribedRelays.value)
+        } finally {
+            storeA.delete(keyA)
+            storeB.delete(keyB)
+            AmberDesktop.engine.updateFilter()
+        }
+    }
+
+    @Test
+    fun connectionRelayOwnersExcludesExpiredApps() = runBlocking {
+        val expiredRelay = NormalizedRelayUrl("wss://expired-owner.example.com/")
+        val account = AccountManager.addAccount(KeyPair(), name = "ExpiredOwner")
+        val store = AmberDesktop.store(account.npub)
+        val key = "e1".repeat(32)
+
+        try {
+            store.upsert(
+                AppWithPermissions(
+                    AppRecord(
+                        key = key,
+                        name = "Expired App",
+                        relays = listOf(expiredRelay.url),
+                        pubKey = account.hexKey,
+                        isConnected = true,
+                        signPolicy = 1,
+                        deleteAfter = 1L,
+                        localKey = generateBunkerPrivKey(),
+                    ),
+                ),
+            )
+            val owners = BunkerRelays.connectionRelayOwnersFlow().first()
+            assertNull(owners[expiredRelay])
+        } finally {
+            store.delete(key)
+        }
+    }
+
+    @Test
+    fun revertedConnectApprovalPrunesRelaysFromSubscribedRelays() = runBlocking {
+        val revertedRelay = NormalizedRelayUrl("wss://reverted-connect.example.com/")
+        val account = AccountManager.addAccount(KeyPair(), name = "RevertAccount")
+        val store = AmberDesktop.store(account.npub)
+        val clientHex = KeyPair().pubKey.toHexKey()
+        val engine = AmberDesktop.engine
+        val previousPublish = engine.publishReplyEvent
+        val previousDelay = engine.replyRetryInitialDelay
+
+        try {
+            engine.publishReplyEvent = { _, _ -> false }
+            engine.replyRetryInitialDelay = 1.milliseconds
+            val request = PendingBunkerRequest(
+                request = BunkerRequest("revert-1", "connect", arrayOf(account.hexKey, "sec")),
+                type = SignerType.CONNECT,
+                account = account,
+                localKey = clientHex,
+                relays = listOf(revertedRelay),
+                nostrConnectSecret = "sec",
+                appName = "Failed Connect",
+                isNostrConnectUri = true,
+            )
+
+            engine.approve(request, RememberType.ALWAYS, signPolicy = 1).join()
+
+            assertNull(store.lookup.getByKey(clientHex))
+            assertFalse(revertedRelay in engine.subscribedRelays.value)
+        } finally {
+            engine.publishReplyEvent = previousPublish
+            engine.replyRetryInitialDelay = previousDelay
+            store.delete(clientHex)
+            engine.updateFilter()
+        }
     }
 }

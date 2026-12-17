@@ -258,6 +258,7 @@ private fun RouteBody(
     currentRoute: Route,
     selectedApp: String?,
 ) {
+    val scope = rememberCoroutineScope()
     if (selectedApp != null) {
         ApplicationDetailScreen(
             account = account,
@@ -273,7 +274,17 @@ private fun RouteBody(
             onOpenApplication = { UiState.selectedApplication.value = it },
         )
 
-        Route.Relays -> RelaysScreen()
+        Route.Relays -> RelaysScreen(
+            onOpenOwner = { owner ->
+                scope.launch {
+                    if (owner.accountNpub != account.npub) {
+                        Session.switchTo(owner.accountNpub)
+                    }
+                    UiState.currentRoute.value = Route.Applications
+                    UiState.selectedApplication.value = owner.appKey
+                }
+            },
+        )
         Route.Settings -> SettingsScreen(account = account)
     }
 }

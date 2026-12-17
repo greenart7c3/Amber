@@ -1262,4 +1262,6 @@
     <string name="app_icon_color_green">绿色</string>
     <string name="app_icon_color_red">红色</string>
     <string name="app_icon_color_monochrome">单色</string>
+    <string name="connected_app_relays_edit_warning">更改已连接应用的中继器不会自动更新远程应用，除非该应用支持 NIP-46 中继器切换。如果应用停止响应，请删除并重新连接。</string>
+    <string name="active_relay_bunker_proxy">Bunker 代理 · %1$s</string>
 </resources>

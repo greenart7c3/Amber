@@ -1245,4 +1245,6 @@ Android용 모든 Nostr 앱 보기:</string>
     <string name="app_icon_color_green">초록</string>
     <string name="app_icon_color_red">빨강</string>
     <string name="app_icon_color_monochrome">모노크롬</string>
+    <string name="connected_app_relays_edit_warning">연결된 앱의 relay를 변경해도 원격 앱이 NIP-46 relay 전환을 지원하지 않으면 자동으로 업데이트되지 않습니다. 앱이 응답하지 않으면 삭제하고 다시 연결하세요.</string>
+    <string name="active_relay_bunker_proxy">벙커 프록시 · %1$s</string>
 </resources>

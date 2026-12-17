@@ -13,14 +13,18 @@ import com.greenart7c3.nostrsigner.models.TorMode
 import com.greenart7c3.nostrsigner.okhttp.HttpClientManager
 import com.greenart7c3.nostrsigner.service.TorManager
 import com.greenart7c3.nostrsigner.ui.navigation.Route
+import com.greenart7c3.nostrsigner.ui.navigation.routes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal fun isStaticRoute(route: String): Boolean = !route.contains('{') && routes.any { it.route == route }
+
 internal fun startRoute(isExternalRequest: Boolean, pendingRoute: String?, hasRequests: Boolean): String = when {
     isExternalRequest -> Route.IncomingRequest.route
-    pendingRoute != null -> pendingRoute
+    pendingRoute != null && isStaticRoute(pendingRoute) -> pendingRoute
+    pendingRoute != null -> Route.Applications.route
     hasRequests -> Route.IncomingRequest.route
     else -> Route.Applications.route
 }

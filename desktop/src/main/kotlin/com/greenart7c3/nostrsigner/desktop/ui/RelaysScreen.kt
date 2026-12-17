@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.greenart7c3.nostrsigner.commonsui.Res
@@ -60,8 +62,10 @@ import com.greenart7c3.nostrsigner.commonsui.default_relays
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.insecure_relay_warning
 import com.greenart7c3.nostrsigner.commonsui.relays_used_by_connections
+import com.greenart7c3.nostrsigner.desktop.core.AccountsStore
 import com.greenart7c3.nostrsigner.desktop.core.AmberDesktop
 import com.greenart7c3.nostrsigner.desktop.core.BunkerRelays
+import com.greenart7c3.nostrsigner.desktop.core.DesktopRelayOwner
 import com.greenart7c3.nostrsigner.desktop.core.DesktopSettings
 import com.greenart7c3.nostrsigner.desktop.core.LocalRelays
 import com.greenart7c3.nostrsigner.desktop.core.SettingsStore
@@ -71,14 +75,17 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-fun RelaysScreen(modifier: Modifier = Modifier) {
+fun RelaysScreen(
+    onOpenOwner: (DesktopRelayOwner) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val settings by SettingsStore.settings.collectAsState()
-    val available by AmberDesktop.client.availableRelaysFlow().collectAsState()
+    val accounts by AccountsStore.accounts.collectAsState()
+    val available by AmberDesktop.engine.subscribedRelays.collectAsState()
     val connected by AmberDesktop.client.connectedRelaysFlow().collectAsState()
-    val connectionRelays by remember { BunkerRelays.connectionRelaysFlow() }.collectAsState(emptySet())
-    val connectionOnlyRelays = remember(connectionRelays, settings.defaultRelays) {
-        val defaults = settings.normalizedDefaultRelays().toSet()
-        connectionRelays.filterNot { it in defaults }.map { it.url }.sorted()
+    val relayOwners by remember { BunkerRelays.connectionRelayOwnersFlow() }.collectAsState(emptyMap())
+    val connectionOnlyRelays = remember(relayOwners, settings.defaultRelays) {
+        connectionOnlyRelayUrls(relayOwners.keys, settings)
     }
     var newRelay by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(false) }
@@ -103,22 +110,18 @@ fun RelaysScreen(modifier: Modifier = Modifier) {
             onValueChange = { newRelay = it },
             checking = checking,
             onAdd = {
-                submitDefaultRelay(
-                    input = newRelay,
-                    existingRelays = settings.defaultRelays,
-                    scope = scope,
-                    onClearInput = { newRelay = "" },
-                    onCheckingChange = { checking = it },
-                    onFailure = { failedCheck = it },
-                )
+                submitDefaultRelay(newRelay, settings.defaultRelays, scope, { newRelay = "" }, { checking = it }, { failedCheck = it })
             },
         )
         Spacer(Modifier.height(8.dp))
         RelaysList(
             defaultRelays = settings.defaultRelays,
             connectionOnlyRelays = connectionOnlyRelays,
+            relayOwners = relayOwners,
+            hasMultipleAccounts = accounts.size > 1,
             available = available,
             connected = connected,
+            onOpenOwner = onOpenOwner,
             onRemoveDefault = { removeDefaultRelay(it, settings.defaultRelays, scope) },
             modifier = Modifier.weight(1f),
         )
@@ -129,6 +132,14 @@ fun RelaysScreen(modifier: Modifier = Modifier) {
         )
         Spacer(Modifier.height(12.dp))
     }
+}
+
+private fun connectionOnlyRelayUrls(
+    ownedRelays: Set<NormalizedRelayUrl>,
+    settings: DesktopSettings,
+): List<String> {
+    val defaults = settings.normalizedDefaultRelays().toSet()
+    return ownedRelays.filterNot { it in defaults }.map { it.url }.sorted()
 }
 
 @Composable
@@ -169,8 +180,11 @@ private fun DefaultRelayInputRow(
 private fun RelaysList(
     defaultRelays: List<String>,
     connectionOnlyRelays: List<String>,
+    relayOwners: Map<NormalizedRelayUrl, List<DesktopRelayOwner>>,
+    hasMultipleAccounts: Boolean,
     available: Set<NormalizedRelayUrl>,
     connected: Set<NormalizedRelayUrl>,
+    onOpenOwner: (DesktopRelayOwner) -> Unit,
     onRemoveDefault: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -189,7 +203,15 @@ private fun RelaysList(
             }
             items(defaultRelays.size) { index ->
                 val relay = defaultRelays[index]
-                RelayRow(relay, available, connected) {
+                val normalized = normalizeAsciiRelayUrlOrNull(relay)
+                RelayRow(
+                    relay = relay,
+                    available = available,
+                    connected = connected,
+                    owners = normalized?.let { relayOwners[it] }.orEmpty(),
+                    hasMultipleAccounts = hasMultipleAccounts,
+                    onOpenOwner = onOpenOwner,
+                ) {
                     IconButton(onClick = { onRemoveDefault(relay) }) {
                         Icon(Icons.Default.Delete, stringResource(Res.string.d_remove_relay))
                     }
@@ -205,7 +227,16 @@ private fun RelaysList(
                     )
                 }
                 items(connectionOnlyRelays.size) { index ->
-                    RelayRow(connectionOnlyRelays[index], available, connected)
+                    val relay = connectionOnlyRelays[index]
+                    val normalized = normalizeAsciiRelayUrlOrNull(relay)
+                    RelayRow(
+                        relay = relay,
+                        available = available,
+                        connected = connected,
+                        owners = normalized?.let { relayOwners[it] }.orEmpty(),
+                        hasMultipleAccounts = hasMultipleAccounts,
+                        onOpenOwner = onOpenOwner,
+                    )
                     HorizontalDivider()
                 }
             }
@@ -315,24 +346,50 @@ private fun RelayRow(
     relay: String,
     available: Set<NormalizedRelayUrl>,
     connected: Set<NormalizedRelayUrl>,
+    owners: List<DesktopRelayOwner>,
+    hasMultipleAccounts: Boolean,
+    onOpenOwner: (DesktopRelayOwner) -> Unit,
     trailing: @Composable () -> Unit = {},
 ) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(relay, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        if (LocalRelays.isLocal(relay)) {
-            Text(
-                stringResource(Res.string.d_local_relay),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(relay, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            if (LocalRelays.isLocal(relay)) {
+                Text(
+                    stringResource(Res.string.d_local_relay),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            RelayConnectionStatus(normalizeAsciiRelayUrlOrNull(relay), available, connected)
             Spacer(Modifier.width(8.dp))
+            trailing()
         }
-        RelayConnectionStatus(normalizeAsciiRelayUrlOrNull(relay), available, connected)
-        Spacer(Modifier.width(8.dp))
-        trailing()
+        if (owners.isNotEmpty()) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                owners.forEach { owner ->
+                    val label = if (hasMultipleAccounts) "${owner.appName} (${owner.accountLabel})" else owner.appName
+                    AssistChip(
+                        onClick = { onOpenOwner(owner) },
+                        label = {
+                            Text(
+                                text = label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                    )
+                }
+            }
+        }
     }
 }
 

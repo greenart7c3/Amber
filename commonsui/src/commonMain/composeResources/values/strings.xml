@@ -1263,4 +1263,6 @@ What you can do:
     <string name="app_icon_color_green">Green</string>
     <string name="app_icon_color_red">Red</string>
     <string name="app_icon_color_monochrome">Monochrome</string>
+    <string name="connected_app_relays_edit_warning">Changing relays on a connected app does not automatically update the remote app unless it supports NIP-46 relay switching. If the app stops responding, delete it and reconnect.</string>
+    <string name="active_relay_bunker_proxy">Bunker proxy · %1$s</string>
 </resources>

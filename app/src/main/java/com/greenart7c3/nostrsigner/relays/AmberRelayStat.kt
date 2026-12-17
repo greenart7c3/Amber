@@ -35,6 +35,7 @@ import com.greenart7c3.nostrsigner.commonsui.status_detail
 import com.greenart7c3.nostrsigner.commonsui.status_service_description
 import com.greenart7c3.nostrsigner.commonsui.stop_service
 import com.greenart7c3.nostrsigner.data.SettingsStore
+import com.greenart7c3.nostrsigner.service.KillSwitchActions
 import com.greenart7c3.nostrsigner.service.KillSwitchReceiver
 import com.greenart7c3.nostrsigner.service.ReconnectReceiver
 import com.greenart7c3.nostrsigner.service.StopServiceReceiver
@@ -46,9 +47,12 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
@@ -59,10 +63,20 @@ class AmberRelayStats(
     private val settingsStore: SettingsStore,
     private val relayStats: RelayStats,
     private val scope: CoroutineScope,
+    private val availableRelays: Flow<Set<NormalizedRelayUrl>> = client.availableRelaysFlow(),
+    private val killSwitchFlow: Flow<Boolean> = flow {
+        emit(settingsStore.settings.killSwitch.value)
+        emitAll(KillSwitchActions.updates())
+    },
 ) {
-    var oldMessage = ""
-    var available = emptySet<NormalizedRelayUrl>()
-    var connected = emptySet<NormalizedRelayUrl>()
+    private val signatureLock = Any()
+    private var oldNotificationSignature = ""
+
+    @Volatile
+    private var available = emptySet<NormalizedRelayUrl>()
+
+    @Volatile
+    private var connected = emptySet<NormalizedRelayUrl>()
 
     @Suppress("NoComments")
     // Android NotificationManager sheds updates past ~5/sec, freezing stale text during bursts.
@@ -72,20 +86,23 @@ class AmberRelayStats(
     )
 
     @OptIn(FlowPreview::class)
-    val relayStatus = combine(client.availableRelaysFlow(), client.connectedRelaysFlow()) { available, connected ->
-        available to connected
+    val relayStatus = combine(availableRelays, client.connectedRelaysFlow(), killSwitchFlow) { avail, conn, _ ->
+        avail to (conn intersect avail)
     }.debounce(300.milliseconds).onEach {
         this.available = it.first
         this.connected = it.second
-        notifyRelayStatus()
+        notifyRelayStatus(it.first, it.second)
     }
 
-    private fun notifyRelayStatus() {
+    private fun notifyRelayStatus(
+        availableRelays: Set<NormalizedRelayUrl>,
+        connectedRelays: Set<NormalizedRelayUrl>,
+    ) {
         val notificationManager = NotificationManagerCompat.from(appContext)
         if (ActivityCompat.checkSelfPermission(appContext, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
             createNotification(
-                client.connectedRelaysFlow().value,
-                client.availableRelaysFlow().value,
+                connectedRelays,
+                availableRelays,
                 false,
             )?.let { notification ->
                 AmberLog.d(Amber.TAG, "updateNotification")
@@ -131,14 +148,11 @@ class AmberRelayStats(
         notificationManager.createNotificationChannel(statusChannel)
 
         scope.launch {
-            client.availableRelaysFlow().debounce(300.milliseconds).collect {
-                available = it
-                updateNotification()
-            }
-        }
-        scope.launch {
-            client.connectedRelaysFlow().debounce(300.milliseconds).collect {
-                connected = it
+            combine(availableRelays, client.connectedRelaysFlow(), killSwitchFlow) { avail, conn, _ ->
+                avail to (conn intersect avail)
+            }.debounce(300.milliseconds).collect { (avail, conn) ->
+                available = avail
+                connected = conn
                 updateNotification()
             }
         }
@@ -203,17 +217,29 @@ class AmberRelayStats(
         available: Set<NormalizedRelayUrl>,
         forceCreate: Boolean,
     ): Notification? {
-        if (available.isEmpty() && connected.isEmpty() && !settingsStore.settings.killSwitch.value) {
+        val killSwitch = settingsStore.settings.killSwitch.value
+        if (available.isEmpty() && connected.isEmpty() && !killSwitch) {
             removeShownStatusNotification()
             return null
         }
         val message = statusMessage(connected, available)
-        if (message == oldMessage && oldMessage.isNotBlank() && !forceCreate) return null
-        this.oldMessage = message
+        val signature = notificationSignature(connected.size, available.size, killSwitch, message)
+        val shouldBuild = synchronized(signatureLock) {
+            if (signature == oldNotificationSignature && oldNotificationSignature.isNotBlank() && !forceCreate) {
+                false
+            } else {
+                oldNotificationSignature = signature
+                true
+            }
+        }
+        if (!shouldBuild) return null
         return buildStatusNotification(connected, available, message)
     }
 
     private fun removeShownStatusNotification() {
+        synchronized(signatureLock) {
+            oldNotificationSignature = ""
+        }
         AmberLog.d(Amber.TAG, "No relays available, removing relay notification")
         val notificationManager = NotificationManagerCompat.from(appContext)
         notificationManager.cancel(2)
@@ -345,3 +371,10 @@ class AmberRelayStat(
         failed++
     }
 }
+
+internal fun notificationSignature(
+    connectedCount: Int,
+    availableCount: Int,
+    killSwitch: Boolean,
+    message: String,
+): String = "$connectedCount/$availableCount/$killSwitch/$message"

@@ -20,11 +20,6 @@
  */
 package com.greenart7c3.nostrsigner.service.crashreports
 
-import android.content.Context
-import com.greenart7c3.nostrsigner.AmberLog
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
-
 class UnexpectedCrashSaver(
     val cache: CrashReportCache,
 ) : Thread.UncaughtExceptionHandler {
@@ -41,15 +36,8 @@ class UnexpectedCrashSaver(
     }
 
     companion object {
-        fun install(
-            context: Context,
-            cache: CrashReportCache,
-            scope: CoroutineScope,
-        ) {
+        fun install(cache: CrashReportCache) {
             Thread.setDefaultUncaughtExceptionHandler(UnexpectedCrashSaver(cache))
-            scope.launch {
-                ExitReasons.detect(context).forEach { AmberLog.w("ExitReasons", it) }
-            }
         }
     }
 }

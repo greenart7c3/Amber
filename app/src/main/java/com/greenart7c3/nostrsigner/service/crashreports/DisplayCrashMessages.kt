@@ -39,12 +39,7 @@ fun DisplayCrashMessages(
 ) {
     LaunchedEffect(account) {
         withContext(Dispatchers.IO) {
-            val exceptions = CrashReportCache(appContext).loadAndDelete()
-            val exits = pendingExitRecords(appContext, exceptionReportHasDeviceTable = !exceptions.isNullOrBlank())
-            val stack = listOfNotNull(exceptions, exits)
-                .filter { it.isNotBlank() }
-                .joinToString("\n\n")
-                .ifBlank { null }
+            val stack = CrashReportCache(appContext).loadAndDelete()?.takeIf { it.isNotBlank() }
             if (stack != null) {
                 pendingReports.pendingCrashReport = stack
                 withContext(Dispatchers.Main) {
@@ -53,12 +48,4 @@ fun DisplayCrashMessages(
             }
         }
     }
-}
-
-private fun pendingExitRecords(appContext: Context, exceptionReportHasDeviceTable: Boolean): String? = detectBeforeReadingPendingExits(appContext)?.takeIf { it.isNotBlank() }
-    ?.let { if (exceptionReportHasDeviceTable) it else ReportAssembler().buildExitReport(it) }
-
-private fun detectBeforeReadingPendingExits(appContext: Context): String? {
-    ExitReasons.detect(appContext)
-    return ExitReasons.pending(appContext)
 }

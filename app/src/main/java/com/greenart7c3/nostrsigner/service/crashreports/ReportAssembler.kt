@@ -32,11 +32,6 @@ class ReportAssembler {
         appendMemory()
     }
 
-    fun buildExitReport(exits: String): String = buildString {
-        appendVersionTitleAndDeviceTable("Abnormal exit")
-        appendLine(exits)
-    }
-
     private fun StringBuilder.appendVersionTitleAndDeviceTable(title: String) {
         append(title)
         append(": ")

@@ -63,7 +63,7 @@ class Amber :
     SettingsStore {
     private var mainActivityRef: WeakReference<AppCompatActivity?>? = null
     val crashReportCache: CrashReportCache by lazy { CrashReportCache(this.applicationContext) }
-    val pendingReports = AppPendingReports(this)
+    val pendingReports = AppPendingReports()
 
     fun setMainActivity(activity: AppCompatActivity?) {
         AmberLog.d(TAG, "Setting main activity ref to $activity")
@@ -258,7 +258,7 @@ class Amber :
         }
         attachRelayListeners()
         trampolineWarmup.ensureWarm()
-        UnexpectedCrashSaver.install(this, crashReportCache, applicationIOScope)
+        UnexpectedCrashSaver.install(crashReportCache)
 
         buildImageLoaderOffMainThread()
         loadTimeZoneDataOffMainThread()

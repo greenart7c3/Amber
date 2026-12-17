@@ -1,18 +1,14 @@
 package com.greenart7c3.nostrsigner.service.crashreports
 
-import android.content.Context
 import com.greenart7c3.nostrsigner.data.PendingReports
 import kotlinx.coroutines.flow.MutableStateFlow
 
-class AppPendingReports(
-    private val appContext: Context,
-) : PendingReports {
+class AppPendingReports : PendingReports {
     override var pendingCrashReport: String? = null
 
     override val pendingTranslationReport = MutableStateFlow<String?>(null)
 
     override fun clearPendingCrashReport() {
         pendingCrashReport = null
-        ExitReasons.clearPending(appContext)
     }
 }

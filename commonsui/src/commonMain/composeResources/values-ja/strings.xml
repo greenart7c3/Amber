@@ -1251,4 +1251,22 @@ Android 向け Nostr アプリをすべて見つけるには</string>
     <string name="bunker_proxy_connecting">バンカーに接続中…</string>
     <string name="bunker_proxy_generate_explanation">バンカーでこの URI を開き、Amber がプロキシとして動作することを許可してください。バンカー側で承認したら、ここに戻って「接続を待機」をタップしてください。</string>
     <string name="bunker_proxy_wait_for_connect">接続を待機</string>
+    <string name="app_icon">アプリアイコン</string>
+    <string name="app_icon_style">スタイル</string>
+    <string name="app_icon_color">カラー</string>
+    <string name="app_icon_apply">アイコンを適用</string>
+    <string name="app_icon_applied">アプリアイコンを更新しました</string>
+    <string name="app_icon_note">ランチャーにアイコンが反映されるまで少し時間がかかる場合があります。</string>
+    <string name="app_icon_style_default">デフォルト</string>
+    <string name="app_icon_style_classic">クラシック</string>
+    <string name="app_icon_style_silver">シルバー</string>
+    <string name="app_icon_style_dark">ダーク</string>
+    <string name="app_icon_style_filled">塗りつぶし</string>
+    <string name="app_icon_style_key">キー</string>
+    <string name="app_icon_color_amber">アンバー</string>
+    <string name="app_icon_color_purple">パープル</string>
+    <string name="app_icon_color_blue">ブルー</string>
+    <string name="app_icon_color_green">グリーン</string>
+    <string name="app_icon_color_red">レッド</string>
+    <string name="app_icon_color_monochrome">モノクロ</string>
 </resources>

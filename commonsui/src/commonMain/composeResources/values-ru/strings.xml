@@ -1230,4 +1230,22 @@
     <string name="bunker_proxy_connecting">Подключение к бункеру…</string>
     <string name="bunker_proxy_generate_explanation">Откройте этот URI в своём бункере, чтобы разрешить Amber работать в качестве прокси. После подтверждения в бункере вернитесь сюда и нажмите «Ждать подключения».</string>
     <string name="bunker_proxy_wait_for_connect">Ждать подключения</string>
+    <string name="app_icon">Значок приложения</string>
+    <string name="app_icon_style">Стиль</string>
+    <string name="app_icon_color">Цвет</string>
+    <string name="app_icon_apply">Применить значок</string>
+    <string name="app_icon_applied">Значок приложения обновлён</string>
+    <string name="app_icon_note">Обновление значка в лаунчере может занять несколько секунд.</string>
+    <string name="app_icon_style_default">По умолчанию</string>
+    <string name="app_icon_style_classic">Классический</string>
+    <string name="app_icon_style_silver">Серебряный</string>
+    <string name="app_icon_style_dark">Тёмный</string>
+    <string name="app_icon_style_filled">Сплошной</string>
+    <string name="app_icon_style_key">Ключ</string>
+    <string name="app_icon_color_amber">Янтарный</string>
+    <string name="app_icon_color_purple">Фиолетовый</string>
+    <string name="app_icon_color_blue">Синий</string>
+    <string name="app_icon_color_green">Зелёный</string>
+    <string name="app_icon_color_red">Красный</string>
+    <string name="app_icon_color_monochrome">Монохромный</string>
 </resources>

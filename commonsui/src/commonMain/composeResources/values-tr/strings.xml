@@ -1228,4 +1228,22 @@ Yapabilecekleriniz:
     <string name="bunker_proxy_connecting">Bunker sunucusuna bağlanılıyor…</string>
     <string name="bunker_proxy_generate_explanation">Amber uygulamasına proxy olarak hareket etme yetkisi vermek için bu URI adresini bunker uygulamanızda açın. Bunker tarafında onayladıktan sonra buraya dönün ve “Bağlantıyı bekle” seçeneğine dokunun.</string>
     <string name="bunker_proxy_wait_for_connect">Bağlantıyı bekle</string>
+    <string name="app_icon">Uygulama simgesi</string>
+    <string name="app_icon_style">Stil</string>
+    <string name="app_icon_color">Renk</string>
+    <string name="app_icon_apply">Simgeyi uygula</string>
+    <string name="app_icon_applied">Uygulama simgesi güncellendi</string>
+    <string name="app_icon_note">Başlatıcınızın simgeyi güncellemesi birkaç saniye sürebilir.</string>
+    <string name="app_icon_style_default">Varsayılan</string>
+    <string name="app_icon_style_classic">Klasik</string>
+    <string name="app_icon_style_silver">Gümüş</string>
+    <string name="app_icon_style_dark">Koyu</string>
+    <string name="app_icon_style_filled">Dolgulu</string>
+    <string name="app_icon_style_key">Anahtar</string>
+    <string name="app_icon_color_amber">Kehribar</string>
+    <string name="app_icon_color_purple">Mor</string>
+    <string name="app_icon_color_blue">Mavi</string>
+    <string name="app_icon_color_green">Yeşil</string>
+    <string name="app_icon_color_red">Kırmızı</string>
+    <string name="app_icon_color_monochrome">Tek renk</string>
 </resources>

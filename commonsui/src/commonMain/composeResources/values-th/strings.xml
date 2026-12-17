@@ -1251,4 +1251,22 @@
     <string name="bunker_proxy_connecting">กำลังเชื่อมต่อกับบังเกอร์…</string>
     <string name="bunker_proxy_generate_explanation">เปิด URI นี้ในบังเกอร์ของคุณเพื่ออนุญาตให้ Amber ทำหน้าที่เป็นพร็อกซี เมื่อคุณอนุมัติในบังเกอร์แล้ว ให้กลับมาที่นี่และแตะ “รอการเชื่อมต่อ”</string>
     <string name="bunker_proxy_wait_for_connect">รอการเชื่อมต่อ</string>
+    <string name="app_icon">ไอคอนแอป</string>
+    <string name="app_icon_style">รูปแบบ</string>
+    <string name="app_icon_color">สี</string>
+    <string name="app_icon_apply">ใช้ไอคอน</string>
+    <string name="app_icon_applied">อัปเดตไอคอนแอปแล้ว</string>
+    <string name="app_icon_note">ตัวเรียกใช้งานอาจใช้เวลาสักครู่ในการอัปเดตไอคอน</string>
+    <string name="app_icon_style_default">ค่าเริ่มต้น</string>
+    <string name="app_icon_style_classic">คลาสสิก</string>
+    <string name="app_icon_style_silver">เงิน</string>
+    <string name="app_icon_style_dark">มืด</string>
+    <string name="app_icon_style_filled">สีทึบ</string>
+    <string name="app_icon_style_key">กุญแจ</string>
+    <string name="app_icon_color_amber">อำพัน</string>
+    <string name="app_icon_color_purple">ม่วง</string>
+    <string name="app_icon_color_blue">น้ำเงิน</string>
+    <string name="app_icon_color_green">เขียว</string>
+    <string name="app_icon_color_red">แดง</string>
+    <string name="app_icon_color_monochrome">โมโนโครม</string>
 </resources>

@@ -27,11 +27,12 @@ object LauncherShortcuts {
     }
 
     private fun addApplication(context: Context): ShortcutInfoCompat = ShortcutInfoCompat.Builder(context, ADD_APPLICATION_ID)
+        .setActivity(AppIconManager.activeComponentName(context))
         .setShortLabel(getStringBlocking(Res.string.shortcut_add_application))
         .setLongLabel(getStringBlocking(Res.string.add_a_new_application))
         .setIcon(IconCompat.createWithResource(context, R.drawable.ic_shortcut_add_application))
         .setIntent(
-            Intent(context, MainActivity::class.java)
+            Intent(context, AmberMainActivity::class.java)
                 .setAction(Intent.ACTION_VIEW)
                 .putExtra("route", Route.NewApplication.route)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),

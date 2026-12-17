@@ -50,6 +50,8 @@ internal enum class SettingsKeys(val key: String) {
     HISTORY_RETENTION("history_retention"),
     TRUST_SCORE_ENABLED("trust_score_enabled_v2"),
     THEME_MODE("theme_mode"),
+    APP_ICON_STYLE("app_icon_style"),
+    APP_ICON_COLOR("app_icon_color"),
     SORT_APPLICATIONS_ALPHABETICALLY("sort_applications_alphabetically"),
     LOCAL_BUNKER_SERVER("local_bunker_server"),
     LOCAL_BUNKER_PORT("local_bunker_port"),

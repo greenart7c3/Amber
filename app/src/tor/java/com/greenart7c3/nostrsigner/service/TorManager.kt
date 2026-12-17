@@ -13,7 +13,7 @@ import androidx.core.app.NotificationChannelGroupCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.greenart7c3.nostrsigner.AmberLog
-import com.greenart7c3.nostrsigner.MainActivity
+import com.greenart7c3.nostrsigner.AmberMainActivity
 import com.greenart7c3.nostrsigner.R
 import com.greenart7c3.nostrsigner.common.tor.TorSocksAuthenticator
 import com.greenart7c3.nostrsigner.commonsui.Res
@@ -138,7 +138,7 @@ object TorManager {
     private fun showNotification(text: String, progress: Int? = null, ongoing: Boolean = true) {
         val ctx = appContext ?: return
         if (ActivityCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-        val contentIntent = Intent(ctx, MainActivity::class.java)
+        val contentIntent = Intent(ctx, AmberMainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val pendingIntent = PendingIntent.getActivity(ctx, TOR_CONTENT_REQUEST_CODE, contentIntent, PendingIntent.FLAG_IMMUTABLE)
         val restartIntent = Intent(ctx, TorRestartReceiver::class.java)

@@ -2,6 +2,9 @@ package com.greenart7c3.nostrsigner
 
 import android.content.Context
 import androidx.core.content.edit
+import com.greenart7c3.nostrsigner.models.AppIconColor
+import com.greenart7c3.nostrsigner.models.AppIconSelection
+import com.greenart7c3.nostrsigner.models.AppIconStyle
 import com.greenart7c3.nostrsigner.models.ThemeMode
 
 object DevicePreferences {
@@ -29,6 +32,20 @@ object DevicePreferences {
             }
         }
         LocalPreferences.settingsStore.themeMode.value = mode
+    }
+
+    fun getAppIcon(context: Context): AppIconSelection = AppIconSelection(
+        style = appPreferences(context).enumOr(SettingsKeys.APP_ICON_STYLE, AppIconStyle.DEFAULT),
+        color = appPreferences(context).enumOr(SettingsKeys.APP_ICON_COLOR, AppIconColor.AMBER),
+    )
+
+    fun updateAppIcon(context: Context, selection: AppIconSelection) {
+        appPreferences(context).edit {
+            apply {
+                putString(SettingsKeys.APP_ICON_STYLE.key, selection.style.name)
+                putString(SettingsKeys.APP_ICON_COLOR.key, selection.color.name)
+            }
+        }
     }
 
     fun getBatteryOptimization(context: Context): Boolean = appPreferences(context).getBoolean(SettingsKeys.BATERRY_OPTIMIZATION.key, false)

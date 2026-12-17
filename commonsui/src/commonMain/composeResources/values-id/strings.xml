@@ -1227,4 +1227,22 @@ Yang dapat Anda lakukan:
     <string name="bunker_proxy_connecting">Menghubungkan ke bunker…</string>
     <string name="bunker_proxy_generate_explanation">Buka URI ini di bunker Anda untuk mengizinkan Amber bertindak sebagai proksinya. Setelah Anda menyetujui di bunker, kembali ke sini dan ketuk “Tunggu koneksi”.</string>
     <string name="bunker_proxy_wait_for_connect">Tunggu koneksi</string>
+    <string name="app_icon">Ikon aplikasi</string>
+    <string name="app_icon_style">Gaya</string>
+    <string name="app_icon_color">Warna</string>
+    <string name="app_icon_apply">Terapkan ikon</string>
+    <string name="app_icon_applied">Ikon aplikasi diperbarui</string>
+    <string name="app_icon_note">Peluncur Anda mungkin memerlukan beberapa saat untuk memperbarui ikon.</string>
+    <string name="app_icon_style_default">Bawaan</string>
+    <string name="app_icon_style_classic">Klasik</string>
+    <string name="app_icon_style_silver">Perak</string>
+    <string name="app_icon_style_dark">Gelap</string>
+    <string name="app_icon_style_filled">Penuh</string>
+    <string name="app_icon_style_key">Kunci</string>
+    <string name="app_icon_color_amber">Amber</string>
+    <string name="app_icon_color_purple">Ungu</string>
+    <string name="app_icon_color_blue">Biru</string>
+    <string name="app_icon_color_green">Hijau</string>
+    <string name="app_icon_color_red">Merah</string>
+    <string name="app_icon_color_monochrome">Monokrom</string>
 </resources>

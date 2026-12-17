@@ -14,8 +14,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.greenart7c3.nostrsigner.Amber
 import com.greenart7c3.nostrsigner.AmberLog
+import com.greenart7c3.nostrsigner.AmberMainActivity
 import com.greenart7c3.nostrsigner.BuildFlavorChecker
-import com.greenart7c3.nostrsigner.MainActivity
 import com.greenart7c3.nostrsigner.R
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.amber_is_running_in_background
@@ -152,7 +152,7 @@ class AmberRelayStats(
     private val innerCache = mutableMapOf<NormalizedRelayUrl, AmberRelayStat>()
 
     fun createForegroundNotification(): Notification {
-        val contentIntent = Intent(appContext, MainActivity::class.java)
+        val contentIntent = Intent(appContext, AmberMainActivity::class.java)
         contentIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val contentPendingIntent =
             PendingIntent.getActivity(
@@ -254,7 +254,7 @@ class AmberRelayStats(
         available: Set<NormalizedRelayUrl>,
         message: String,
     ): Notification {
-        val contentIntent = Intent(appContext, MainActivity::class.java)
+        val contentIntent = Intent(appContext, AmberMainActivity::class.java)
         contentIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val contentPendingIntent =
             PendingIntent.getActivity(

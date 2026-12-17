@@ -1229,4 +1229,22 @@ Ce que vous pouvez faire :
     <string name="bunker_proxy_connecting">Connexion au bunker…</string>
     <string name="bunker_proxy_generate_explanation">Ouvrez cette URI dans votre bunker pour autoriser Amber à agir comme proxy. Une fois approuvée dans le bunker, revenez ici et appuyez sur « Attendre la connexion ».</string>
     <string name="bunker_proxy_wait_for_connect">Attendre la connexion</string>
+    <string name="app_icon">Icône de l'application</string>
+    <string name="app_icon_style">Style</string>
+    <string name="app_icon_color">Couleur</string>
+    <string name="app_icon_apply">Appliquer l'icône</string>
+    <string name="app_icon_applied">Icône de l'application mise à jour</string>
+    <string name="app_icon_note">Votre lanceur peut prendre un moment pour mettre à jour l'icône.</string>
+    <string name="app_icon_style_default">Par défaut</string>
+    <string name="app_icon_style_classic">Classique</string>
+    <string name="app_icon_style_silver">Argent</string>
+    <string name="app_icon_style_dark">Sombre</string>
+    <string name="app_icon_style_filled">Plein</string>
+    <string name="app_icon_style_key">Clé</string>
+    <string name="app_icon_color_amber">Ambre</string>
+    <string name="app_icon_color_purple">Violet</string>
+    <string name="app_icon_color_blue">Bleu</string>
+    <string name="app_icon_color_green">Vert</string>
+    <string name="app_icon_color_red">Rouge</string>
+    <string name="app_icon_color_monochrome">Monochrome</string>
 </resources>

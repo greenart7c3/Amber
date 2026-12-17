@@ -1244,4 +1244,22 @@
     <string name="bunker_proxy_connecting">正在连接到 Bunker…</string>
     <string name="bunker_proxy_generate_explanation">在您的 Bunker 中打开此 URI 以授权 Amber 作为其代理。在 Bunker 中批准后，返回此处并点击“等待连接”。</string>
     <string name="bunker_proxy_wait_for_connect">等待连接</string>
+    <string name="app_icon">应用图标</string>
+    <string name="app_icon_style">样式</string>
+    <string name="app_icon_color">颜色</string>
+    <string name="app_icon_apply">应用此图标</string>
+    <string name="app_icon_applied">应用图标已更新</string>
+    <string name="app_icon_note">启动器可能需要片刻才会更新图标。</string>
+    <string name="app_icon_style_default">默认</string>
+    <string name="app_icon_style_classic">经典</string>
+    <string name="app_icon_style_silver">银色</string>
+    <string name="app_icon_style_dark">深色</string>
+    <string name="app_icon_style_filled">纯色</string>
+    <string name="app_icon_style_key">密钥</string>
+    <string name="app_icon_color_amber">琥珀</string>
+    <string name="app_icon_color_purple">紫色</string>
+    <string name="app_icon_color_blue">蓝色</string>
+    <string name="app_icon_color_green">绿色</string>
+    <string name="app_icon_color_red">红色</string>
+    <string name="app_icon_color_monochrome">单色</string>
 </resources>

@@ -4,6 +4,7 @@ import android.content.Context
 import com.greenart7c3.nostrsigner.AccountInfo
 import com.greenart7c3.nostrsigner.AccountPreferences
 import com.greenart7c3.nostrsigner.AmberLog
+import com.greenart7c3.nostrsigner.AppIconManager
 import com.greenart7c3.nostrsigner.LocalPreferences
 import com.greenart7c3.nostrsigner.SavedAccounts
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
@@ -13,6 +14,9 @@ import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.database.HistoryDao
 import com.greenart7c3.nostrsigner.database.LogCleanupDao
 import com.greenart7c3.nostrsigner.models.AmberSettings
+import com.greenart7c3.nostrsigner.models.AppIconColor
+import com.greenart7c3.nostrsigner.models.AppIconSelection
+import com.greenart7c3.nostrsigner.models.AppIconStyle
 import com.greenart7c3.nostrsigner.models.ThemeMode
 import com.greenart7c3.nostrsigner.models.TorMode
 import io.mockk.coEvery
@@ -62,11 +66,12 @@ class SettingsViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(Dispatchers.Unconfined)
-        mockkObject(LocalPreferences, SavedAccounts, AccountPreferences, AmberLog)
+        mockkObject(LocalPreferences, SavedAccounts, AccountPreferences, AmberLog, AppIconManager)
         LocalPreferences.install(settingsStore, accountRepository)
         mockkStatic("com.greenart7c3.nostrsigner.commonsui.StringsKt")
         every { getStringBlocking(any(), *anyVararg()) } returns ""
         every { AmberLog.d(any(), any<String>()) } returns Unit
+        every { AppIconManager.currentSelection(any()) } returns AppIconSelection.DEFAULT
         every { SavedAccounts.all(any()) } returns listOf(AccountInfo("npub-a", true), AccountInfo("npub-b", true))
         updateTorModeStoresTheModeAndReloadsTheSettings()
         coEvery { historyDao.deleteOldHistory(any()) } returns 1
@@ -135,6 +140,17 @@ class SettingsViewModelTest {
         assertTrue(refreshed.killSwitch)
         settingsStore.settings.killSwitch.value = false
         assertFalse(viewModel.awaitState { !it.killSwitch }.killSwitch)
+    }
+
+    @Test
+    fun `refresh updates appIcon from AppIconManager`() {
+        val viewModel = newViewModel()
+        val updated = AppIconSelection(AppIconStyle.DARK, AppIconColor.PURPLE)
+        every { AppIconManager.currentSelection(appContext) } returns updated
+
+        viewModel.refresh()
+
+        assertEquals(updated, viewModel.awaitState { it.appIcon == updated }.appIcon)
     }
 
     private fun SettingsViewModel.awaitState(predicate: (SettingsUiState) -> Boolean): SettingsUiState = runBlocking {

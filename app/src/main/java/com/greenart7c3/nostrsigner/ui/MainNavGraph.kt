@@ -255,6 +255,7 @@ internal fun NavGraphBuilder.applicationDestinations(layout: MainLayout, account
 
 internal fun NavGraphBuilder.securityDestinations(layout: MainLayout, account: Account, navController: NavHostControllerWrapper) {
     composable(Route.Language.route) { LanguageScreen(modifier = Modifier.fixedScreen(layout)) }
+    composable(Route.AppIcon.route) { AppIconScreen(modifier = Modifier.scrollingScreen(layout, rememberScrollState())) }
     composable(Route.SignPolicy.route) {
         SignPolicySettingsScreen(modifier = Modifier.scrollingScreen(layout, rememberScrollState()), account = account, navController = navController.navController)
     }

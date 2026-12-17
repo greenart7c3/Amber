@@ -32,11 +32,11 @@ import kotlinx.collections.immutable.persistentListOf
 
 fun Intent.isLaunchFromHistory(): Boolean = this.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY
 
-class MainActivity : AppCompatActivity() {
+class AmberMainActivity : AppCompatActivity() {
     lateinit var mainViewModel: MainViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        AmberLog.d(Amber.TAG, "onCreate MainActivity")
+        AmberLog.d(Amber.TAG, "onCreate AmberMainActivity")
         Amber.isAppInForeground = true
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -94,13 +94,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
-        AmberLog.d(Amber.TAG, "onPause MainActivity")
+        AmberLog.d(Amber.TAG, "onPause AmberMainActivity")
         Amber.isAppInForeground = false
         super.onPause()
     }
 
     override fun onResume() {
-        AmberLog.d(Amber.TAG, "onResume MainActivity")
+        AmberLog.d(Amber.TAG, "onResume AmberMainActivity")
         Amber.isAppInForeground = true
         amber.setMainActivity(this)
         amber.startService()

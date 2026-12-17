@@ -320,7 +320,7 @@ class ArchitectureTest {
         val databaseInUi = emptySet<String>()
 
         val contextAmberUsers = setOf(
-            "MainActivity.kt",
+            "AmberMainActivity.kt",
             "service/BackupApplicationsWorker.kt",
             "service/BootReceiver.kt",
             "service/ClearLogsWorker.kt",

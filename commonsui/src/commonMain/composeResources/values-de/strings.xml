@@ -1228,4 +1228,22 @@ Was du tun kannst:
     <string name="bunker_proxy_connecting">Verbinde mit Bunker…</string>
     <string name="bunker_proxy_generate_explanation">Öffne diese URI in deinem Bunker, um Amber als Proxy dafür zu autorisieren. Sobald du im Bunker zugestimmt hast, kehre hierher zurück und tippe auf „Auf Verbindung warten“.</string>
     <string name="bunker_proxy_wait_for_connect">Auf Verbindung warten</string>
+    <string name="app_icon">App-Symbol</string>
+    <string name="app_icon_style">Stil</string>
+    <string name="app_icon_color">Farbe</string>
+    <string name="app_icon_apply">Symbol anwenden</string>
+    <string name="app_icon_applied">App-Symbol aktualisiert</string>
+    <string name="app_icon_note">Dein Launcher braucht möglicherweise einen Moment, um das Symbol zu aktualisieren.</string>
+    <string name="app_icon_style_default">Standard</string>
+    <string name="app_icon_style_classic">Klassisch</string>
+    <string name="app_icon_style_silver">Silber</string>
+    <string name="app_icon_style_dark">Dunkel</string>
+    <string name="app_icon_style_filled">Gefüllt</string>
+    <string name="app_icon_style_key">Schlüssel</string>
+    <string name="app_icon_color_amber">Bernstein</string>
+    <string name="app_icon_color_purple">Lila</string>
+    <string name="app_icon_color_blue">Blau</string>
+    <string name="app_icon_color_green">Grün</string>
+    <string name="app_icon_color_red">Rot</string>
+    <string name="app_icon_color_monochrome">Monochrom</string>
 </resources>

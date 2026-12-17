@@ -10,6 +10,7 @@ import com.greenart7c3.nostrsigner.commonsui.activities
 import com.greenart7c3.nostrsigner.commonsui.activity_title
 import com.greenart7c3.nostrsigner.commonsui.add_a_new_application
 import com.greenart7c3.nostrsigner.commonsui.add_a_nsecbunker
+import com.greenart7c3.nostrsigner.commonsui.app_icon
 import com.greenart7c3.nostrsigner.commonsui.applications
 import com.greenart7c3.nostrsigner.commonsui.applications_backup
 import com.greenart7c3.nostrsigner.commonsui.auth_whitelist
@@ -114,6 +115,12 @@ sealed class Route(
     data object Language : Route(
         titleResId = Res.string.language,
         route = "Language",
+        icon = R.drawable.settings,
+    )
+
+    data object AppIcon : Route(
+        titleResId = Res.string.app_icon,
+        route = "AppIcon",
         icon = R.drawable.settings,
     )
 
@@ -274,6 +281,7 @@ val routes = listOf(
     Route.Logs,
     Route.ActiveRelays,
     Route.Language,
+    Route.AppIcon,
     Route.DefaultRelays,
     Route.SignPolicy,
     Route.Security,

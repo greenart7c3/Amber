@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.greenart7c3.nostrsigner.Amber
 import com.greenart7c3.nostrsigner.AmberLog
+import com.greenart7c3.nostrsigner.AppIconManager
 import com.greenart7c3.nostrsigner.DevicePreferences
 import com.greenart7c3.nostrsigner.LocalPreferences
 import com.greenart7c3.nostrsigner.SavedAccounts
@@ -19,6 +20,7 @@ import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.data.RelayClient
 import com.greenart7c3.nostrsigner.data.SettingsStore
+import com.greenart7c3.nostrsigner.models.AppIconSelection
 import com.greenart7c3.nostrsigner.models.ThemeMode
 import com.greenart7c3.nostrsigner.models.TorMode
 import com.greenart7c3.nostrsigner.service.KillSwitchReceiver
@@ -47,6 +49,7 @@ data class SettingsUiState(
     val torMode: TorMode,
     val killSwitch: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val appIcon: AppIconSelection = AppIconSelection.DEFAULT,
     val canUpdate: Boolean = false,
     val availableVersion: String? = null,
     val isLoading: Boolean = true,
@@ -88,7 +91,8 @@ class SettingsViewModel(
     init {
         viewModelScope.launch(Dispatchers.IO) {
             val size = databaseSizeMb()
-            _state.update { it.copy(databaseSizeMb = size, isLoading = false) }
+            val appIcon = AppIconManager.currentSelection(appContext)
+            _state.update { it.copy(databaseSizeMb = size, appIcon = appIcon, isLoading = false) }
         }
     }
 
@@ -97,7 +101,8 @@ class SettingsViewModel(
         _state.update { it.copy(torMode = settingsStore.settings.torMode) }
         viewModelScope.launch(Dispatchers.IO) {
             val size = databaseSizeMb()
-            _state.update { it.copy(databaseSizeMb = size) }
+            val appIcon = AppIconManager.currentSelection(appContext)
+            _state.update { it.copy(databaseSizeMb = size, appIcon = appIcon) }
         }
     }
 

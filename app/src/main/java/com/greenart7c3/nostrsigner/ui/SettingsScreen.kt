@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Draw
@@ -71,6 +72,7 @@ import com.greenart7c3.nostrsigner.R
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.always
 import com.greenart7c3.nostrsigner.commonsui.amber_github_uri
+import com.greenart7c3.nostrsigner.commonsui.app_icon
 import com.greenart7c3.nostrsigner.commonsui.applications_backup
 import com.greenart7c3.nostrsigner.commonsui.applications_backup_subtitle
 import com.greenart7c3.nostrsigner.commonsui.auth_whitelist
@@ -132,6 +134,7 @@ import com.greenart7c3.nostrsigner.commonsui.update_settings
 import com.greenart7c3.nostrsigner.commonsui.update_settings_subtitle
 import com.greenart7c3.nostrsigner.commonsui.yes
 import com.greenart7c3.nostrsigner.models.Account
+import com.greenart7c3.nostrsigner.models.AppIconSelection
 import com.greenart7c3.nostrsigner.models.ThemeMode
 import com.greenart7c3.nostrsigner.models.TorMode
 import com.greenart7c3.nostrsigner.ui.components.AmberButton
@@ -233,7 +236,12 @@ private fun SettingsContent(
             )
             ServiceSection(onNav)
         }
-        GeneralSection(themeMode = state.themeMode, onNav = onNav, onThemeClick = { themeDialog = true })
+        GeneralSection(
+            themeMode = state.themeMode,
+            appIcon = state.appIcon,
+            onNav = onNav,
+            onThemeClick = { themeDialog = true },
+        )
         HelpSection(state = state, onNav = onNav)
         Spacer(modifier = Modifier.weight(1f))
         DatabaseFooter(databaseSizeMb = state.databaseSizeMb, onClearOldEntries = onClearOldEntries)
@@ -329,6 +337,7 @@ private fun ServiceSection(onNav: (String) -> Unit, modifier: Modifier = Modifie
 @Composable
 private fun GeneralSection(
     themeMode: ThemeMode,
+    appIcon: AppIconSelection,
     onNav: (String) -> Unit,
     onThemeClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -339,6 +348,13 @@ private fun GeneralSection(
             subtitle = stringResource(themeMode.resourceId),
             painter = rememberVectorPainter(Icons.Default.Palette),
             onClick = onThemeClick,
+        )
+        SettingsDivider()
+        SettingsItem(
+            title = stringResource(Res.string.app_icon),
+            subtitle = "${stringResource(appIcon.style.labelRes)} · ${stringResource(appIcon.color.labelRes)}",
+            painter = rememberVectorPainter(Icons.Default.Apps),
+            onClick = { onNav(Route.AppIcon.route) },
         )
         SettingsDivider()
         SettingsItem(

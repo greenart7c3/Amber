@@ -17,6 +17,7 @@ on:
       - 'config/detekt/**'
       - 'gradle/**'
       - '*.gradle.kts'
+      - 'cli/build.gradle.kts'
       - 'gradle.properties'
       - '.github/gradle/**'
       - '.github/workflows/desktop.yml'
@@ -132,6 +133,12 @@ jobs:
 
       - name: Test (gradle)
         run: ./gradlew :common:test :desktop:test --no-daemon
+
+      # Populate :cli configurations into Windows/macOS caches on master so
+      # read-only cli.yml jobs on those OSes do not re-download dependencies.
+      - name: Warm desktop/CLI dependency cache (gradle)
+        if: matrix.os != 'ubuntu-latest' && github.ref_name == github.event.repository.default_branch
+        run: ./gradlew warmCiDependencyCache -PwarmDesktopOnly=true --no-daemon --no-configuration-cache --init-script .github/gradle/ci-warm-dependencies.init.gradle
 
       # .deb/.rpm on Linux, .msi/.exe on Windows (WiX is fetched by the
       # Compose plugin), .dmg on macOS (signed ad hoc, no certificate).

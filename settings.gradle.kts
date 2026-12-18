@@ -7,6 +7,9 @@ pluginManagement {
                 includeGroupByRegex("androidx.*")
             }
         }
+        if (System.getenv("GITHUB_ACTIONS") == "true") {
+            maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
+        }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -45,6 +48,9 @@ dependencyResolutionManagement {
                 includeGroupByRegex("com\\.google\\.android.*")
                 includeGroupByRegex("androidx.*")
             }
+        }
+        if (providers.environmentVariable("GITHUB_ACTIONS").orNull == "true") {
+            maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
         }
         mavenCentral()
     }

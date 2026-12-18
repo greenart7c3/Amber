@@ -40,6 +40,9 @@ jobs:
       - name: Linter (gradle)
         run: ./gradlew ktlintCheck detektAll --no-daemon
 
+      - name: Android Lint (gradle)
+        run: ./gradlew lint --no-daemon
+
       - name: Test (gradle)
         run: ./gradlew test -PenableKover=true --no-daemon
 
@@ -52,6 +55,14 @@ jobs:
         with:
           name: Coverage report
           path: build/reports/kover
+
+      # Populate release-only (compose-group-mapping, R8, etc.), desktop, CLI,
+      # and fuzz configurations into modules-2 on master so read-only Linux jobs
+      # (benchmark-apk, create-release, unsigned-release, desktop, cli) do not
+      # hit Maven Central on every run.
+      - name: Warm Linux dependency cache (gradle)
+        if: github.ref_name == github.event.repository.default_branch
+        run: ./gradlew warmCiDependencyCache --no-daemon --no-configuration-cache --init-script .github/gradle/ci-warm-dependencies.init.gradle
 
       # Serialize debug APK packaging: parallel ApkFlinger + apksig tasks across
       # 4 flavors x 5 ABI splits can deadlock ForkJoinPool.commonPool() on 4-core runners.

@@ -1,0 +1,82 @@
+import java.io.IOException
+import java.io.UncheckedIOException
+import java.util.Locale
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+
+// Registers a per-project task that resolves all external dependencies across
+// every resolvable project and buildscript configuration on cache-writing
+// master builds. Each project resolves its own configurations under its own
+// Gradle 9 project lock so release-only (e.g. compose-group-mapping, R8) and
+// lint-tool artifacts are persisted in setup-gradle's gradle-dependencies-v2
+// cache instead of being re-downloaded by read-only benchmark/release jobs.
+def isFatalResolutionFailure = { Throwable rootCause ->
+    def visited = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>())
+    def current = rootCause
+    while (current != null && visited.add(current)) {
+        def name = current.class.name
+        if (current instanceof IOException ||
+            current instanceof UncheckedIOException ||
+            name.contains("DependencyVerificationException") ||
+            name.contains("HttpRequestException") ||
+            name.contains("HttpErrorStatusCodeException") ||
+            name.contains("ResourceException")
+        ) {
+            return true
+        }
+        current = current.cause
+    }
+    return false
+}
+
+gradle.allprojects { proj ->
+    proj.tasks.register("warmCiDependencyCache") {
+        notCompatibleWithConfigurationCache("Resolves all resolvable project configurations to warm the CI dependency cache.")
+        doLast {
+            def desktopOnly = proj.providers.gradleProperty("warmDesktopOnly").orNull == "true"
+            def desktopProjects = [":", ":common", ":commonsui", ":desktop", ":cli", ":detekt-rules", ":unused-code"] as Set
+            if (desktopOnly && !(proj.path in desktopProjects)) return
+            int resolvedConfigs = 0
+            int skippedConfigs = 0
+            int partialFailures = 0
+            int resolvedFiles = 0
+            def keyConfigs = []
+            def allConfigs = []
+            allConfigs.addAll(proj.buildscript.configurations)
+            allConfigs.addAll(proj.configurations)
+            allConfigs.each { cfg ->
+                if (!cfg.isCanBeResolved()) return
+                if (desktopOnly && cfg.name.toLowerCase(Locale.ROOT).contains("android")) return
+                try {
+                    def artifactView = cfg.incoming.artifactView { view ->
+                        view.componentFilter { it instanceof ModuleComponentIdentifier }
+                        view.lenient(true)
+                    }
+                    def artifacts = artifactView.artifacts
+                    def files = artifacts.artifactFiles.files
+                    def failures = artifacts.failures
+                    failures.each { failure ->
+                        if (isFatalResolutionFailure(failure)) {
+                            logger.error("Fatal resolution failure in ${proj.path}:${cfg.name}: ${failure.message}", failure)
+                            throw failure
+                        }
+                    }
+                    if (!failures.isEmpty()) {
+                        partialFailures++
+                    }
+                    resolvedConfigs++
+                    resolvedFiles += files.size()
+                    if (cfg.name in ["composeMappingProducerClasspath", "androidLintTool", "lintChecks", "lintClassPath"]) {
+                        keyConfigs << "${cfg.name}(${files.size()})"
+                    }
+                } catch (Exception e) {
+                    if (isFatalResolutionFailure(e)) {
+                        logger.error("Fatal resolution failure in ${proj.path}:${cfg.name}: ${e.message}", e)
+                        throw e
+                    }
+                    skippedConfigs++
+                }
+            }
+            println("${proj.path}: warmed ${resolvedConfigs} configurations (${resolvedFiles} external file references, ${skippedConfigs} skipped, ${partialFailures} partial)${keyConfigs ? " [${keyConfigs.join(', ')}]" : ""}")
+        }
+    }
+}

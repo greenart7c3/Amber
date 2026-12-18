@@ -1,17 +1,16 @@
-package com.greenart7c3.nostrsigner.desktop.core
+package com.greenart7c3.nostrsigner.common.relays
 
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.DatagramPacket
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.MulticastSocket
 import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 import java.nio.ByteBuffer
-import okhttp3.Dns
 
 object MdnsResolver {
-    private val group = InetSocketAddress(InetAddress.getByName("224.0.0.251"), 5353)
+    private val MDNS_GROUP = InetSocketAddress(InetAddress.getByAddress(byteArrayOf(224.toByte(), 0, 0, 251.toByte())), 5353)
     private const val TYPE_A = 1
     private const val TYPE_AAAA = 28
 
@@ -22,32 +21,51 @@ object MdnsResolver {
     private const val MAX_COMPRESSION_POINTER_HOPS = 32
     private const val TIMEOUT_MS = 1500
 
-    fun resolve(host: String, timeoutMs: Int = TIMEOUT_MS): List<InetAddress> {
+    fun resolve(host: String, timeoutMs: Int = TIMEOUT_MS): List<InetAddress> = resolve(host, timeoutMs, MDNS_GROUP)
+
+    internal fun resolve(
+        host: String,
+        timeoutMs: Int = TIMEOUT_MS,
+        target: InetSocketAddress = MDNS_GROUP,
+    ): List<InetAddress> {
         val name = host.lowercase().trimEnd('.')
-        MulticastSocket(0).use { socket ->
-            socket.timeToLive = 255
-            socket.soTimeout = timeoutMs
-            val query = query(name)
-            socket.send(DatagramPacket(query, query.size, group))
-            val deadline = System.currentTimeMillis() + timeoutMs
-            val buffer = ByteArray(9000)
-            while (true) {
-                val left = deadline - System.currentTimeMillis()
-                if (left <= 0) return emptyList()
-                socket.soTimeout = left.toInt().coerceAtLeast(1)
-                val packet = DatagramPacket(buffer, buffer.size)
-                try {
-                    socket.receive(packet)
-                } catch (_: SocketTimeoutException) {
-                    return emptyList()
+        val query = runCatching { query(name) }.getOrNull() ?: return emptyList()
+        return try {
+            MulticastSocket(0).use { socket ->
+                if (target.address.isMulticastAddress) {
+                    socket.timeToLive = 255
                 }
-                val found = runCatching { parseAnswers(buffer.copyOf(packet.length), name) }.getOrDefault(emptyList())
-                if (found.isNotEmpty()) return found
+                socket.soTimeout = timeoutMs
+                socket.send(DatagramPacket(query, query.size, target))
+                receiveMatchingAnswers(socket, name, System.currentTimeMillis() + timeoutMs)
             }
+        } catch (_: IOException) {
+            emptyList()
         }
     }
 
-    internal fun query(name: String): ByteArray {
+    private fun receiveMatchingAnswers(
+        socket: MulticastSocket,
+        name: String,
+        deadline: Long,
+    ): List<InetAddress> {
+        val buffer = ByteArray(9000)
+        while (true) {
+            val left = deadline - System.currentTimeMillis()
+            if (left <= 0) return emptyList()
+            socket.soTimeout = left.toInt().coerceAtLeast(1)
+            val packet = DatagramPacket(buffer, buffer.size)
+            try {
+                socket.receive(packet)
+            } catch (_: SocketTimeoutException) {
+                return emptyList()
+            }
+            val found = runCatching { parseAnswers(buffer.copyOf(packet.length), name) }.getOrDefault(emptyList())
+            if (found.isNotEmpty()) return found
+        }
+    }
+
+    fun query(name: String): ByteArray {
         val out = ByteArrayOutputStream()
         out.write(standardQueryHeaderWithTwoQuestions())
         listOf(TYPE_A, TYPE_AAAA).forEach { type ->
@@ -69,7 +87,7 @@ object MdnsResolver {
         out.write(0)
     }
 
-    internal fun parseAnswers(message: ByteArray, name: String): List<InetAddress> {
+    fun parseAnswers(message: ByteArray, name: String): List<InetAddress> {
         val buf = ByteBuffer.wrap(message)
         buf.position(4)
         val questions = buf.short.toInt() and 0xFFFF
@@ -123,19 +141,6 @@ object MdnsResolver {
                     position += 1 + length
                 }
             }
-        }
-    }
-}
-
-object LocalNameDns : Dns {
-    override fun lookup(hostname: String): List<InetAddress> {
-        val host = hostname.lowercase().trimEnd('.')
-        return when {
-            host == "localhost" || host.endsWith(".localhost") ->
-                listOf(InetAddress.getByName("127.0.0.1"), InetAddress.getByName("::1"))
-            host.endsWith(".local") ->
-                MdnsResolver.resolve(host).ifEmpty { throw UnknownHostException("$hostname: no mDNS answer on the local network") }
-            else -> Dns.SYSTEM.lookup(hostname)
         }
     }
 }

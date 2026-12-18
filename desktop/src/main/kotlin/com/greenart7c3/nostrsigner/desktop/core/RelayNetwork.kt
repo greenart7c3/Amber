@@ -1,7 +1,7 @@
 package com.greenart7c3.nostrsigner.desktop.core
 
+import com.greenart7c3.nostrsigner.common.PrivateHosts
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
-import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.Socket
@@ -17,50 +17,15 @@ enum class TorMode {
 }
 
 object LocalRelays {
-    private val ipv4Literal = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
-    private val localSuffixes = listOf(".localhost", ".local")
-
-    fun hostOf(url: String): String? {
-        val trimmed = url.trim()
-        val httpForm = when {
-            trimmed.startsWith("wss://", ignoreCase = true) -> "https://" + trimmed.substring(6)
-            trimmed.startsWith("ws://", ignoreCase = true) -> "http://" + trimmed.substring(5)
-            trimmed.contains("://") -> trimmed
-            isUnbracketedIpv6(trimmed) -> "http://[$trimmed]"
-            else -> "http://$trimmed"
-        }
-        return httpForm.toHttpUrlOrNull()?.host?.lowercase()?.trimEnd('.')?.ifBlank { null }
-    }
-
-    private fun isUnbracketedIpv6(text: String): Boolean = text.count { it == ':' } > 1 && !text.startsWith("[")
+    fun hostOf(url: String): String? = PrivateHosts.normalizeHost(PrivateHosts.httpFormForHostLookup(url).toHttpUrlOrNull()?.host)
 
     fun isLocal(url: NormalizedRelayUrl): Boolean = isLocal(url.url)
 
-    fun isLocal(url: String): Boolean {
-        val host = hostOf(url) ?: return false
-        if (host == "localhost" || localSuffixes.any { host.endsWith(it) }) return true
-        if (!isIpLiteral(host)) return false
-        val address = runCatching { InetAddress.getByName(host) }.getOrNull() ?: return false
-        if (address.isLocalAddress()) return true
-        val bytes = address.address
-        return when (bytes.size) {
-            4 -> isCarrierGradeNatIpv4(bytes)
-            16 -> isUniqueLocalIpv6(bytes)
-            else -> false
-        }
-    }
+    fun isLocal(url: String): Boolean = hostOf(url)?.let(PrivateHosts::isLocalOrPrivateHost) == true
 
-    private fun isIpLiteral(host: String): Boolean = ipv4Literal.matches(host) || host.contains(':')
+    fun isOnion(url: String): Boolean = hostOf(url)?.let(PrivateHosts::isOnionHost) == true
 
-    private fun isCarrierGradeNatIpv4(bytes: ByteArray): Boolean = (bytes[0].toInt() and 0xFF) == 100 && (bytes[1].toInt() and 0xC0) == 64
-
-    private fun isUniqueLocalIpv6(bytes: ByteArray): Boolean = (bytes[0].toInt() and 0xFE) == 0xFC
-
-    private fun InetAddress.isLocalAddress(): Boolean = isLoopbackAddress || isSiteLocalAddress || isLinkLocalAddress || isAnyLocalAddress
-
-    fun isOnion(url: String): Boolean = hostOf(url)?.endsWith(".onion") == true
-
-    fun isInsecure(url: String): Boolean = url.trim().startsWith("ws://", ignoreCase = true) && !isOnion(url) && !isLocal(url)
+    fun isInsecure(url: String): Boolean = PrivateHosts.isInsecureRelayUrl(url, hostOf(url))
 }
 
 object RelayHttpClients {

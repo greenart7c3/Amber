@@ -195,7 +195,7 @@ class BunkerResponder(
             return
         }
 
-        if (settingsStore.settings.useProxy) {
+        if (settingsStore.settings.useProxy && relays.none { PrivateAddress.isPrivate(it.url) }) {
             val isProxyWorking = relayClient.isSocksProxyAlive("127.0.0.1", settingsStore.settings.proxyPort)
             if (!isProxyWorking) {
                 ToastManager.toast(getStringBlocking(Res.string.warning), getStringBlocking(Res.string.failed_to_connect_to_tor_orbot))

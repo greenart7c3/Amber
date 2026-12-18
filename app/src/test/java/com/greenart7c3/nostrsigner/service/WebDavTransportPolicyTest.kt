@@ -4,11 +4,13 @@ import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.models.AmberSettings
 import com.greenart7c3.nostrsigner.models.ThemeMode
 import com.greenart7c3.nostrsigner.models.TorMode
+import com.greenart7c3.nostrsigner.okhttp.LocalNameDns
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -78,5 +80,17 @@ class WebDavTransportPolicyTest {
 
         assertTrue("same-scheme redirects such as a trailing-slash 301 must still work", client.followRedirects)
         assertFalse("an https to http hop must not resend the backup body in cleartext", client.followSslRedirects)
+    }
+
+    @Test
+    fun `mdns local webdav servers bypass Tor and use LocalNameDns`() {
+        val torSettings = object : SettingsStore {
+            override var settings = AmberSettings(torMode = TorMode.BUILTIN)
+            override val themeMode = MutableStateFlow(ThemeMode.SYSTEM)
+        }
+        val client = WebDavService(torSettings, mockk(relaxed = true)).createClient("https://nas.local/dav")
+
+        assertNull(client.proxy)
+        assertSame(LocalNameDns, client.dns)
     }
 }

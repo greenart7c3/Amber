@@ -61,7 +61,7 @@ import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.BuildFlavorChecker
 import com.greenart7c3.nostrsigner.LocalPreferences
 import com.greenart7c3.nostrsigner.checkNotInMainThread
-import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
+import com.greenart7c3.nostrsigner.common.PrivateHosts
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.active_relay_bunker_proxy
 import com.greenart7c3.nostrsigner.commonsui.active_relays_connections_description
@@ -90,7 +90,6 @@ import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.models.TimeUtils as AmberTimeUtils
 import com.greenart7c3.nostrsigner.models.defaultAppRelays
-import com.greenart7c3.nostrsigner.okhttp.OkHttpWebSocket
 import com.greenart7c3.nostrsigner.relays.AmberListenerSingleton
 import com.greenart7c3.nostrsigner.service.PrivateAddress
 import com.greenart7c3.nostrsigner.service.TrustScoreService
@@ -121,13 +120,15 @@ import com.vitorpamplona.quartz.nip01Core.relay.commands.toClient.OkMessage
 import com.vitorpamplona.quartz.nip01Core.relay.commands.toRelay.Command
 import com.vitorpamplona.quartz.nip01Core.relay.filters.Filter
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
+import com.vitorpamplona.quartz.nip01Core.relay.sockets.WebsocketBuilder
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.nip46RemoteSigner.NostrConnectEvent
 import com.vitorpamplona.quartz.utils.TimeUtils
 import java.util.Base64
 import java.util.UUID
-import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -363,11 +364,7 @@ private fun InsecureRelayWarning(
     text: String,
     modifier: Modifier = Modifier,
 ) {
-    val showInsecureWarning = text.startsWith("ws://") &&
-        !text.endsWith(".onion") &&
-        !text.endsWith(".onion/") &&
-        !PrivateAddress.isPrivate(text)
-    if (showInsecureWarning) {
+    if (PrivateAddress.isInsecure(text)) {
         Text(
             text = stringResource(Res.string.insecure_relay_warning),
             color = MaterialTheme.colorScheme.error,
@@ -407,44 +404,50 @@ fun onAddRelay(
     relays2: SnapshotStateList<NormalizedRelayUrl>,
     scope: CoroutineScope,
     savedRelays: suspend () -> Set<NormalizedRelayUrl>,
-    factory: OkHttpWebSocket.Builder,
+    factory: WebsocketBuilder,
     context: Context,
     shouldCheckForBunker: Boolean = true,
     onDone: () -> Unit,
 ) {
     checkNotInMainThread()
-    val url = textFieldRelay.value.text
-    if (url.isBlank() || url == "/") return
-    val addedWSS = relayUrlToAdd(url) ?: return
+    if (isLoading.value) return
+    val addedWSS = textFieldRelay.value.text.takeIf { it.isNotBlank() && it != "/" }?.let(::relayUrlToAdd) ?: return
     if (relays2.any { it == addedWSS }) {
         textFieldRelay.value = TextFieldValue("")
         return
     }
     isLoading.value = true
     val add = {
-        relays2.add(addedWSS)
-        onDone()
+        if (addedWSS !in relays2) {
+            relays2.add(addedWSS)
+            onDone()
+        }
     }
 
     scope.launch(Dispatchers.IO) {
         if (!shouldCheckForBunker) {
             add()
             textFieldRelay.value = TextFieldValue("")
-            return@launch
+        } else {
+            try {
+                if (addedWSS in savedRelays()) add() else probeBunkerRelay(addedWSS, factory, context, add)
+            } finally {
+                textFieldRelay.value = TextFieldValue("")
+                isLoading.value = false
+            }
         }
-        if (addedWSS in savedRelays()) add() else probeBunkerRelay(addedWSS, factory, context, add)
-        textFieldRelay.value = TextFieldValue("")
-        isLoading.value = false
     }
 }
 
-private suspend fun probeBunkerRelay(
+internal suspend fun probeBunkerRelay(
     relay: NormalizedRelayUrl,
-    factory: OkHttpWebSocket.Builder,
+    factory: WebsocketBuilder,
     context: Context,
     add: () -> Unit,
+    connectionTimeout: Duration = 30.seconds,
+    onOfferToAdd: (StringResource, () -> Unit) -> Unit = ::offerToAdd,
 ) {
-    val probe = BunkerRelayProbe(NostrClient(factory), relay, onCannotConnect = { offerToAdd(Res.string.could_not_connect_to_relay, add) })
+    val probe = BunkerRelayProbe(NostrClient(factory), relay, connectionTimeout)
     val connected: Boolean
     val published: Boolean
     val noFilterProblem: Boolean
@@ -466,9 +469,9 @@ private suspend fun probeBunkerRelay(
         probe.close()
     }
     when {
-        !connected -> offerToAdd(Res.string.could_not_connect_to_relay, add)
+        !connected -> onOfferToAdd(Res.string.could_not_connect_to_relay, add)
         published && noFilterProblem -> add()
-        !noFilterProblem -> offerToAdd(Res.string.relay_filter_failed, add)
+        !noFilterProblem -> onOfferToAdd(Res.string.relay_filter_failed, add)
     }
 }
 
@@ -482,7 +485,7 @@ private fun offerToAdd(
 private class BunkerRelayProbe(
     private val client: NostrClient,
     private val relay: NormalizedRelayUrl,
-    onCannotConnect: () -> Unit,
+    private val connectionTimeout: Duration = 30.seconds,
 ) {
     private val signer = NostrSignerInternal(KeyPair())
     private val encryptedContent = signer.signerSync.nip04Encrypt("Test bunker event", signer.keyPair.pubKey.toHexKey())
@@ -490,7 +493,7 @@ private class BunkerRelayProbe(
 
     @Volatile private var latestSignedRequest: Event = sign()
 
-    @Volatile private var connected = false
+    private val connectionResult = CompletableDeferred<Boolean>()
 
     @Volatile private var echoed = false
 
@@ -508,12 +511,12 @@ private class BunkerRelayProbe(
         }
 
         override fun onConnected(relay: IRelayClient, pingMillis: Int, compressed: Boolean) {
-            connected = true
+            connectionResult.complete(true)
             super.onConnected(relay, pingMillis, compressed)
         }
 
         override fun onCannotConnect(relay: IRelayClient, errorMessage: String) {
-            onCannotConnect()
+            connectionResult.complete(false)
             super.onCannotConnect(relay, errorMessage)
         }
 
@@ -542,9 +545,8 @@ private class BunkerRelayProbe(
         encryptedContent,
     )
 
-    suspend fun awaitConnection(): Boolean = withTimeoutOrNull(30.seconds) {
-        while (!connected) delay(200.milliseconds)
-        true
+    suspend fun awaitConnection(): Boolean = withTimeoutOrNull(connectionTimeout) {
+        connectionResult.await()
     } ?: false
 
     suspend fun publish(): Boolean {
@@ -571,14 +573,7 @@ private class BunkerRelayProbe(
     }
 }
 
-fun relayUrlToAdd(url: String): NormalizedRelayUrl? {
-    val withScheme = when {
-        url.startsWith("wss://") || url.startsWith("ws://") -> url
-        url.endsWith(".onion") || url.endsWith(".onion/") || PrivateAddress.isPrivate(url) -> "ws://$url"
-        else -> "wss://$url"
-    }
-    return normalizeAsciiRelayUrlOrNull(withScheme)
-}
+fun relayUrlToAdd(url: String): NormalizedRelayUrl? = PrivateHosts.normalizeUserRelayUrl(url, PrivateAddress::hostOf)
 
 @Composable
 fun RelayLogScreen(

@@ -1,20 +1,30 @@
 package com.greenart7c3.nostrsigner.service
 
 import com.greenart7c3.nostrsigner.Amber
+import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.common.EncryptionType
 import com.greenart7c3.nostrsigner.common.SignerType
+import com.greenart7c3.nostrsigner.common.publishNip46Reply
+import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.database.ApplicationDaos
 import com.greenart7c3.nostrsigner.database.relaxedApplicationDaos
 import com.greenart7c3.nostrsigner.models.AmberBunkerRequest
+import com.greenart7c3.nostrsigner.models.AmberSettings
+import com.greenart7c3.nostrsigner.models.TorMode
 import com.greenart7c3.nostrsigner.ui.RememberType
+import com.greenart7c3.nostrsigner.ui.ToastManager
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequest
+import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerResponse
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
+import io.mockk.mockkStatic
 import io.mockk.unmockkObject
+import io.mockk.unmockkStatic
+import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -539,5 +549,58 @@ class BunkerRequestUtilsTest {
         assertEquals(a.queueKey, taken?.queueKey)
         assertTrue(BunkerRequestUtils.getBunkerRequests().isEmpty())
         assertNull(BunkerRequestUtils.takeIf(a.queueKey) { true })
+    }
+
+    @Test
+    fun `sendBunkerResponse bypasses dead proxy check for private LAN relays but fails fast for public relays`() = runBlocking {
+        val (amber, _) = amberWithDao(getByKeyReturnsNull = false)
+        val relayClient = amber.relayClient
+        every { amber.settings } returns AmberSettings(torMode = TorMode.BUILTIN, proxyPort = 9050)
+        every { relayClient.isSocksProxyAlive(any(), any()) } returns false
+        every { relayClient.ensureConnected() } returns Unit
+
+        mockkObject(AmberLog, ToastManager)
+        mockkStatic("com.greenart7c3.nostrsigner.commonsui.StringsKt", "com.greenart7c3.nostrsigner.common.Nip46RepliesKt")
+        try {
+            every { AmberLog.d(any(), any<String>()) } returns Unit
+            every { ToastManager.toast(any(), any()) } returns Unit
+            every { getStringBlocking(any(), *anyVararg()) } returns ""
+            coEvery { publishNip46Reply(any(), any(), any(), any(), any(), any(), any()) } returns true
+
+            val account = newTestAccount(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+            val request = createAmberBunkerRequest(id = "lan-reply")
+            val response = BunkerResponse(id = "lan-reply", result = "pong", error = null)
+
+            var lanDone: Boolean? = null
+            responder(amber).sendBunkerResponse(
+                account = account,
+                bunkerRequest = request,
+                bunkerResponse = response,
+                relays = listOf(NormalizedRelayUrl("ws://10.0.0.5:7777/")),
+                onLoading = {},
+                onDone = { lanDone = it },
+                attempts = 1,
+            )
+            assertEquals(true, lanDone)
+            verify(exactly = 0) { relayClient.isSocksProxyAlive(any(), any()) }
+            coVerify(exactly = 1) { publishNip46Reply(any(), any(), any(), any(), any(), any(), any()) }
+
+            var publicDone: Boolean? = null
+            responder(amber).sendBunkerResponse(
+                account = account,
+                bunkerRequest = request,
+                bunkerResponse = response,
+                relays = listOf(NormalizedRelayUrl("wss://relay.example.com/")),
+                onLoading = {},
+                onDone = { publicDone = it },
+                attempts = 1,
+            )
+            assertEquals(false, publicDone)
+            verify(exactly = 1) { relayClient.isSocksProxyAlive("127.0.0.1", 9050) }
+            verify(exactly = 1) { ToastManager.toast(any(), any()) }
+        } finally {
+            unmockkStatic("com.greenart7c3.nostrsigner.commonsui.StringsKt", "com.greenart7c3.nostrsigner.common.Nip46RepliesKt")
+            unmockkObject(AmberLog, ToastManager)
+        }
     }
 }

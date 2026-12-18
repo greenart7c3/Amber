@@ -2,9 +2,9 @@ package com.greenart7c3.nostrsigner.fuzz
 
 import com.code_intelligence.jazzer.api.FuzzedDataProvider
 import com.code_intelligence.jazzer.junit.FuzzTest
+import com.greenart7c3.nostrsigner.common.relays.MdnsResolver
 import com.greenart7c3.nostrsigner.desktop.core.LocalSignerLines
 import com.greenart7c3.nostrsigner.desktop.core.LocalSignerProtocol
-import com.greenart7c3.nostrsigner.desktop.core.MdnsResolver
 import com.greenart7c3.nostrsigner.desktop.ui.DetailEvent
 import java.io.ByteArrayInputStream
 import java.nio.BufferUnderflowException

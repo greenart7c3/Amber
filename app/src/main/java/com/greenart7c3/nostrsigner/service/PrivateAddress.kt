@@ -1,28 +1,14 @@
 package com.greenart7c3.nostrsigner.service
 
+import com.greenart7c3.nostrsigner.common.PrivateHosts
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 object PrivateAddress {
-    private val ipv4Literal = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
+    fun hostOf(url: String): String? = PrivateHosts.normalizeHost(PrivateHosts.httpFormForHostLookup(url).toHttpUrlOrNull()?.host)
 
-    fun isPrivate(url: String): Boolean {
-        val host = hostOf(url) ?: return false
-        if (host == "localhost") return true
-        if (!ipv4Literal.matches(host)) return false
-        val octets = host.split('.').map { it.toInt() }
-        if (octets.any { it > 255 }) return false
-        val (a, b) = octets
-        return a == 127 || (a == 192 && b == 168) || (a == 172 && b in 16..31)
-    }
+    fun isPrivate(url: String): Boolean = hostOf(url)?.let(PrivateHosts::isLocalOrPrivateHost) == true
 
-    private fun hostOf(url: String): String? {
-        val trimmed = url.trim()
-        val httpForm = when {
-            trimmed.startsWith("wss://", ignoreCase = true) -> "https://" + trimmed.substring(6)
-            trimmed.startsWith("ws://", ignoreCase = true) -> "http://" + trimmed.substring(5)
-            trimmed.contains("://") -> trimmed
-            else -> "http://$trimmed"
-        }
-        return httpForm.toHttpUrlOrNull()?.host?.lowercase()
-    }
+    fun isOnion(url: String): Boolean = hostOf(url)?.let(PrivateHosts::isOnionHost) == true
+
+    fun isInsecure(url: String): Boolean = PrivateHosts.isInsecureRelayUrl(url, hostOf(url))
 }

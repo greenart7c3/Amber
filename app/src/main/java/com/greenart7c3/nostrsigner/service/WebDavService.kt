@@ -6,6 +6,7 @@ import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.models.TorMode
 import com.greenart7c3.nostrsigner.okhttp.DefaultContentTypeInterceptor
 import com.greenart7c3.nostrsigner.okhttp.HttpClientManager
+import com.greenart7c3.nostrsigner.okhttp.LocalNameDns
 import com.greenart7c3.nostrsigner.okhttp.TaggedSocketFactory
 import com.greenart7c3.nostrsigner.okhttp.TaggingInterceptor
 import java.io.IOException
@@ -42,6 +43,7 @@ class WebDavService(
         if (useProxy) {
             routeThroughTor(builder)
         } else {
+            builder.dns(LocalNameDns)
             useSlowNasTimeouts(builder)
         }
         followSameSchemeRedirectsOnly(builder)

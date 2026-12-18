@@ -46,6 +46,7 @@ class RelayNetworkTest {
             "wss://8.8.8.8",
             "wss://100.128.0.1",
             "wss://[2001:db8::1]",
+            "http://999.168.0.1/",
         )
         (listOf("wss://relay.damus.io") + lookalikesOfPrivateNames).forEach { assertFalse(it, LocalRelays.isLocal(it)) }
     }

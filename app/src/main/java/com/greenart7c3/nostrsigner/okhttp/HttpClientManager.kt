@@ -118,6 +118,8 @@ object HttpClientManager {
 
         if (proxy != null) {
             builder.disableFastFallback()
+        } else {
+            builder.dns(LocalNameDns)
         }
 
         return builder.build()

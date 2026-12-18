@@ -1,6 +1,6 @@
 package com.greenart7c3.nostrsigner.desktop.core
 
-import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
+import com.greenart7c3.nostrsigner.common.PrivateHosts
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
@@ -29,19 +29,7 @@ object RelayChecker {
 
     fun isPrivateIp(url: String): Boolean = LocalRelays.isLocal(url)
 
-    fun normalizeUserInput(url: String): NormalizedRelayUrl? {
-        val trimmed = url.trim()
-        if (trimmed.isBlank() || trimmed == "/") return null
-        return if (!trimmed.startsWith("wss://") && !trimmed.startsWith("ws://")) {
-            if (LocalRelays.isOnion(trimmed) || isPrivateIp(trimmed)) {
-                normalizeAsciiRelayUrlOrNull("ws://$trimmed")
-            } else {
-                normalizeAsciiRelayUrlOrNull("wss://$trimmed")
-            }
-        } else {
-            normalizeAsciiRelayUrlOrNull(trimmed)
-        }
-    }
+    fun normalizeUserInput(url: String): NormalizedRelayUrl? = PrivateHosts.normalizeUserRelayUrl(url, LocalRelays::hostOf)
 
     private fun relaysAlreadyTrustedByUser(): Set<NormalizedRelayUrl> {
         val saved = mutableSetOf<NormalizedRelayUrl>()

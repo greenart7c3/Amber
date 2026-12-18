@@ -115,14 +115,22 @@ class AppRelayClientTest {
     fun `canConnect gates public relays until settings load and built-in Tor is ready`() {
         val rc = buildClient()
 
+        val lanRelays = listOf(
+            localRelay,
+            NormalizedRelayUrl("ws://10.0.0.5:7777/"),
+            NormalizedRelayUrl("ws://100.64.0.5:4848/"),
+            NormalizedRelayUrl("ws://umbrel.local:4848/"),
+            NormalizedRelayUrl("ws://[fd12:3456::1]:7777/"),
+        )
+
         settingsLoaded = false
         assertFalse(rc.factory.canConnect(publicRelay))
-        assertTrue(rc.factory.canConnect(localRelay))
+        lanRelays.forEach { assertTrue(it.url, rc.factory.canConnect(it)) }
 
         settingsLoaded = true
         settingsStore.settings = AmberSettings(torMode = TorMode.BUILTIN)
         assertFalse(rc.factory.canConnect(publicRelay))
-        assertTrue(rc.factory.canConnect(localRelay))
+        lanRelays.forEach { assertTrue(it.url, rc.factory.canConnect(it)) }
 
         torRunning.value = true
         torPort.value = 0

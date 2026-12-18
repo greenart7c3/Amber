@@ -14,6 +14,7 @@ import com.greenart7c3.nostrsigner.common.admitNip46Request
 import com.greenart7c3.nostrsigner.common.bunkerFilters
 import com.greenart7c3.nostrsigner.common.canRememberRelayAuth
 import com.greenart7c3.nostrsigner.common.contentScopedSignerTypes
+import com.greenart7c3.nostrsigner.common.eventPreviewFromJson
 import com.greenart7c3.nostrsigner.common.hasRequiredParams
 import com.greenart7c3.nostrsigner.common.localPubKeyFromPrivKey
 import com.greenart7c3.nostrsigner.common.nip44v3Kind
@@ -29,6 +30,7 @@ import com.greenart7c3.nostrsigner.common.relays.RelayHealthTracker
 import com.greenart7c3.nostrsigner.common.relays.SenderRateLimiter
 import com.greenart7c3.nostrsigner.common.reply
 import com.greenart7c3.nostrsigner.common.sanitizeAppName
+import com.greenart7c3.nostrsigner.common.shouldNotifyAutoSign
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.containsNip
 import com.greenart7c3.nostrsigner.commonsui.kindToNip
@@ -136,6 +138,20 @@ class BunkerEngine(
     val pending = MutableStateFlow<List<PendingBunkerRequest>>(emptyList())
 
     val failedReplies = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    val autoSignedEvents = MutableSharedFlow<AutoSignedEvent>(extraBufferCapacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    internal fun notifyAutoSigned(
+        acc: DesktopAccount,
+        app: AppWithPermissions?,
+        appKey: String,
+        type: SignerType,
+        kind: Int?,
+        eventPreview: String?,
+    ) {
+        if (!shouldNotifyAutoSign(AmberDesktop.settings.autoSignNotifications, type, kind, app?.app?.notifyOnAutoSign != false)) return
+        autoSignedEvents.tryEmit(AutoSignedEvent(acc, appKey, app?.app?.displayName().orEmpty(), type, kind, eventPreview))
+    }
 
     private val _subscribedRelays = MutableStateFlow<Set<NormalizedRelayUrl>>(emptySet())
     val subscribedRelays: StateFlow<Set<NormalizedRelayUrl>> = _subscribedRelays.asStateFlow()
@@ -489,6 +505,8 @@ class BunkerEngine(
                 if (deferredByLockMidRequest(a.event)) return
                 a.store.addHistory(HistoryRecord(a.event.pubKey, a.type.toString(), a.kind, TimeUtils.now(), true))
                 a.app?.let { a.store.upsert(it.copy(app = it.app.copy(lastUsed = TimeUtils.now()))) }
+                val preview = if (a.type == SignerType.SIGN_EVENT) eventPreviewFromJson(computed.result.ifBlank { computed.preview }) else null
+                notifyAutoSigned(a.acc, a.app, a.event.pubKey, a.type, a.kind, preview)
                 reply(a, computed.result)
             }
             false -> {

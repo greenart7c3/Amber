@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -127,6 +128,7 @@ fun ActivitiesScreen(
         ActivityList(
             activities = lazyPagingItems,
             account = account,
+            resolveAppName = { key -> viewModel.appName(account.npub, key) },
             contentPadding = PaddingValues(start = start, end = end, bottom = paddingValues.calculateBottomPadding()),
             modifier = Modifier.fillMaxSize(),
         )
@@ -138,6 +140,7 @@ fun ActivitiesScreen(
 private fun ActivityList(
     activities: LazyPagingItems<ActivityEntry>,
     account: Account,
+    resolveAppName: suspend (String) -> String?,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -165,7 +168,11 @@ private fun ActivityList(
         ) { index ->
             val activity = activities[index]
             if (activity != null) {
-                ActivityRow(activity = activity, account = account)
+                ActivityRow(
+                    activity = activity,
+                    account = account,
+                    resolveAppName = resolveAppName,
+                )
             }
         }
 
@@ -212,7 +219,12 @@ suspend fun decryptHistoryContent(activity: ActivityEntry, account: Account): St
 }
 
 @Composable
-fun ActivityRow(activity: ActivityEntry, account: Account, modifier: Modifier = Modifier) {
+fun ActivityRow(
+    activity: ActivityEntry,
+    account: Account,
+    resolveAppName: suspend (String) -> String?,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
 
     Column(modifier) {
@@ -230,6 +242,7 @@ fun ActivityRow(activity: ActivityEntry, account: Account, modifier: Modifier = 
                     key = activity.pkKey,
                     accepted = activity.accepted,
                     account = account,
+                    resolveAppName = resolveAppName,
                 )
 
                 Text(
@@ -363,18 +376,19 @@ fun ApplicationName(
     key: String,
     accepted: Boolean,
     account: Account,
+    resolveAppName: suspend (String) -> String?,
     modifier: Modifier = Modifier,
-    viewModel: ActivityViewModel = viewModel(factory = ActivityViewModel.factory(LocalAccountRepository.current)),
 ) {
     var name by remember { mutableStateOf("") }
+    val currentResolveAppName by rememberUpdatedState(resolveAppName)
 
-    LaunchedEffect(key) {
+    LaunchedEffect(account.npub, key) {
         val cacheKey = "${account.npub.toShortenHex()}-$key"
         val cached = ApplicationNameCache[cacheKey]
         if (cached != null) {
             name = cached
         } else {
-            val appName = viewModel.appName(account.npub, key)
+            val appName = currentResolveAppName(key)
             if (appName != null) {
                 name = appName
                 ApplicationNameCache[cacheKey] = appName

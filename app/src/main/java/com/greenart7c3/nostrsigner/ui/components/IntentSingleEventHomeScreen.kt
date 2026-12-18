@@ -181,11 +181,12 @@ private fun SignPsbtRequest(
         }
         return
     }
+    val remembered = request.remembered()
     SignPsbt(
         modifier = modifier,
         psbtHex = intentData.data,
         decoded = decodedPsbt,
-        shouldRunOnAccept = request.remembered(),
+        shouldRunOnAccept = remembered,
         packageName = request.packageName,
         onAccept = { rememberType ->
             appScope.launch(Dispatchers.IO) {
@@ -195,7 +196,7 @@ private fun SignPsbtRequest(
                         context,
                         request.account,
                         request.reply(result),
-                        IntentApproval(rememberType),
+                        IntentApproval(rememberType, autoApproved = remembered == true),
                         copyToClipboard,
                         onLoading,
                         onRemoveIntentData,
@@ -234,6 +235,7 @@ private fun Nip44v3Request(
     val context = LocalContext.current
     val copyToClipboard = rememberResultCopier()
     val intentData = request.intentData
+    val remembered = request.remembered()
     Nip44v3ApprovalData(
         modifier = modifier,
         isBunker = false,
@@ -241,7 +243,7 @@ private fun Nip44v3Request(
         packageName = request.packageName,
         prompt = Nip44v3Prompt(intentData.type, intentData.nip44v3Kind, intentData.nip44v3Scope, intentData.encryptedData),
         account = request.account,
-        shouldRunOnAccept = request.remembered(),
+        shouldRunOnAccept = remembered,
         onAccept = { rememberType, scope ->
             val result = intentData.encryptedData?.result ?: ""
             val v3Kind = if (scope == DecryptTypeScope.SPECIFIC) intentData.nip44v3Kind else null
@@ -249,7 +251,7 @@ private fun Nip44v3Request(
                 context,
                 request.account,
                 request.reply(result),
-                IntentApproval(rememberType, kind = v3Kind, decryptTypeScope = scope),
+                IntentApproval(rememberType, kind = v3Kind, decryptTypeScope = scope, autoApproved = remembered == true),
                 copyToClipboard,
                 onLoading,
                 onRemoveIntentData,
@@ -282,10 +284,11 @@ private fun EncryptDecryptRequest(
     val context = LocalContext.current
     val copyToClipboard = rememberResultCopier()
     val intentData = request.intentData
+    val remembered = request.remembered()
     EncryptDecryptData(
         modifier = modifier,
         encryptedData = intentData.encryptedData,
-        shouldRunOnAccept = request.remembered(),
+        shouldRunOnAccept = remembered,
         packageName = request.packageName,
         type = intentData.type,
         account = request.account,
@@ -300,7 +303,7 @@ private fun EncryptDecryptRequest(
                 context,
                 request.account,
                 request.reply(result),
-                IntentApproval(rememberType, decryptTypeScope = scope),
+                IntentApproval(rememberType, decryptTypeScope = scope, autoApproved = remembered == true),
                 copyToClipboard,
                 onLoading,
                 onRemoveIntentData,
@@ -372,11 +375,12 @@ private fun RelayAuthRequest(
     val relayUrl = RelayUrlUtils.extractHostAndPort(AmberEvent.relay(event))
     val rejectedByAuthWhitelistOverridingRememberedChoice = isBlockedByAuthWhitelist(RELAY_AUTH_KIND, relayUrl, settingsStore.settings.authWhitelist)
 
+    val remembered = if (rejectedByAuthWhitelistOverridingRememberedChoice) false else request.remembered(relayUrl)
     BunkerRelayAuthScreen(
         modifier = modifier,
         appName = request.appName,
         relayUrl = relayUrl,
-        shouldAcceptOrReject = if (rejectedByAuthWhitelistOverridingRememberedChoice) false else request.remembered(relayUrl),
+        shouldAcceptOrReject = remembered,
         defaultScope = RelayAuthScope.SPECIFIC,
         account = request.account,
         onAccept = { rememberType, scope ->
@@ -386,7 +390,7 @@ private fun RelayAuthRequest(
                 context,
                 request.account,
                 request.reply(event.toJson(), event.sig),
-                IntentApproval(relayRemember, kind = event.kind, appName = request.approvalAppName, relay = relayPermission),
+                IntentApproval(relayRemember, kind = event.kind, appName = request.approvalAppName, relay = relayPermission, autoApproved = remembered == true),
                 copyToClipboard,
                 onLoading,
                 onRemoveIntentData,
@@ -421,9 +425,10 @@ private fun EventRequest(
     val appScope = LocalAppScope.current
     val intentData = request.intentData
     val event = intentData.event!!
+    val remembered = request.remembered()
     EventData(
         modifier = modifier,
-        shouldAcceptOrReject = request.remembered(),
+        shouldAcceptOrReject = remembered,
         packageName = request.packageName,
         event = event,
         account = request.account,
@@ -437,7 +442,7 @@ private fun EventRequest(
                     context,
                     request.account,
                     request.reply(eventJson, if (isAnonZap) eventJson else event.sig),
-                    IntentApproval(rememberType, kind = event.kind, appName = request.approvalAppName),
+                    IntentApproval(rememberType, kind = event.kind, appName = request.approvalAppName, autoApproved = remembered == true),
                     copyToClipboard,
                     onLoading,
                     onRemoveIntentData,

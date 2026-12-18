@@ -12,6 +12,8 @@ import com.greenart7c3.nostrsigner.database.PermissionLookupDao
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.models.AmberSettings
 import com.greenart7c3.nostrsigner.service.AmberUtils
+import com.greenart7c3.nostrsigner.service.AutoSignNotificationRequest
+import com.greenart7c3.nostrsigner.service.AutoSignNotifier
 import com.greenart7c3.nostrsigner.service.RemoteBunkerException
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.utils.TimeUtils
@@ -27,6 +29,7 @@ import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -455,5 +458,144 @@ class SignerProviderQueryTest {
 
         assertNotNull(cursor)
         verify(exactly = 0) { dao.getSignPolicy(any()) }
+    }
+
+    @Test
+    fun `auto approved sign_event and sign_psbt invoke autoSignNotifier`() = withMockedMatrixCursor {
+        every { amber.settings } returns AmberSettings()
+        every { dao.getSignPolicy(REQUESTER) } returns 2
+        every { dao.getPermission(REQUESTER, any(), any()) } returns null
+        every { dao.getPermission(REQUESTER, any()) } returns null
+        every { dao.getPermissionAllKinds(REQUESTER, any()) } returns null
+        val signedEvent = Event(
+            id = "11".repeat(32),
+            pubKey = HEX,
+            createdAt = 1_700_000_000L,
+            kind = 1,
+            tags = emptyArray(),
+            content = "hello nostr",
+            sig = "22".repeat(64),
+        )
+        every { account.signSync<Event>(any(), 1, any(), "hello nostr") } returns signedEvent
+        coEvery { account.signPsbt("psbt-hex") } returns "signed-psbt"
+
+        val recorded = mutableListOf<AutoSignNotificationRequest>()
+        val notifier = object : AutoSignNotifier {
+            override fun notifyIfConfigured(request: AutoSignNotificationRequest) {
+                recorded += request
+            }
+        }
+        val query = SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope, notifier)
+
+        assertNotNull(query.query(context, REQUESTER, REQUESTER, signEventUri(), arrayOf("""{"kind":1,"tags":[],"content":"hello nostr"}""", "", NPUB)))
+        assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("SIGN_PSBT"), arrayOf("psbt-hex", "", NPUB)))
+
+        assertEquals(2, recorded.size)
+        assertEquals(SignerType.SIGN_EVENT, recorded[0].type)
+        assertEquals(1, recorded[0].kind)
+        assertEquals("hello nostr", recorded[0].eventPreview)
+        assertEquals(SignerType.SIGN_PSBT, recorded[1].type)
+    }
+
+    @Test
+    fun `ping and prompt required requests do not invoke autoSignNotifier`() = withMockedMatrixCursor {
+        every { amber.settings } returns AmberSettings()
+        every { dao.getPermission(REQUESTER, any(), any()) } returns null
+        every { dao.getPermission(REQUESTER, any()) } returns null
+        every { dao.getPermissionAllKinds(REQUESTER, any()) } returns null
+
+        val recorded = mutableListOf<AutoSignNotificationRequest>()
+        val notifier = object : AutoSignNotifier {
+            override fun notifyIfConfigured(request: AutoSignNotificationRequest) {
+                recorded += request
+            }
+        }
+        val query = SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope, notifier)
+
+        every { dao.getSignPolicy(REQUESTER) } returns 2
+        assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("PING"), arrayOf(NPUB)))
+
+        every { dao.getSignPolicy(REQUESTER) } returns 1
+        assertNull(query.query(context, REQUESTER, REQUESTER, signEventUri(), arrayOf("""{"kind":1,"tags":[],"content":"prompt"}""", "", NPUB)))
+
+        assertEquals(0, recorded.size)
+    }
+
+    @Test
+    fun `auto approved encrypt decrypt and nip44 v3 invoke autoSignNotifier`() = withMockedMatrixCursor {
+        every { amber.settings } returns AmberSettings()
+        every { dao.getSignPolicy(REQUESTER) } returns 2
+        every { dao.getPermission(REQUESTER, any(), any()) } returns null
+        every { dao.getPermission(REQUESTER, any()) } returns null
+        every { dao.getPermissionAllKinds(REQUESTER, any()) } returns null
+
+        val recorded = mutableListOf<AutoSignNotificationRequest>()
+        val notifier = object : AutoSignNotifier {
+            override fun notifyIfConfigured(request: AutoSignNotificationRequest) {
+                recorded += request
+            }
+        }
+        mockkObject(AmberUtils)
+        try {
+            coEvery { AmberUtils.encryptOrDecryptData(any(), any(), any(), any(), any(), any()) } returns "ok"
+            val query = SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope, notifier)
+
+            assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("NIP44_ENCRYPT"), arrayOf("plain", HEX, NPUB)))
+            assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("NIP44_DECRYPT"), arrayOf("cipher", HEX, NPUB)))
+            assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("NIP44_V3_ENCRYPT"), arrayOf("plain", HEX, NPUB, "30078", "scope")))
+            assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("NIP44_V3_DECRYPT"), arrayOf("cipher", HEX, NPUB, "30078", "scope")))
+
+            assertEquals(
+                listOf(
+                    SignerType.NIP44_ENCRYPT to null,
+                    SignerType.NIP44_DECRYPT to null,
+                    SignerType.NIP44_V3_ENCRYPT to 30078,
+                    SignerType.NIP44_V3_DECRYPT to 30078,
+                ),
+                recorded.map { it.type to it.kind },
+            )
+        } finally {
+            unmockkObject(AmberUtils)
+        }
+    }
+
+    @Test
+    fun `rejected sign_event encrypt decrypt and sign_psbt do not invoke autoSignNotifier`() = withMockedMatrixCursor {
+        val rejectedPerm = ApplicationPermissionsEntity(
+            id = 1,
+            pkKey = REQUESTER,
+            type = "SIGN_EVENT",
+            kind = 1,
+            acceptable = false,
+            rememberType = 4,
+            acceptUntil = 0L,
+            rejectUntil = Long.MAX_VALUE / 1000,
+        )
+        every { amber.settings } returns AmberSettings()
+        every { dao.getSignPolicy(REQUESTER) } returns 2
+        every { dao.getPermission(REQUESTER, any(), any()) } returns rejectedPerm
+        every { dao.getPermission(REQUESTER, any()) } returns rejectedPerm
+        every { dao.getPermissionAllKinds(REQUESTER, any()) } returns rejectedPerm
+
+        val recorded = mutableListOf<AutoSignNotificationRequest>()
+        val notifier = object : AutoSignNotifier {
+            override fun notifyIfConfigured(request: AutoSignNotificationRequest) {
+                recorded += request
+            }
+        }
+        mockkObject(AmberUtils)
+        try {
+            coEvery { AmberUtils.encryptOrDecryptData(any(), any(), any(), any(), any(), any()) } returns "ok"
+            val query = SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope, notifier)
+
+            assertNotNull(query.query(context, REQUESTER, REQUESTER, signEventUri(), arrayOf("""{"kind":1,"tags":[],"content":"hi"}""", "", NPUB)))
+            assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("NIP44_ENCRYPT"), arrayOf("plain", HEX, NPUB)))
+            assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("NIP44_DECRYPT"), arrayOf("cipher", HEX, NPUB)))
+            assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("SIGN_PSBT"), arrayOf("psbt-hex", "", NPUB)))
+
+            assertEquals(0, recorded.size)
+        } finally {
+            unmockkObject(AmberUtils)
+        }
     }
 }

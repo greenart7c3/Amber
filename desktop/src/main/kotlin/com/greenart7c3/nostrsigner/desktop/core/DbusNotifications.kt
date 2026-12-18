@@ -2,6 +2,7 @@ package com.greenart7c3.nostrsigner.desktop.core
 
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import org.freedesktop.dbus.annotations.DBusInterfaceName
 import org.freedesktop.dbus.annotations.DBusMemberName
@@ -47,6 +48,7 @@ internal object DbusNotifications {
     internal var busAddress: String? = null
 
     private val handlers = ConcurrentHashMap<Long, (String) -> Unit>()
+    private val expiryTasks = ConcurrentHashMap<Long, ScheduledFuture<*>>()
     private val expiry = Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "amber-notify-expiry").apply { isDaemon = true }
     }
@@ -76,25 +78,38 @@ internal object DbusNotifications {
         val conn = if (address != null) DBusConnectionBuilder.forAddress(address).build() else DBusConnectionBuilder.forSessionBus().build()
         conn.addSigHandler(FreedesktopNotifications.ActionInvoked::class.java) { signal ->
             if (isFromDaemon(signal.source)) {
-                handlers.remove(signal.id.toLong())?.invoke(signal.actionKey)
+                removeHandler(signal.id.toLong())?.invoke(signal.actionKey)
             }
         }
         conn.addSigHandler(FreedesktopNotifications.NotificationClosed::class.java) { signal ->
             if (isFromDaemon(signal.source)) {
-                handlers.remove(signal.id.toLong())
+                removeHandler(signal.id.toLong())
             }
         }
         connection = conn
         conn
     }
 
-    fun show(appName: String, title: String, message: String, actions: List<Pair<String, String>>, timeoutMs: Int, onAction: (String) -> Unit): Long {
+    private fun removeHandler(id: Long): ((String) -> Unit)? {
+        expiryTasks.remove(id)?.cancel(false)
+        return handlers.remove(id)
+    }
+
+    fun show(
+        appName: String,
+        title: String,
+        message: String,
+        actions: List<Pair<String, String>>,
+        timeoutMs: Int,
+        replacesId: Long = 0L,
+        onAction: (String) -> Unit,
+    ): Long {
         val conn = connection()
         val owner = daemonOwner(conn)
         val daemon = conn.getRemoteObject(BUS_NAME, OBJECT_PATH, FreedesktopNotifications::class.java)
         val id = daemon.postNotification(
             appName,
-            UInt32(0),
+            UInt32(replacesId.coerceAtLeast(0L)),
             "",
             title,
             message,
@@ -103,13 +118,16 @@ internal object DbusNotifications {
             timeoutMs,
         ).toLong()
         daemonOwner = owner
+        if (replacesId > 0L && id != replacesId) {
+            removeHandler(replacesId)
+        }
         handlers[id] = onAction
-        expiry.schedule({ handlers.remove(id) }, WATCH_MS, TimeUnit.MILLISECONDS)
+        expiryTasks.put(id, expiry.schedule({ removeHandler(id) }, WATCH_MS, TimeUnit.MILLISECONDS))?.cancel(false)
         return id
     }
 
     fun close(id: Long): Boolean {
-        handlers.remove(id)
+        removeHandler(id)
         val conn = connection ?: return false
         return try {
             conn.getRemoteObject(BUS_NAME, OBJECT_PATH, FreedesktopNotifications::class.java).closeNotification(UInt32(id))

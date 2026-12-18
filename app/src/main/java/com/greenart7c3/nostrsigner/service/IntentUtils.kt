@@ -16,7 +16,9 @@ import com.greenart7c3.nostrsigner.EXTRA_MALFORMED_EXTRAS
 import com.greenart7c3.nostrsigner.FailedMigrationException
 import com.greenart7c3.nostrsigner.SavedAccounts
 import com.greenart7c3.nostrsigner.common.SignerType
+import com.greenart7c3.nostrsigner.common.eventPreview
 import com.greenart7c3.nostrsigner.common.hasAmbiguousRelayTags
+import com.greenart7c3.nostrsigner.common.nip44v3SignerTypes
 import com.greenart7c3.nostrsigner.common.sanitizeAppName
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.Res
@@ -63,17 +65,20 @@ object IntentUtils {
     private lateinit var accountRepository: AccountRepository
     private lateinit var appScope: CoroutineScope
     private lateinit var payloadStore: EphemeralPayloadStore
+    private var autoSignNotifier: AutoSignNotifier? = null
     private lateinit var mainActivity: () -> Activity?
 
     fun install(
         accounts: AccountRepository,
         scope: CoroutineScope,
         payloadStore: EphemeralPayloadStore,
+        autoSignNotifier: AutoSignNotifier? = null,
         mainActivity: () -> Activity?,
     ) {
         accountRepository = accounts
         appScope = scope
         this.payloadStore = payloadStore
+        this.autoSignNotifier = autoSignNotifier
         this.mainActivity = mainActivity
     }
 
@@ -579,7 +584,35 @@ object IntentUtils {
             appScope.launch {
                 accountRepository.getHistoryDatabase(account.npub).dao().addHistory(listOf(entry), account.npub)
             }
+            if (approval.autoApproved) {
+                notifyAutoApprovedIntent(account, key, packageName, intentData, kind)
+            }
         }
+    }
+
+    private fun notifyAutoApprovedIntent(
+        account: Account,
+        key: String,
+        packageName: String,
+        intentData: IntentData,
+        kind: Int?,
+    ) {
+        val effectiveKind = if (intentData.type in nip44v3SignerTypes) intentData.nip44v3Kind else kind
+        val preview = if (intentData.type == SignerType.SIGN_EVENT) {
+            intentData.event?.let { eventPreview(it.kind, it.content, it.tags) }
+        } else {
+            null
+        }
+        autoSignNotifier?.notifyIfConfigured(
+            AutoSignNotificationRequest(
+                account = account,
+                requesterId = key,
+                callerPackageName = packageName,
+                type = intentData.type,
+                kind = effectiveKind,
+                eventPreview = preview,
+            ),
+        )
     }
 
     fun sendRejection(
@@ -688,6 +721,7 @@ data class IntentApproval(
     val deleteAfter: Long = 0L,
     val relay: String = "",
     val decryptTypeScope: DecryptTypeScope = DecryptTypeScope.ALL,
+    val autoApproved: Boolean = false,
 )
 
 fun Activity.safeReferrer(): Uri? = try {

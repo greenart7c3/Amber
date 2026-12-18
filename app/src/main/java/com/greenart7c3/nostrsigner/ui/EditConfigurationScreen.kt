@@ -62,6 +62,8 @@ import com.greenart7c3.nostrsigner.commonsui.delete_application
 import com.greenart7c3.nostrsigner.commonsui.edit_configuration_description
 import com.greenart7c3.nostrsigner.commonsui.name
 import com.greenart7c3.nostrsigner.commonsui.no_relays_added
+import com.greenart7c3.nostrsigner.commonsui.notify_on_auto_sign
+import com.greenart7c3.nostrsigner.commonsui.notify_on_auto_sign_description
 import com.greenart7c3.nostrsigner.commonsui.reset_bunker
 import com.greenart7c3.nostrsigner.commonsui.testing_relay
 import com.greenart7c3.nostrsigner.commonsui.update
@@ -133,6 +135,7 @@ fun EditConfigurationScreen(
                     name = state.name.text,
                     relays = state.relays.toList(),
                     closeApplication = state.closeApp,
+                    notifyOnAutoSign = state.notifyOnAutoSign,
                     onEmptyRelays = { Toast.makeText(context, noRelaysAddedMessage, Toast.LENGTH_SHORT).show() },
                     onDone = { onNav(Route.Applications.route) },
                 )
@@ -151,12 +154,14 @@ private class EditConfigurationState {
     val textFieldRelay = mutableStateOf(TextFieldValue(AnnotatedString("")))
     val isLoading = mutableStateOf(true)
     var closeApp by mutableStateOf(false)
+    var notifyOnAutoSign by mutableStateOf(true)
     val trustScores = mutableStateMapOf<String, Int?>()
     val loadingScores = mutableStateMapOf<String, Boolean>()
 
     fun show(loaded: AppConfiguration?) {
         name = TextFieldValue(AnnotatedString(loaded?.name?.ifBlank { loaded.key.toShortenHex() } ?: ""))
         closeApp = loaded?.closeApplication != false
+        notifyOnAutoSign = loaded?.notifyOnAutoSign != false
         relays.clear()
         loaded?.relays?.forEach {
             relays.add(
@@ -210,6 +215,12 @@ private fun EditConfigurationForm(
             checked = state.closeApp,
             onToggle = { state.closeApp = !state.closeApp },
             onCheckedChange = { state.closeApp = it },
+        )
+
+        NotifyOnAutoSignRow(
+            checked = state.notifyOnAutoSign,
+            onToggle = { state.notifyOnAutoSign = !state.notifyOnAutoSign },
+            onCheckedChange = { state.notifyOnAutoSign = it },
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -302,6 +313,40 @@ private fun CloseApplicationRow(
             modifier = Modifier.weight(1f),
             text = stringResource(Res.string.close_application),
         )
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+        )
+    }
+}
+
+@Composable
+private fun NotifyOnAutoSignRow(
+    checked: Boolean,
+    onToggle: () -> Unit,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .padding(vertical = 8.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
+        ) {
+            Text(text = stringResource(Res.string.notify_on_auto_sign))
+            Text(
+                text = stringResource(Res.string.notify_on_auto_sign_description),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,

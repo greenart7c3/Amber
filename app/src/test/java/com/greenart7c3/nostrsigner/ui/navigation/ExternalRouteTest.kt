@@ -9,6 +9,8 @@ class ExternalRouteTest {
     fun amberOwnNotificationRoutesAreAllowed() {
         assertEquals(Route.IncomingRequest.route, externalRoute(Route.IncomingRequest.route))
         assertEquals(Route.UpdateSettings.route, externalRoute(Route.UpdateSettings.route))
+        assertEquals(Route.Activities.route, externalRoute(Route.Activities.route))
+        assertEquals(Route.Applications.route, externalRoute(Route.Applications.route))
     }
 
     @Test
@@ -22,7 +24,7 @@ class ExternalRouteTest {
             "QrCode/nsec1attackerchosencontent",
             "NewNsecBunkerCreated/attacker",
             Route.Settings.route,
-            Route.Applications.route,
+            Route.AccountBackup.route,
             "",
             null,
         ).forEach { assertNull(it, externalRoute(it)) }

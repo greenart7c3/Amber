@@ -204,13 +204,19 @@ val MIGRATION_19_20 = object : Migration(19, 20) {
     }
 }
 
+val MIGRATION_20_21 = object : Migration(20, 21) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `application` ADD COLUMN `notifyOnAutoSign` INTEGER NOT NULL DEFAULT 1")
+    }
+}
+
 @Database(
     entities = [
         ApplicationEntity::class,
         ApplicationPermissionsEntity::class,
         BunkerEventEntity::class,
     ],
-    version = 20,
+    version = 21,
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -265,6 +271,7 @@ abstract class AppDatabase : RoomDatabase() {
                     .addMigrations(MIGRATION_17_18)
                     .addMigrations(MIGRATION_18_19)
                     .addMigrations(MIGRATION_19_20)
+                    .addMigrations(MIGRATION_20_21)
                     .build()
 
             instance

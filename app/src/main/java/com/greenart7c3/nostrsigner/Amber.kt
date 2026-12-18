@@ -21,6 +21,8 @@ import com.greenart7c3.nostrsigner.models.UpdateCheckFrequency
 import com.greenart7c3.nostrsigner.okhttp.HttpClientManager
 import com.greenart7c3.nostrsigner.relays.AppRelayClient
 import com.greenart7c3.nostrsigner.relays.NostrClientLoggerListener
+import com.greenart7c3.nostrsigner.service.AndroidAutoSignNotifier
+import com.greenart7c3.nostrsigner.service.AutoSignNotifier
 import com.greenart7c3.nostrsigner.service.BunkerNotificationActions
 import com.greenart7c3.nostrsigner.service.BunkerResponder
 import com.greenart7c3.nostrsigner.service.ConnectivityService
@@ -85,6 +87,10 @@ class Amber :
 
     val payloadStore = EphemeralPayloadStore(applicationIOScope)
 
+    val autoSignNotifier: AutoSignNotifier by lazy {
+        AndroidAutoSignNotifier(this, this, accountDatabases, applicationIOScope)
+    }
+
     internal val trampolineWarmup by lazy { IntentTrampolineWarmup(this, applicationIOScope) }
 
     override var settings: AmberSettings = AmberSettings()
@@ -99,7 +105,7 @@ class Amber :
         AccountStorage.install(accountRepository = accountDatabases, appScope = applicationIOScope)
         SecureCryptoHelper.install(this, accountDatabases)
         LocalPreferences.install(this, accountDatabases)
-        IntentUtils.install(accountDatabases, applicationIOScope, payloadStore) { getMainActivity() }
+        IntentUtils.install(accountDatabases, applicationIOScope, payloadStore, autoSignNotifier) { getMainActivity() }
         ProxyIntentHandler.install(accountDatabases, applicationIOScope) { getMainActivity() }
         RemoteBunkerClient.install(
             accountRepository = accountDatabases,
@@ -185,7 +191,9 @@ class Amber :
 
     val localBunkerRelay by lazy { LocalBunkerRelayServer(this, this, accountDatabases, relayClient) }
 
-    val bunkerResponder by lazy { BunkerResponder(this, this, accountDatabases, relayClient, applicationIOScope, localBunkerRelay) { getMainActivity() } }
+    val bunkerResponder by lazy {
+        BunkerResponder(this, this, accountDatabases, relayClient, applicationIOScope, localBunkerRelay, autoSignNotifier) { getMainActivity() }
+    }
 
     val notificationSubscription: NotificationSubscription by lazy {
         NotificationSubscription(
@@ -196,6 +204,7 @@ class Amber :
             bunkerResponder = bunkerResponder,
             scope = applicationIOScope,
             notificationCache = notificationCache,
+            autoSignNotifier = autoSignNotifier,
             ensureConnected = relayClient::ensureConnected,
             onSubscribedRelaysChanged = { relayClient.updateSubscribedRelays("bunker", it) },
         )

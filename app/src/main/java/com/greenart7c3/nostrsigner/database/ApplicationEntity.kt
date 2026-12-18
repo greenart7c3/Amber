@@ -44,6 +44,7 @@ data class ApplicationEntity(
     var deleteAfter: Long,
     val lastUsed: Long,
     val localKey: String = "",
+    val notifyOnAutoSign: Boolean = true,
 ) {
     val localPubKey: String get() = if (localKey.isNotEmpty()) localPubKeyFromPrivKey(localKey) else ""
 
@@ -113,4 +114,9 @@ data class ApplicationListItem(
     val relays: List<NormalizedRelayUrl>,
     val icon: String,
     val lastUsed: Long,
+)
+
+data class ApplicationAutoSignInfo(
+    val name: String,
+    val notifyOnAutoSign: Boolean,
 )

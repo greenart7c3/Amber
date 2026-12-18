@@ -81,6 +81,7 @@ data class BackupApplication(
     val deleteAfter: Long,
     val lastUsed: Long,
     val localKey: String = "",
+    val notifyOnAutoSign: Boolean = true,
     val permissions: List<BackupPermission>,
 )
 
@@ -145,6 +146,7 @@ object ApplicationBackupPayloads {
                 deleteAfter = app.deleteAfter,
                 lastUsed = app.lastUsed,
                 localKey = app.localKey,
+                notifyOnAutoSign = app.notifyOnAutoSign,
                 permissions = perms.map { p ->
                     BackupPermission(
                         type = p.type,
@@ -375,6 +377,7 @@ object ApplicationBackupRestore {
                 deleteAfter = backupApp.deleteAfter,
                 lastUsed = backupApp.lastUsed,
                 localKey = backupApp.localKey,
+                notifyOnAutoSign = backupApp.notifyOnAutoSign,
             )
             val perms = backupApp.permissions.map { p ->
                 ApplicationPermissionsEntity(

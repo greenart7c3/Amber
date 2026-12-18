@@ -10,7 +10,6 @@ import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
 import java.util.UUID
 import java.util.concurrent.Callable
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
@@ -28,6 +27,7 @@ internal object MacNotifications {
     private const val PRESENT_ALERT = 4L
 
     private const val CLOSE_TIMEOUT_SECONDS = 2L
+    private const val MAX_HANDLERS = 64
 
     private const val BLOCK_IS_GLOBAL = 1 shl 28
 
@@ -62,7 +62,20 @@ internal object MacNotifications {
         Thread(r, "amber-mac-notify-action").apply { isDaemon = true }
     }
 
-    private val handlers = ConcurrentHashMap<String, (String) -> Unit>()
+    private val handlers = LinkedHashMap<String, (String) -> Unit>()
+
+    private fun rememberHandler(id: String, onAction: (String) -> Unit) {
+        synchronized(handlers) {
+            handlers.remove(id)
+            handlers[id] = onAction
+            while (handlers.size > MAX_HANDLERS) {
+                val eldest = handlers.entries.iterator().next().key
+                handlers.remove(eldest)
+            }
+        }
+    }
+
+    private fun removeHandler(id: String): ((String) -> Unit)? = synchronized(handlers) { handlers.remove(id) }
 
     private val categories = LinkedHashMap<String, List<Pair<String, String>>>()
 
@@ -195,8 +208,14 @@ internal object MacNotifications {
         false
     }
 
-    fun show(title: String, message: String, actions: List<Pair<String, String>>, onAction: (String) -> Unit): () -> Unit {
-        val id = UUID.randomUUID().toString()
+    fun show(
+        title: String,
+        message: String,
+        actions: List<Pair<String, String>>,
+        identifier: String = UUID.randomUUID().toString(),
+        onAction: (String) -> Unit,
+    ): () -> Unit {
+        val id = identifier.ifBlank { UUID.randomUUID().toString() }
         onWorker {
             val shared = center() ?: throw IllegalStateException("no notification center")
             val content = send(send(cls("UNMutableNotificationContent"), "alloc"), "init")
@@ -205,14 +224,14 @@ internal object MacNotifications {
                 sendVoid(content, "setBody:", nsString(message))
                 if (actions.isNotEmpty()) sendVoid(content, "setCategoryIdentifier:", nsString(category(shared, actions)))
                 val request = send(cls("UNNotificationRequest"), "requestWithIdentifier:content:trigger:", nsString(id), content, null)
-                handlers[id] = onAction
+                rememberHandler(id, onAction)
                 sendVoid(shared, "addNotificationRequest:withCompletionHandler:", request, null)
             } finally {
                 sendVoid(content, "release")
             }
         }
         return {
-            handlers.remove(id)
+            removeHandler(id)
             try {
                 worker.submit {
                     val pool = objc.objc_autoreleasePoolPush()
@@ -249,7 +268,7 @@ internal object MacNotifications {
     private fun clicked(response: Pointer) {
         val action = string(send(response, "actionIdentifier"))
         val id = string(send(send(send(response, "notification"), "request"), "identifier"))
-        val handler = handlers.remove(id) ?: return
+        val handler = removeHandler(id) ?: return
         callbacks.execute { handler(if (action == APPLE_DEFAULT_ACTION) DEFAULT_ACTION else action) }
     }
 }

@@ -24,10 +24,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
+data class PendingAccountSwitch(
+    val npub: String,
+    val route: String,
+)
+
 @Stable
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     val context: Context get() = getApplication()
     val pendingRoute = MutableStateFlow<String?>(null)
+    val pendingAccountSwitch = MutableStateFlow<PendingAccountSwitch?>(null)
 
     val addedIntentIds = mutableSetOf<String>()
 
@@ -80,13 +86,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun switchToRequestedAccount(requested: String?, accountStateViewModel: AccountStateViewModel?) {
+    fun switchToRequestedAccount(
+        requested: String?,
+        accountStateViewModel: AccountStateViewModel?,
+        route: String = Route.IncomingRequest.route,
+    ) {
         val currentAccount = SavedAccounts.current(context) ?: return
         if (requested.isNullOrBlank() || requested == currentAccount) return
         val npub = npubOf(requested)
         AmberLog.d(Amber.TAG, "Switching account to $npub")
         if (SavedAccounts.contains(context, npub)) {
-            accountStateViewModel?.switchUser(npub, Route.IncomingRequest.route)
+            accountStateViewModel?.switchUser(npub, route)
         }
     }
 
@@ -104,6 +114,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             val route = externalRoute(intent.safeStringExtra("route"))
+            val requestedUser = savedAccount(intent.safeStringExtra("current_user"))
             val intentData = IntentUtils.getIntentData(context, intent, callingPackage, route, account, referrer)
             if (intentData != null) {
                 if (ProxyIntentHandler.handle(context, account, intentData, callingPackage)) return@launch
@@ -118,7 +129,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 onProxyUnhandled()
                 return@launch
             }
-            if (handleRoute && route != null) {
+            if (handleRoute && requestedUser != null && requestedUser != SavedAccounts.current(context)) {
+                pendingAccountSwitch.value = PendingAccountSwitch(requestedUser, route ?: Route.IncomingRequest.route)
+            } else if (handleRoute && route != null) {
                 pendingRoute.value = route
             }
         }
@@ -128,5 +141,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 fun routeBackStack(route: String): List<String> = when (route) {
     Route.UpdateSettings.route -> listOf(Route.Settings.route, Route.UpdateSettings.route)
     Route.NewApplication.route -> listOf(Route.Applications.route, Route.NewApplication.route)
+    Route.Activities.route -> listOf(Route.Applications.route, Route.Activities.route)
     else -> listOf(route)
 }

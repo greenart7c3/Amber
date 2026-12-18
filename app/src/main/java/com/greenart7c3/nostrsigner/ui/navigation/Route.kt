@@ -14,6 +14,7 @@ import com.greenart7c3.nostrsigner.commonsui.app_icon
 import com.greenart7c3.nostrsigner.commonsui.applications
 import com.greenart7c3.nostrsigner.commonsui.applications_backup
 import com.greenart7c3.nostrsigner.commonsui.auth_whitelist
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_notifications
 import com.greenart7c3.nostrsigner.commonsui.cloud_backup_title
 import com.greenart7c3.nostrsigner.commonsui.confirm_pin
 import com.greenart7c3.nostrsigner.commonsui.connect_via_tor_short
@@ -267,6 +268,12 @@ sealed class Route(
         route = "ApplicationsBackup",
         icon = R.drawable.settings,
     )
+
+    data object AutoSignNotifications : Route(
+        titleResId = Res.string.auto_sign_notifications,
+        route = "AutoSignNotifications",
+        icon = R.drawable.settings,
+    )
 }
 
 fun Route.title(): String = titleResId?.let { getStringBlocking(it) } ?: ""
@@ -306,8 +313,15 @@ val routes = listOf(
     Route.CloudBackup,
     Route.ServiceSettings,
     Route.ApplicationsBackup,
+    Route.AutoSignNotifications,
 )
 
-private val EXTERNAL_ROUTES = setOf(Route.IncomingRequest.route, Route.UpdateSettings.route, Route.NewApplication.route)
+private val EXTERNAL_ROUTES = setOf(
+    Route.IncomingRequest.route,
+    Route.UpdateSettings.route,
+    Route.NewApplication.route,
+    Route.Activities.route,
+    Route.Applications.route,
+)
 
 fun externalRoute(route: String?): String? = route?.takeIf { it in EXTERNAL_ROUTES }

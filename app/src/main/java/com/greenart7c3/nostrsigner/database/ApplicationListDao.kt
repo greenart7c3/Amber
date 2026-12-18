@@ -32,4 +32,7 @@ interface ApplicationListDao {
 
     @Query("SELECT `key`, `name` FROM application WHERE name <> ''")
     fun getApplicationKeyNames(): List<ApplicationKeyName>
+
+    @Query("SELECT name, notifyOnAutoSign FROM application WHERE `key` = :key LIMIT 1")
+    suspend fun getAutoSignInfo(key: String): ApplicationAutoSignInfo?
 }

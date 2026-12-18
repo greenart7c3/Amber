@@ -70,6 +70,7 @@ import com.greenart7c3.nostrsigner.ui.theme.amoledBorder
 import com.greenart7c3.nostrsigner.ui.theme.outlineIfAny
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -250,7 +251,7 @@ fun MainScreen(
                 RestoreBackupDialog(restorePrompt, onAccept = actions.onAcceptRestore, onDismiss = actions.onDismissRestore)
 
                 DisplayCrashMessages(appContext, pendingReports, account, navController)
-                PendingParameterizedRouteEffect(account.npub, route(), requests.isExternalRequest, navController, onConsumeRoute)
+                PendingRouteEffect(account.npub, route(), requests.isExternalRequest, navController, onConsumeRoute)
 
                 LaunchedEffect(account) {
                     pendingReports.pendingTranslationReport.collect { message ->
@@ -340,7 +341,7 @@ private fun LoadingOverlay() {
 }
 
 @Composable
-private fun PendingParameterizedRouteEffect(
+private fun PendingRouteEffect(
     accountNpub: String,
     pendingRoute: String?,
     isExternalRequest: Boolean,
@@ -349,13 +350,21 @@ private fun PendingParameterizedRouteEffect(
 ) {
     val currentOnConsumeRoute by rememberUpdatedState(onConsumeRoute)
     LaunchedEffect(accountNpub, pendingRoute, isExternalRequest) {
-        if (!isExternalRequest && pendingRoute != null && !isStaticRoute(pendingRoute)) {
-            navController.navController.navigate(Route.Applications.route) {
-                popUpTo(0) { inclusive = true }
-                launchSingleTop = true
-            }
-            navController.navController.navigate(pendingRoute) {
-                launchSingleTop = true
+        if (!isExternalRequest && pendingRoute != null && needsExplicitNavigation(pendingRoute)) {
+            navController.navController.currentBackStackEntryFlow.first()
+            pendingNavigationStack(pendingRoute).forEachIndexed { index, screen ->
+                if (index == 0) {
+                    if (navController.navController.currentDestination?.route != screen) {
+                        navController.navController.navigate(screen) {
+                            popUpTo(0) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                } else {
+                    navController.navController.navigate(screen) {
+                        launchSingleTop = true
+                    }
+                }
             }
             currentOnConsumeRoute()
         }
@@ -367,14 +376,24 @@ private fun rememberStartRoute(requests: IncomingRequests, route: () -> String?,
     val currentRoute by rememberUpdatedState(route)
     val currentOnConsumeRoute by rememberUpdatedState(onConsumeRoute)
     val pendingRoute = route()
+    var hasConsumedStaticRoute by remember { mutableStateOf(false) }
     var startDestination by remember {
         mutableStateOf(startRoute(requests.isExternalRequest, pendingRoute, requests.intents.isNotEmpty() || requests.bunkerRequests.isNotEmpty()))
     }
     LaunchedEffect(Unit, pendingRoute, requests.intents, requests.bunkerRequests, requests.isExternalRequest) {
         launch(Dispatchers.Main) {
             val asked = currentRoute()
-            startDestination = startRoute(requests.isExternalRequest, asked, requests.intents.isNotEmpty() || requests.bunkerRequests.isNotEmpty())
-            if (!requests.isExternalRequest && asked != null && isStaticRoute(asked)) currentOnConsumeRoute()
+            val hasRequests = requests.intents.isNotEmpty() || requests.bunkerRequests.isNotEmpty()
+            val next = nextStartRoute(startDestination, requests.isExternalRequest, asked, hasRequests, hasConsumedStaticRoute)
+            if (next != startDestination) {
+                startDestination = next
+            }
+            if (!requests.isExternalRequest && asked != null && !needsExplicitNavigation(asked)) {
+                hasConsumedStaticRoute = true
+                currentOnConsumeRoute()
+            } else if (hasRequests) {
+                hasConsumedStaticRoute = false
+            }
         }
     }
     return startDestination

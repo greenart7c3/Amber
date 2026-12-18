@@ -7,6 +7,7 @@ import android.net.Uri
 import com.greenart7c3.nostrsigner.common.PermissionKey
 import com.greenart7c3.nostrsigner.common.RELAY_AUTH_KIND
 import com.greenart7c3.nostrsigner.common.SignerType
+import com.greenart7c3.nostrsigner.common.eventPreview
 import com.greenart7c3.nostrsigner.common.hasAmbiguousRelayTags
 import com.greenart7c3.nostrsigner.common.nip55.parseNip55QueryOptions
 import com.greenart7c3.nostrsigner.common.permissionLookupOrder
@@ -21,6 +22,8 @@ import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.models.encryptDecryptSignerTypes
 import com.greenart7c3.nostrsigner.models.permissionTypeFromContent
 import com.greenart7c3.nostrsigner.service.AmberUtils
+import com.greenart7c3.nostrsigner.service.AutoSignNotificationRequest
+import com.greenart7c3.nostrsigner.service.AutoSignNotifier
 import com.greenart7c3.nostrsigner.service.EphemeralPayloadStore
 import com.greenart7c3.nostrsigner.service.IntentUtils
 import com.greenart7c3.nostrsigner.service.RelayUrlUtils
@@ -40,6 +43,7 @@ class SignerProviderQuery(
     private val settingsStore: SettingsStore,
     private val accountRepository: AccountRepository,
     private val scope: CoroutineScope,
+    private val autoSignNotifier: AutoSignNotifier? = null,
 ) {
 
     private fun rejectedCursor(): Cursor = MatrixCursor(arrayOf("rejected")).also { it.addRow(arrayOf("true")) }
@@ -281,6 +285,16 @@ class SignerProviderQuery(
             ),
         ) ?: return null
         recordHistory(account, history(caller, event.kind, accepted = true, content = signedEventJson))
+        autoSignNotifier?.notifyIfConfigured(
+            AutoSignNotificationRequest(
+                account = account,
+                requesterId = caller.requesterId,
+                callerPackageName = caller.packageName,
+                type = SignerType.SIGN_EVENT,
+                kind = event.kind,
+                eventPreview = eventPreview(event.kind, event.content, event.tags),
+            ),
+        )
         return cursor
     }
 
@@ -354,6 +368,15 @@ class SignerProviderQuery(
             ?: if (account.isProxy) return rejected(account, cryptoHistory(caller, request, accepted = false, ciphertext = NO_CIPHERTEXT_WAS_MADE)) else COULD_NOT_DECRYPT
         val cursor = singleValueCursor(caller, ciphertext) ?: return null
         recordHistory(account, cryptoHistory(caller, request, accepted = true, ciphertext = ciphertext))
+        autoSignNotifier?.notifyIfConfigured(
+            AutoSignNotificationRequest(
+                account = account,
+                requesterId = caller.requesterId,
+                callerPackageName = caller.packageName,
+                type = request.type,
+                kind = request.v3Kind,
+            ),
+        )
         return cursor
     }
 
@@ -370,6 +393,15 @@ class SignerProviderQuery(
         return if (allowed) {
             val cursor = singleValueCursor(caller, plaintext) ?: return null
             recordHistory(account, entry)
+            autoSignNotifier?.notifyIfConfigured(
+                AutoSignNotificationRequest(
+                    account = account,
+                    requesterId = caller.requesterId,
+                    callerPackageName = caller.packageName,
+                    type = request.type,
+                    kind = request.v3Kind,
+                ),
+            )
             cursor
         } else {
             rejected(account, entry)
@@ -475,6 +507,15 @@ class SignerProviderQuery(
         }
         val cursor = singleValueCursor(caller, result) ?: return null
         recordHistory(account, history(caller, null, accepted = true, content = psbtHex))
+        autoSignNotifier?.notifyIfConfigured(
+            AutoSignNotificationRequest(
+                account = account,
+                requesterId = caller.requesterId,
+                callerPackageName = caller.packageName,
+                type = SignerType.SIGN_PSBT,
+                kind = null,
+            ),
+        )
         return cursor
     }
 

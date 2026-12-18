@@ -110,7 +110,7 @@ class SignerProvider : ContentProvider() {
         resolvedArguments: Array<String>?,
         options: Nip55QueryOptions,
     ): Cursor? = try {
-        SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope).query(
+        SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope, amber.autoSignNotifier).query(
             context = ctx,
             requesterId = binderCallingPackage,
             callerPackageName = binderCallingPackage,

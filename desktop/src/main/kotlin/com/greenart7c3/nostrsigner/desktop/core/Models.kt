@@ -1,6 +1,7 @@
 package com.greenart7c3.nostrsigner.desktop.core
 
 import com.greenart7c3.nostrsigner.common.AmberJson
+import com.greenart7c3.nostrsigner.common.AutoSignNotificationConfig
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.activeDecision
 import com.greenart7c3.nostrsigner.common.asJsonArrayOrNull
@@ -166,6 +167,7 @@ data class AppRecord(
     val localKey: String = "",
     val transport: String = TRANSPORT_NIP46,
     val socketSecretHash: String = "",
+    val notifyOnAutoSign: Boolean = true,
 ) {
     fun normalizedRelays(): List<NormalizedRelayUrl> = relays.mapNotNull { normalizeAsciiRelayUrlOrNull(it) }
 
@@ -247,6 +249,7 @@ data class DesktopSettings(
     val localBunkerServer: Boolean = true,
     val localBunkerPort: Int? = null,
     val authWhitelist: List<String> = emptyList(),
+    val autoSignNotifications: AutoSignNotificationConfig = AutoSignNotificationConfig(),
 ) {
     fun normalizedDefaultRelays(): List<NormalizedRelayUrl> = defaultRelays.mapNotNull { RelayUrlNormalizer.normalizeOrNull(it) }
 

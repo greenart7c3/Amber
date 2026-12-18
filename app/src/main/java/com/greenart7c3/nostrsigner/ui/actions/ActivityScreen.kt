@@ -91,6 +91,7 @@ fun ActivityScreen(
         ActivityList(
             activities = lazyPagingItems,
             account = account,
+            resolveAppName = { appKey -> viewModel.appName(account.npub, appKey) },
             contentPadding = PaddingValues(start = start, end = end, bottom = paddingValues.calculateBottomPadding()),
             modifier = Modifier.fillMaxSize(),
         )
@@ -102,6 +103,7 @@ fun ActivityScreen(
 private fun ActivityList(
     activities: LazyPagingItems<ActivityEntry>,
     account: Account,
+    resolveAppName: suspend (String) -> String?,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -115,7 +117,11 @@ private fun ActivityList(
         ) { index ->
             val activity = activities[index]
             activity?.let {
-                ActivityRow(activity = activity, account = account)
+                ActivityRow(
+                    activity = activity,
+                    account = account,
+                    resolveAppName = resolveAppName,
+                )
             }
         }
 

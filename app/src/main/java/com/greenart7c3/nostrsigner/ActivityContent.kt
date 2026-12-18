@@ -26,6 +26,8 @@ import com.greenart7c3.nostrsigner.ui.LocalAppScope
 import com.greenart7c3.nostrsigner.ui.LocalRelayClient
 import com.greenart7c3.nostrsigner.ui.LocalSettingsStore
 import com.greenart7c3.nostrsigner.ui.components.BiometricAuthScreen
+import com.greenart7c3.nostrsigner.ui.navigation.Route
+import com.greenart7c3.nostrsigner.ui.navigation.externalRoute
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
@@ -87,7 +89,15 @@ internal fun SwitchToRequestedAccountEffect(
     val latestIntent by rememberUpdatedState(currentIntent)
     LaunchedEffect(Unit, bunkerRequests) {
         launch(Dispatchers.IO) {
-            mainViewModel.switchToRequestedAccount(mainViewModel.requestedAccount(latestIntent()), accountStateViewModel)
+            val intent = latestIntent()
+            val targetRoute = externalRoute(intent?.safeStringExtra("route")) ?: Route.IncomingRequest.route
+            mainViewModel.switchToRequestedAccount(mainViewModel.requestedAccount(intent), accountStateViewModel, targetRoute)
+        }
+    }
+    LaunchedEffect(mainViewModel, accountStateViewModel) {
+        mainViewModel.pendingAccountSwitch.filterNotNull().collect { target ->
+            mainViewModel.switchToRequestedAccount(target.npub, accountStateViewModel, target.route)
+            mainViewModel.pendingAccountSwitch.compareAndSet(target, null)
         }
     }
 }

@@ -11,6 +11,7 @@ import com.greenart7c3.nostrsigner.data.RelayClient
 import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.models.TorMode
 import com.greenart7c3.nostrsigner.okhttp.HttpClientManager
+import com.greenart7c3.nostrsigner.routeBackStack
 import com.greenart7c3.nostrsigner.service.TorManager
 import com.greenart7c3.nostrsigner.ui.navigation.Route
 import com.greenart7c3.nostrsigner.ui.navigation.routes
@@ -21,11 +22,34 @@ import kotlinx.coroutines.withContext
 
 internal fun isStaticRoute(route: String): Boolean = !route.contains('{') && routes.any { it.route == route }
 
+internal fun needsExplicitNavigation(route: String): Boolean = !isStaticRoute(route) || routeBackStack(route).size > 1
+
+internal fun pendingNavigationStack(route: String): List<String> = if (isStaticRoute(route)) {
+    routeBackStack(route)
+} else {
+    listOf(Route.Applications.route, route)
+}
+
 internal fun startRoute(isExternalRequest: Boolean, pendingRoute: String?, hasRequests: Boolean): String = when {
     isExternalRequest -> Route.IncomingRequest.route
-    pendingRoute != null && isStaticRoute(pendingRoute) -> pendingRoute
+    pendingRoute != null && !needsExplicitNavigation(pendingRoute) -> pendingRoute
     pendingRoute != null -> Route.Applications.route
     hasRequests -> Route.IncomingRequest.route
+    else -> Route.Applications.route
+}
+
+internal fun nextStartRoute(
+    currentStart: String,
+    isExternalRequest: Boolean,
+    pendingRoute: String?,
+    hasRequests: Boolean,
+    hasConsumedStaticRoute: Boolean,
+): String = when {
+    isExternalRequest -> Route.IncomingRequest.route
+    pendingRoute != null && !needsExplicitNavigation(pendingRoute) -> pendingRoute
+    pendingRoute != null -> Route.Applications.route
+    hasRequests -> Route.IncomingRequest.route
+    hasConsumedStaticRoute -> currentStart
     else -> Route.Applications.route
 }
 

@@ -1,6 +1,9 @@
 package com.greenart7c3.nostrsigner.desktop.core
 
 import com.greenart7c3.nostrsigner.common.AmberJson
+import com.greenart7c3.nostrsigner.common.AutoSignFilterMode
+import com.greenart7c3.nostrsigner.common.AutoSignNotificationConfig
+import com.greenart7c3.nostrsigner.common.SignerType
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -25,6 +28,12 @@ class StoredFormatCompatibilityTest {
         localBunkerServer = false,
         localBunkerPort = 7000,
         authWhitelist = listOf("relay.example"),
+        autoSignNotifications = AutoSignNotificationConfig(
+            enabled = true,
+            mode = AutoSignFilterMode.ONLY_SELECTED,
+            kinds = setOf(1, 3),
+            nonEventTypes = setOf(SignerType.SIGN_PSBT, SignerType.NIP44_ENCRYPT),
+        ),
     )
 
     private val apps = listOf(
@@ -46,6 +55,7 @@ class StoredFormatCompatibilityTest {
                 localKey = "lk",
                 transport = TRANSPORT_SOCKET,
                 socketSecretHash = "h",
+                notifyOnAutoSign = false,
             ),
             permissions = mutableListOf(
                 AppPermissionRecord("sign_event", 1, true, 4, 0, 0, "wss://x/"),
@@ -74,7 +84,7 @@ class StoredFormatCompatibilityTest {
     @Test
     fun settingsWrittenByTheJacksonBuildReadBackTheSame() {
         val written =
-            """{"defaultRelays":["wss://a.example/"],"currentAccount":"npub1x","darkTheme":true,"autoLockMinutes":5,"closeToTray":false,"showNotifications":false,"startOnBoot":true,"language":"pt","windowWidth":800,"windowHeight":600,"windowMaximized":true,"torMode":"EXTERNAL","proxyPort":9150,"defaultProfileRelays":["wss://p.example/"],"fetchProfiles":false,"sortApplicationsAlphabetically":true,"localBunkerServer":false,"localBunkerPort":7000,"authWhitelist":["relay.example"]}"""
+            """{"defaultRelays":["wss://a.example/"],"currentAccount":"npub1x","darkTheme":true,"autoLockMinutes":5,"closeToTray":false,"showNotifications":false,"startOnBoot":true,"language":"pt","windowWidth":800,"windowHeight":600,"windowMaximized":true,"torMode":"EXTERNAL","proxyPort":9150,"defaultProfileRelays":["wss://p.example/"],"fetchProfiles":false,"sortApplicationsAlphabetically":true,"localBunkerServer":false,"localBunkerPort":7000,"authWhitelist":["relay.example"],"autoSignNotifications":{"enabled":true,"mode":"ONLY_SELECTED","kinds":[1,3],"nonEventTypes":["SIGN_PSBT","NIP44_ENCRYPT"]}}"""
         assertEquals(fullSettings, AmberJson.decode<DesktopSettings>(written))
         assertEquals(written, AmberJson.encode(fullSettings))
     }
@@ -82,7 +92,7 @@ class StoredFormatCompatibilityTest {
     @Test
     fun defaultSettingsWriteEveryKeyLikeBefore() {
         val written =
-            """{"defaultRelays":["wss://auth.nostr1.com/","wss://bucket.coracle.social/","wss://nrs.primal.net/","wss://relay.nip46.com/"],"currentAccount":"","darkTheme":null,"autoLockMinutes":60,"closeToTray":true,"showNotifications":true,"startOnBoot":false,"language":null,"windowWidth":null,"windowHeight":null,"windowMaximized":false,"torMode":"DISABLED","proxyPort":9050,"defaultProfileRelays":["wss://purplepag.es/","wss://user.kindpag.es/","wss://profiles.nostr1.com/","wss://directory.yabu.me/","wss://indexer.coracle.social/"],"fetchProfiles":true,"sortApplicationsAlphabetically":false,"localBunkerServer":true,"localBunkerPort":null,"authWhitelist":[]}"""
+            """{"defaultRelays":["wss://auth.nostr1.com/","wss://bucket.coracle.social/","wss://nrs.primal.net/","wss://relay.nip46.com/"],"currentAccount":"","darkTheme":null,"autoLockMinutes":60,"closeToTray":true,"showNotifications":true,"startOnBoot":false,"language":null,"windowWidth":null,"windowHeight":null,"windowMaximized":false,"torMode":"DISABLED","proxyPort":9050,"defaultProfileRelays":["wss://purplepag.es/","wss://user.kindpag.es/","wss://profiles.nostr1.com/","wss://directory.yabu.me/","wss://indexer.coracle.social/"],"fetchProfiles":true,"sortApplicationsAlphabetically":false,"localBunkerServer":true,"localBunkerPort":null,"authWhitelist":[],"autoSignNotifications":{"enabled":false,"mode":"ALL_EXCEPT_MUTED","kinds":[],"nonEventTypes":["SIGN_PSBT"]}}"""
         assertEquals(written, AmberJson.encode(DesktopSettings()))
         assertEquals(DesktopSettings(), AmberJson.decode<DesktopSettings>(written))
     }
@@ -95,9 +105,17 @@ class StoredFormatCompatibilityTest {
     @Test
     fun connectionsWrittenByTheJacksonBuildReadBackTheSame() {
         val written =
-            """[{"app":{"key":"k","name":"n","relays":["wss://r/"],"url":"https://u","icon":"i","description":"d","pubKey":"pk","isConnected":true,"secret":"s","useSecret":true,"signPolicy":1,"deleteAfter":99,"lastUsed":98,"localKey":"lk","transport":"socket","socketSecretHash":"h"},"permissions":[{"type":"sign_event","kind":1,"acceptable":true,"rememberType":4,"acceptUntil":0,"rejectUntil":0,"relay":"wss://x/"},{"type":"nip44_encrypt","kind":null,"acceptable":false,"rememberType":1,"acceptUntil":5,"rejectUntil":6,"relay":""}]}]"""
+            """[{"app":{"key":"k","name":"n","relays":["wss://r/"],"url":"https://u","icon":"i","description":"d","pubKey":"pk","isConnected":true,"secret":"s","useSecret":true,"signPolicy":1,"deleteAfter":99,"lastUsed":98,"localKey":"lk","transport":"socket","socketSecretHash":"h","notifyOnAutoSign":false},"permissions":[{"type":"sign_event","kind":1,"acceptable":true,"rememberType":4,"acceptUntil":0,"rejectUntil":0,"relay":"wss://x/"},{"type":"nip44_encrypt","kind":null,"acceptable":false,"rememberType":1,"acceptUntil":5,"rejectUntil":6,"relay":""}]}]"""
         assertEquals(apps, AmberJson.decode<List<AppWithPermissions>>(written))
         assertEquals(written, AmberJson.encode(apps))
+    }
+
+    @Test
+    fun aConnectionFromAnOlderBuildDefaultsNotifyOnAutoSignToTrue() {
+        val legacy =
+            """[{"app":{"key":"k","name":"n","relays":["wss://r/"],"url":"https://u","icon":"i","description":"d","pubKey":"pk","isConnected":true,"secret":"s","useSecret":true,"signPolicy":1,"deleteAfter":99,"lastUsed":98,"localKey":"lk","transport":"socket","socketSecretHash":"h"},"permissions":[]}]"""
+        val decoded = AmberJson.decode<List<AppWithPermissions>>(legacy)
+        assertEquals(true, decoded.single().app.notifyOnAutoSign)
     }
 
     @Test

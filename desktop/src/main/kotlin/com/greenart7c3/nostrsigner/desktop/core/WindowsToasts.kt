@@ -28,6 +28,7 @@ internal object WindowsToasts {
     private const val IID_ACTIVATED_HANDLER = "{AB54DE2D-97D9-5528-B6AD-105AFE156530}"
 
     private const val CLOSE_TIMEOUT_SECONDS = 2L
+    private const val MAX_LIVE_HANDLERS = 32
 
     private const val SETTING_ENABLED = 0
 
@@ -89,17 +90,31 @@ internal object WindowsToasts {
         created
     }
 
-    private val live = mutableSetOf<ActivatedHandler>()
+    private data class ToastResources(val toast: WinRt.Com, val token: Long)
 
-    private fun close(toast: WinRt.Com, handler: ActivatedHandler, token: Long) {
-        if (!live.remove(handler)) return
+    private val live = LinkedHashMap<ActivatedHandler, ToastResources>()
+
+    private fun close(handler: ActivatedHandler) {
+        val resources = live.remove(handler) ?: return
         try {
-            toast.call(TOAST_REMOVE_ACTIVATED, token)
-            notifier?.call(NOTIFIER_HIDE, toast.pointer)
+            resources.toast.call(TOAST_REMOVE_ACTIVATED, resources.token)
+            notifier?.call(NOTIFIER_HIDE, resources.toast.pointer)
         } catch (e: Throwable) {
             AmberLogger.d("WindowsToasts", "closing toast failed: ${e.message}")
         } finally {
-            toast.Release()
+            resources.toast.Release()
+            handler.dispose()
+        }
+    }
+
+    private fun releaseWithoutHiding(handler: ActivatedHandler) {
+        val resources = live.remove(handler) ?: return
+        try {
+            resources.toast.call(TOAST_REMOVE_ACTIVATED, resources.token)
+        } catch (e: Throwable) {
+            AmberLogger.d("WindowsToasts", "detaching toast failed: ${e.message}")
+        } finally {
+            resources.toast.Release()
             handler.dispose()
         }
     }
@@ -133,11 +148,13 @@ internal object WindowsToasts {
                     handler.dispose()
                     throw e
                 }
-                live += handler
-                val registration = token.value
+                while (live.size >= MAX_LIVE_HANDLERS) {
+                    releaseWithoutHiding(live.entries.iterator().next().key)
+                }
+                live[handler] = ToastResources(toast, token.value)
                 val closer: () -> Unit = {
                     try {
-                        worker.submit { close(toast, handler, registration) }.get(CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                        worker.submit { close(handler) }.get(CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                     } catch (e: Exception) {
                         AmberLogger.d("WindowsToasts", "closing toast did not finish: ${e.message}")
                     }

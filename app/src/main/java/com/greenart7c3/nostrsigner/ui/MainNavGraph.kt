@@ -288,6 +288,7 @@ internal fun NavGraphBuilder.securityDestinations(layout: MainLayout, account: A
     composable(Route.UpdateSettings.route) { UpdateSettingsScreen(modifier = Modifier.scrollingScreen(layout, rememberScrollState())) }
     composable(Route.ServiceSettings.route) { ServiceSettingsScreen(modifier = Modifier.scrollingScreen(layout, rememberScrollState())) }
     composable(Route.ApplicationsBackup.route) { ApplicationsBackupScreen(modifier = Modifier.scrollingScreen(layout, rememberScrollState())) }
+    composable(Route.AutoSignNotifications.route) { AutoSignNotificationsScreen(modifier = Modifier.scrollingScreen(layout, rememberScrollState())) }
 }
 
 internal fun NavGraphBuilder.profileDestinations(

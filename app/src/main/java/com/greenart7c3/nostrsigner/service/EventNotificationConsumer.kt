@@ -64,6 +64,7 @@ class EventNotificationConsumer(
     private val scope: CoroutineScope,
     private val notificationCache: LruCache<String, Long>,
     private val bunkerResponder: BunkerResponder,
+    private val autoSignNotifier: AutoSignNotifier? = null,
     private val onConnectionsChanged: suspend () -> Unit,
 ) {
     internal fun saveLog(
@@ -145,7 +146,7 @@ class EventNotificationConsumer(
         true
     }
 
-    private fun requestServices() = Nip46RequestServices(settingsStore, accountRepository, scope, bunkerResponder, ::saveLog)
+    private fun requestServices() = Nip46RequestServices(settingsStore, accountRepository, scope, bunkerResponder, ::saveLog, autoSignNotifier)
 
     private suspend fun recipient(event: Event, relay: NormalizedRelayUrl): Pair<Account, String>? {
         if (!notificationManager().areNotificationsEnabled()) {

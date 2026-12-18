@@ -40,6 +40,7 @@ import com.greenart7c3.nostrsigner.desktop.core.AccountsStore
 import com.greenart7c3.nostrsigner.desktop.core.AmberDesktop
 import com.greenart7c3.nostrsigner.desktop.core.AmberLogger
 import com.greenart7c3.nostrsigner.desktop.core.AppImageIntegration
+import com.greenart7c3.nostrsigner.desktop.core.AutoSignNotificationCoalescer
 import com.greenart7c3.nostrsigner.desktop.core.AutoStart
 import com.greenart7c3.nostrsigner.desktop.core.BuildVariant
 import com.greenart7c3.nostrsigner.desktop.core.BunkerRelays
@@ -265,6 +266,7 @@ private fun runDesktopApplication() {
             showNotifications = settings.showNotifications,
             trayUsable = trayUsable,
         )
+        AutoSignNotificationHost()
         if (awtTrayUsable) {
             DesktopAwtTray(
                 language = language,
@@ -431,6 +433,29 @@ private fun RequestNotificationHost(
                 hover = popupHover,
             )
         }
+    }
+}
+
+@Composable
+private fun AutoSignNotificationHost() {
+    val coalescer = remember {
+        AutoSignNotificationCoalescer(
+            deliver = { delivery ->
+                Notifier.notify(
+                    title = delivery.title,
+                    message = delivery.message,
+                    actions = emptyList(),
+                    tracked = false,
+                    replaceKey = delivery.replaceKey,
+                    replaces = delivery.replaces,
+                    onActivate = { DesktopTray.windowVisible.value = true },
+                )
+            },
+        )
+    }
+    LaunchedEffect(coalescer) {
+        launch(Dispatchers.IO) { coalescer.run() }
+        AmberDesktop.engine.autoSignedEvents.collect { coalescer.enqueue(it) }
     }
 }
 

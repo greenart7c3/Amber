@@ -19,6 +19,8 @@ class CachingApplicationListDao(
 
     override fun getApplicationKeyNames(): List<ApplicationKeyName> = delegate.getApplicationKeyNames()
 
+    override suspend fun getAutoSignInfo(key: String): ApplicationAutoSignInfo? = delegate.getAutoSignInfo(key)
+
     override suspend fun getAllNotConnectedRaw(): List<ApplicationWithPermissions> = delegate.getAllNotConnectedRaw()
 
     override suspend fun getAllWithLocalKeyRaw(pubKey: String): List<ApplicationEntity> = delegate.getAllWithLocalKeyRaw(pubKey)

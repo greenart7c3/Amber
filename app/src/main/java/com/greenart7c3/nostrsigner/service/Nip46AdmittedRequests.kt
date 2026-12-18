@@ -141,7 +141,7 @@ internal class Nip46AdmittedRequests(
             }
             else -> arrayOf(data, pubKey, a.acc.npub)
         }
-        val cursor = SignerProviderQuery(services.settingsStore, services.accountRepository, services.scope).query(
+        val cursor = SignerProviderQuery(services.settingsStore, services.accountRepository, services.scope, services.autoSignNotifier).query(
             context = applicationContext,
             requesterId = a.event.pubKey,
             callerPackageName = null,

@@ -54,6 +54,7 @@ object NotificationUtils {
     private var bunkerGroup: NotificationChannelGroup? = null
     private var errorsGroup: NotificationChannelGroup? = null
 
+    const val BUNKER_CHANNEL_ID = "BunkerID"
     const val UPDATE_NOTIFICATION_ID = 99901
 
     fun getOrCreateBunkerGroup(): NotificationChannelGroup {
@@ -83,7 +84,7 @@ object NotificationUtils {
 
         bunkerChannel =
             NotificationChannel(
-                "BunkerID",
+                BUNKER_CHANNEL_ID,
                 getStringBlocking(Res.string.bunker_notifications),
                 NotificationManager.IMPORTANCE_HIGH,
             )
@@ -350,5 +351,11 @@ object NotificationUtils {
                 )
 
         notify(notId, builder.build())
+    }
+
+    fun cancelBunkerNotifications(notificationManager: NotificationManager?) {
+        notificationManager?.activeNotifications
+            ?.filter { it.notification.channelId == BUNKER_CHANNEL_ID }
+            ?.forEach { notificationManager.cancel(it.tag, it.id) }
     }
 }

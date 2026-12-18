@@ -23,11 +23,56 @@ class MainScreenViewModelTest {
     }
 
     @Test
-    fun `startRoute falls back to Applications for parameterized pending routes`() {
+    fun `startRoute falls back to Applications for parameterized and nested pending routes`() {
         assertEquals(Route.Settings.route, startRoute(isExternalRequest = false, pendingRoute = Route.Settings.route, hasRequests = false))
+        assertEquals(Route.Applications.route, startRoute(isExternalRequest = false, pendingRoute = Route.Activities.route, hasRequests = false))
         assertEquals(Route.Applications.route, startRoute(isExternalRequest = false, pendingRoute = "EditConfiguration/app-key-123", hasRequests = false))
         assertEquals(Route.IncomingRequest.route, startRoute(isExternalRequest = true, pendingRoute = Route.Settings.route, hasRequests = false))
         assertEquals(Route.IncomingRequest.route, startRoute(isExternalRequest = false, pendingRoute = null, hasRequests = true))
+    }
+
+    @Test
+    fun `needsExplicitNavigation and pendingNavigationStack build back stacks for Activities and parameterized routes`() {
+        assertFalse(needsExplicitNavigation(Route.Settings.route))
+        assertFalse(needsExplicitNavigation(Route.Applications.route))
+        assertTrue(needsExplicitNavigation(Route.Activities.route))
+        assertTrue(needsExplicitNavigation("EditConfiguration/app-key-123"))
+        assertEquals(listOf(Route.Applications.route, Route.Activities.route), pendingNavigationStack(Route.Activities.route))
+        assertEquals(listOf(Route.Applications.route, "EditConfiguration/app-key-123"), pendingNavigationStack("EditConfiguration/app-key-123"))
+    }
+
+    @Test
+    fun `nextStartRoute preserves consumed static route instead of resetting NavHost startDestination`() {
+        assertEquals(
+            Route.Settings.route,
+            nextStartRoute(
+                currentStart = Route.Settings.route,
+                isExternalRequest = false,
+                pendingRoute = null,
+                hasRequests = false,
+                hasConsumedStaticRoute = true,
+            ),
+        )
+        assertEquals(
+            Route.IncomingRequest.route,
+            nextStartRoute(
+                currentStart = Route.Settings.route,
+                isExternalRequest = false,
+                pendingRoute = null,
+                hasRequests = true,
+                hasConsumedStaticRoute = true,
+            ),
+        )
+        assertEquals(
+            Route.Applications.route,
+            nextStartRoute(
+                currentStart = Route.IncomingRequest.route,
+                isExternalRequest = false,
+                pendingRoute = null,
+                hasRequests = false,
+                hasConsumedStaticRoute = false,
+            ),
+        )
     }
 
     @Test

@@ -30,6 +30,8 @@ import com.greenart7c3.nostrsigner.commonsui.account
 import com.greenart7c3.nostrsigner.commonsui.accounts
 import com.greenart7c3.nostrsigner.commonsui.auth_whitelist
 import com.greenart7c3.nostrsigner.commonsui.auth_whitelist_description
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_notifications
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_notifications_subtitle
 import com.greenart7c3.nostrsigner.commonsui.connect_via_tor_short
 import com.greenart7c3.nostrsigner.commonsui.d_desktop
 import com.greenart7c3.nostrsigner.commonsui.d_diagnostics
@@ -66,6 +68,9 @@ fun SettingsScreen(account: DesktopAccount, modifier: Modifier = Modifier) {
             SettingsSection(stringResource(Res.string.d_theme)) { ThemeSection(settings.darkTheme) }
             SettingsSection(stringResource(Res.string.language)) { LanguagePicker() }
             SettingsSection(stringResource(Res.string.d_desktop)) { DesktopSection(settings) }
+            SettingsSection(stringResource(Res.string.auto_sign_notifications), stringResource(Res.string.auto_sign_notifications_subtitle)) {
+                AutoSignNotificationsSection(settings.autoSignNotifications)
+            }
             SettingsSection(stringResource(Res.string.connect_via_tor_short), stringResource(Res.string.tor_subtitle)) { TorSection() }
             SettingsSection(stringResource(Res.string.auth_whitelist), stringResource(Res.string.auth_whitelist_description)) { AuthWhitelistSection() }
             SettingsSection(stringResource(Res.string.accounts)) { AccountsSection(accounts, account.npub) { logoutNpub = it } }

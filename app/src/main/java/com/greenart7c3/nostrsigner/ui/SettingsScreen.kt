@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Security
@@ -77,6 +78,8 @@ import com.greenart7c3.nostrsigner.commonsui.applications_backup
 import com.greenart7c3.nostrsigner.commonsui.applications_backup_subtitle
 import com.greenart7c3.nostrsigner.commonsui.auth_whitelist
 import com.greenart7c3.nostrsigner.commonsui.auth_whitelist_subtitle
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_notifications
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_notifications_subtitle
 import com.greenart7c3.nostrsigner.commonsui.backup_keys
 import com.greenart7c3.nostrsigner.commonsui.backup_keys_subtitle
 import com.greenart7c3.nostrsigner.commonsui.clear_logs_and_activity
@@ -369,6 +372,13 @@ private fun GeneralSection(
             subtitle = stringResource(Res.string.auth_whitelist_subtitle),
             painter = rememberVectorPainter(Icons.Default.VerifiedUser),
             onClick = { onNav(Route.AuthWhitelist.route) },
+        )
+        SettingsDivider()
+        SettingsItem(
+            title = stringResource(Res.string.auto_sign_notifications),
+            subtitle = stringResource(Res.string.auto_sign_notifications_subtitle),
+            painter = rememberVectorPainter(Icons.Default.Notifications),
+            onClick = { onNav(Route.AutoSignNotifications.route) },
         )
         SettingsDivider()
         SettingsItem(

@@ -59,11 +59,12 @@ class NotificationSubscription(
     private val scope: CoroutineScope,
     private val notificationCache: LruCache<String, Long>,
     bunkerResponder: BunkerResponder,
+    autoSignNotifier: AutoSignNotifier? = null,
     private val ensureConnected: () -> Unit = {},
     private val onSubscribedRelaysChanged: (Set<NormalizedRelayUrl>) -> Unit = {},
 ) : RelayConnectionListener {
     private val eventNotificationConsumer =
-        EventNotificationConsumer(appContext, settingsStore, accountRepository, scope, notificationCache, bunkerResponder) { updateFilter() }
+        EventNotificationConsumer(appContext, settingsStore, accountRepository, scope, notificationCache, bunkerResponder, autoSignNotifier) { updateFilter() }
 
     private val subIds = ConcurrentHashMap<String, String>()
     private val refreshMutex = Mutex()

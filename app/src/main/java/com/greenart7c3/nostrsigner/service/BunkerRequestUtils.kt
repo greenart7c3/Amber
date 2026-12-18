@@ -13,6 +13,7 @@ import com.greenart7c3.nostrsigner.common.Nip46ReplyKey
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.encryptionTextParam
 import com.greenart7c3.nostrsigner.common.eventParam
+import com.greenart7c3.nostrsigner.common.eventPreview
 import com.greenart7c3.nostrsigner.common.generateBunkerPrivKey
 import com.greenart7c3.nostrsigner.common.nip44v3Kind
 import com.greenart7c3.nostrsigner.common.nip44v3Payload
@@ -118,7 +119,7 @@ object BunkerRequestUtils {
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         removed.forEach { notificationManager?.cancel(NotificationUtils.notificationIdKeyedLikeTheQueueNotByClientChosenId(it.queueKey)) }
         if (state.value.isEmpty()) {
-            notificationManager?.cancelAll()
+            NotificationUtils.cancelBunkerNotifications(notificationManager)
         }
     }
 
@@ -155,6 +156,7 @@ class BunkerResponder(
     private val relayClient: RelayClient,
     private val scope: CoroutineScope,
     private val localBunkerRelay: LocalBunkerRelayServer,
+    private val autoSignNotifier: AutoSignNotifier? = null,
     private val currentActivity: () -> Activity?,
 ) {
     fun finishRequest(bunkerRequest: AmberBunkerRequest, closeApplication: Boolean, closeActivity: Boolean = true) {
@@ -163,7 +165,7 @@ class BunkerResponder(
         notificationManager?.cancel(NotificationUtils.notificationIdKeyedLikeTheQueueNotByClientChosenId(bunkerRequest.queueKey))
         if (!closeActivity || BunkerRequestUtils.state.value.isNotEmpty()) return
 
-        notificationManager?.cancelAll()
+        NotificationUtils.cancelBunkerNotifications(notificationManager)
         val activity = currentActivity()
         activity?.intent = null
         if (closeApplication || activity is SignerActivity) {
@@ -267,6 +269,7 @@ class BunkerResponder(
         encryptedData: EncryptedDataKind? = null,
         decryptTypeScope: DecryptTypeScope = DecryptTypeScope.ALL,
         closeActivity: Boolean = true,
+        autoApproved: Boolean = false,
     ) {
         onLoading(true)
         scope.launch {
@@ -321,7 +324,9 @@ class BunkerResponder(
             dao.insertApplicationWithPermissions(application)
             recordApproval(account, key, type, kind, response, bunkerRequest)
             publishApproval(account, application, bunkerRequest, BunkerResponse(bunkerRequest.request.id, response, null), relays, didChangeRelays, onLoading) { published ->
-                if (!published) {
+                if (published) {
+                    if (autoApproved) notifyAutoApproved(account, key, type, kind, bunkerRequest)
+                } else {
                     scope.launch {
                         if (rememberType != RememberType.NEVER) revertApproval(account, application, bunkerRequest, grantsBeforeApproval, grantsAfter)
                         onLoading(false)
@@ -329,6 +334,31 @@ class BunkerResponder(
                 }
             }
         }
+    }
+
+    private fun notifyAutoApproved(
+        account: Account,
+        key: String,
+        type: SignerType,
+        kind: Int?,
+        bunkerRequest: AmberBunkerRequest,
+    ) {
+        val effectiveKind = if (type in nip44v3SignerTypes) bunkerRequest.request.nip44v3Kind() else kind
+        val preview = if (type == SignerType.SIGN_EVENT) {
+            bunkerRequest.signedEvent?.let { eventPreview(it.kind, it.content, it.tags) }
+        } else {
+            null
+        }
+        autoSignNotifier?.notifyIfConfigured(
+            AutoSignNotificationRequest(
+                account = account,
+                requesterId = key,
+                callerPackageName = null,
+                type = type,
+                kind = effectiveKind,
+                eventPreview = preview,
+            ),
+        )
     }
 
     private fun wasRevokedWhileQueued(savedApplication: ApplicationWithPermissions?, bunkerRequest: AmberBunkerRequest): Boolean = savedApplication == null && bunkerRequest.request !is BunkerRequestConnect

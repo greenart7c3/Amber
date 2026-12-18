@@ -14,6 +14,7 @@ internal class Nip46RequestServices(
     val scope: CoroutineScope,
     val bunkerResponder: BunkerResponder,
     val log: (text: String, url: String, npub: String?) -> Unit,
+    val autoSignNotifier: AutoSignNotifier? = null,
 ) {
     suspend fun refuse(acc: Account, request: AmberBunkerRequest, error: String, attempts: Int = UNVERIFIED_REPLY_ATTEMPTS) {
         bunkerResponder.sendBunkerResponse(

@@ -1,25 +1,38 @@
 package com.greenart7c3.nostrsigner.desktop.core
 
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 object Notifier {
     data class Action(val key: String, val label: String, val onInvoke: () -> Unit)
 
-    class Notification internal constructor(tracked: Boolean = true, private val withdraw: () -> Unit) {
+    class Notification internal constructor(
+        tracked: Boolean = true,
+        internal val dbusId: Long? = null,
+        private val withdraw: () -> Unit,
+    ) {
+        private val withdrawn = AtomicBoolean(false)
+
         init {
             if (tracked) open += this
         }
 
         fun close() {
-            if (open.remove(this)) withdrawals.execute(withdraw)
+            if (open.remove(this) && withdrawn.compareAndSet(false, true)) withdrawals.execute(withdraw)
         }
 
         internal fun closeOnCallingThread() {
-            if (open.remove(this)) runCatching(withdraw)
+            if (open.remove(this) && withdrawn.compareAndSet(false, true)) runCatching(withdraw)
+        }
+
+        internal fun dismissForReplacement() {
+            open.remove(this)
+            if (withdrawn.compareAndSet(false, true)) runCatching(withdraw)
         }
     }
 
@@ -37,12 +50,15 @@ object Notifier {
         title: String,
         message: String,
         actions: List<Action> = emptyList(),
+        tracked: Boolean = true,
+        replaceKey: String? = null,
+        replaces: Notification? = null,
         onActivate: (() -> Unit)? = null,
     ): Notification? = when {
-        isLinux -> linux(title, message, actions, onActivate)
+        isLinux -> linux(title, message, actions, onActivate, tracked, replaces)
         actions.isEmpty() && onActivate == null -> null
-        isWindows -> windows(title, message, actions, onActivate)
-        isMac -> mac(title, message, actions, onActivate)
+        isWindows -> windows(title, message, actions, onActivate, tracked, replaces)
+        isMac -> mac(title, message, actions, onActivate, tracked, replaceKey)
         else -> null
     }
 
@@ -57,31 +73,55 @@ object Notifier {
         else -> false
     }
 
-    private fun mac(title: String, message: String, actions: List<Action>, onActivate: (() -> Unit)?): Notification? = try {
-        val close = MacNotifications.show(title, message, actions.map { it.key to it.label }) { key ->
+    private fun mac(
+        title: String,
+        message: String,
+        actions: List<Action>,
+        onActivate: (() -> Unit)?,
+        tracked: Boolean,
+        replaceKey: String?,
+    ): Notification? = try {
+        val identifier = replaceKey?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+        val close = MacNotifications.show(title, message, actions.map { it.key to it.label }, identifier = identifier) { key ->
             if (key == MacNotifications.DEFAULT_ACTION) onActivate?.invoke() else actions.firstOrNull { it.key == key }?.onInvoke?.invoke()
         }
-        Notification(withdraw = close)
+        Notification(tracked = tracked, withdraw = close)
     } catch (e: Throwable) {
         AmberLogger.d("Notifier", "macOS notification failed: ${e.message}")
         null
     }
 
-    private fun windows(title: String, message: String, actions: List<Action>, onActivate: (() -> Unit)?): Notification? = try {
+    private fun windows(
+        title: String,
+        message: String,
+        actions: List<Action>,
+        onActivate: (() -> Unit)?,
+        tracked: Boolean,
+        replaces: Notification?,
+    ): Notification? = try {
+        replaces?.dismissForReplacement()
         val close = WindowsToasts.show(title, message, actions.map { it.key to it.label }) { key ->
             if (key == WindowsToasts.DEFAULT_ACTION) onActivate?.invoke() else actions.firstOrNull { it.key == key }?.onInvoke?.invoke()
         }
-        Notification(withdraw = close)
+        Notification(tracked = tracked, withdraw = close)
     } catch (e: Throwable) {
         AmberLogger.d("Notifier", "Windows toast failed: ${e.message}")
         null
     }
 
-    private fun linux(title: String, message: String, actions: List<Action>, onActivate: (() -> Unit)?): Notification? {
-        val actionable = if (onActivate != null || actions.isNotEmpty()) {
-            dbusWithActions(title, message, actions, onActivate) ?: notifySendWithActions(title, message, actions, onActivate)
-        } else {
-            null
+    private fun linux(
+        title: String,
+        message: String,
+        actions: List<Action>,
+        onActivate: (() -> Unit)?,
+        tracked: Boolean,
+        replaces: Notification?,
+    ): Notification? {
+        val actionable = when {
+            actions.isNotEmpty() || (onActivate != null && tracked) ->
+                dbusWithActions(title, message, actions, onActivate, tracked, replaces) ?: notifySendWithActions(title, message, actions, onActivate, tracked)
+            onActivate != null -> dbusWithActions(title, message, actions, onActivate, tracked = false, replaces = replaces)
+            else -> null
         }
         return actionable ?: plainLinuxNotification(title, message)
     }
@@ -98,15 +138,30 @@ object Notifier {
         return if (shown) Notification(tracked = false) {} else null
     }
 
-    private fun dbusWithActions(title: String, message: String, actions: List<Action>, onActivate: (() -> Unit)?): Notification? = try {
+    private fun dbusWithActions(
+        title: String,
+        message: String,
+        actions: List<Action>,
+        onActivate: (() -> Unit)?,
+        tracked: Boolean,
+        replaces: Notification?,
+    ): Notification? = try {
         val keys = buildList {
             if (onActivate != null) add("default" to "Open")
             actions.forEach { add(it.key to it.label) }
         }
-        val id = DbusNotifications.show(BuildVariant.appName, title, message, keys, timeoutMs = 20000) { key ->
+        val timeoutMs = if (tracked) ACTIONABLE_TIMEOUT_MS else INFORMATIONAL_TIMEOUT_MS
+        val id = DbusNotifications.show(
+            appName = BuildVariant.appName,
+            title = title,
+            message = message,
+            actions = keys,
+            timeoutMs = timeoutMs,
+            replacesId = replaces?.dbusId ?: 0L,
+        ) { key ->
             if (key == "default") onActivate?.invoke() else actions.firstOrNull { it.key == key }?.onInvoke?.invoke()
         }
-        Notification { withdraw(id, title) }
+        Notification(tracked = tracked, dbusId = id) { withdraw(id, title) }
     } catch (e: Throwable) {
         AmberLogger.d("Notifier", "actionable D-Bus notification failed: ${e.message}")
         null
@@ -141,11 +196,13 @@ object Notifier {
         )
     }
 
+    private const val ACTIONABLE_TIMEOUT_MS = 20_000
+    private const val INFORMATIONAL_TIMEOUT_MS = 5_000
     private const val OMARCHY_MIN_TITLE = 3
 
     private const val END_OF_OPTIONS = "--"
 
-    private fun notifySendWithActions(title: String, message: String, actions: List<Action>, onActivate: (() -> Unit)?): Notification? = try {
+    private fun notifySendWithActions(title: String, message: String, actions: List<Action>, onActivate: (() -> Unit)?, tracked: Boolean): Notification? = try {
         val command = mutableListOf(
             "notify-send",
             "-a",
@@ -163,7 +220,7 @@ object Notifier {
         val process = ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start()
         val output = process.inputStream.bufferedReader()
         val id = AtomicLong(0)
-        val posted = Notification {
+        val posted = Notification(tracked = tracked) {
             process.destroy()
             id.get().takeIf { it > 0 }?.let { withdraw(it, title) }
         }

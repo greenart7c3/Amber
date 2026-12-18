@@ -82,6 +82,8 @@ import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.localizedBlocking
 import com.greenart7c3.nostrsigner.commonsui.name
 import com.greenart7c3.nostrsigner.commonsui.no_relays_added
+import com.greenart7c3.nostrsigner.commonsui.notify_on_auto_sign
+import com.greenart7c3.nostrsigner.commonsui.notify_on_auto_sign_description
 import com.greenart7c3.nostrsigner.commonsui.permissions
 import com.greenart7c3.nostrsigner.commonsui.relays
 import com.greenart7c3.nostrsigner.commonsui.remove
@@ -138,6 +140,16 @@ fun ApplicationDetailScreen(
                 store.upsert(app.copy(app = app.app.copy(name = newName)))
                 Toaster.toast(getStringBlocking(Res.string.d_application_updated))
             },
+        )
+        Spacer(Modifier.height(8.dp))
+        SettingSwitch(
+            title = stringResource(Res.string.notify_on_auto_sign),
+            description = stringResource(Res.string.notify_on_auto_sign_description),
+            checked = app.app.notifyOnAutoSign,
+            onCheckedChange = { enabled ->
+                store.upsert(app.copy(app = app.app.copy(notifyOnAutoSign = enabled)))
+            },
+            modifier = Modifier.widthIn(max = 640.dp),
         )
         Spacer(Modifier.height(12.dp))
         ApplicationDetailTabs(isSocket = isSocket, tab = tab, onSelect = { tab = it })

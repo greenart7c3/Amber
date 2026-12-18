@@ -1,5 +1,6 @@
 package com.greenart7c3.nostrsigner.models
 
+import com.greenart7c3.nostrsigner.common.AutoSignNotificationConfig
 import com.greenart7c3.nostrsigner.ui.BiometricsTimeType
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.RelayUrlNormalizer
@@ -48,6 +49,7 @@ data class AmberSettings(
     val loadAppIcons: Boolean = true,
     val localBunkerServer: Boolean = false,
     val localBunkerPort: Int? = null,
+    val autoSignNotifications: AutoSignNotificationConfig = AutoSignNotificationConfig(),
 ) {
     val useProxy: Boolean get() = torMode != TorMode.DISABLED
 }

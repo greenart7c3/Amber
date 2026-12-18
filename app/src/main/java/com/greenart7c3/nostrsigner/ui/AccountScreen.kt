@@ -1,8 +1,6 @@
 package com.greenart7c3.nostrsigner.ui
 
 import android.net.Uri
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -76,25 +75,21 @@ fun AccountScreen(
     KeystoreFailureWarning()
 
     Column(modifier) {
-        Crossfade(
-            targetState = accountState,
-            animationSpec = tween(durationMillis = 100),
-            label = "AccountScreen",
-        ) { state ->
-            when (state) {
-                is AccountState.Loading -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
-                    }
+        when (val state = accountState) {
+            is AccountState.Loading -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
                 }
-                is AccountState.LoggedOff -> {
-                    val newNavController = rememberNavController()
-                    MainLoginPage(NavHostControllerWrapper(newNavController), actions.login)
-                }
-                is AccountState.LoggedIn -> {
+            }
+            is AccountState.LoggedOff -> {
+                val newNavController = rememberNavController()
+                MainLoginPage(NavHostControllerWrapper(newNavController), actions.login)
+            }
+            is AccountState.LoggedIn -> {
+                key(state.account.npub) {
                     val restorePrompt by accountStateViewModel.restorePrompt.collectAsState()
                     val pendingRoute by accountStateViewModel.pendingRoute.collectAsState()
                     LoggedInScreen(

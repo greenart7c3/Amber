@@ -3,6 +3,8 @@ package com.greenart7c3.nostrsigner
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.greenart7c3.nostrsigner.common.AmberJson
+import com.greenart7c3.nostrsigner.common.decodeAutoSignNotificationConfigOrDefault
 import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.data.SettingsStore
@@ -56,6 +58,7 @@ internal enum class SettingsKeys(val key: String) {
     LOCAL_BUNKER_SERVER("local_bunker_server"),
     LOCAL_BUNKER_PORT("local_bunker_port"),
     LOAD_APP_ICONS("load_app_icons"),
+    AUTO_SIGN_NOTIFICATIONS("auto_sign_notifications"),
 }
 
 internal inline fun <reified T : Enum<T>> SharedPreferences.enumOr(key: SettingsKeys, default: T): T = try {
@@ -102,6 +105,7 @@ object LocalPreferences {
                 putBoolean(SettingsKeys.LOCAL_BUNKER_SERVER.key, settings.localBunkerServer)
                 val localBunkerPort = settings.localBunkerPort
                 if (localBunkerPort != null) putInt(SettingsKeys.LOCAL_BUNKER_PORT.key, localBunkerPort) else remove(SettingsKeys.LOCAL_BUNKER_PORT.key)
+                putString(SettingsKeys.AUTO_SIGN_NOTIFICATIONS.key, AmberJson.encode(settings.autoSignNotifications))
             }
         }
     }
@@ -162,6 +166,7 @@ object LocalPreferences {
                 loadAppIcons = getBoolean(SettingsKeys.LOAD_APP_ICONS.key, true),
                 localBunkerServer = getBoolean(SettingsKeys.LOCAL_BUNKER_SERVER.key, false),
                 localBunkerPort = if (contains(SettingsKeys.LOCAL_BUNKER_PORT.key)) getInt(SettingsKeys.LOCAL_BUNKER_PORT.key, 0) else null,
+                autoSignNotifications = decodeAutoSignNotificationConfigOrDefault(getString(SettingsKeys.AUTO_SIGN_NOTIFICATIONS.key, null)),
             )
         }
     }

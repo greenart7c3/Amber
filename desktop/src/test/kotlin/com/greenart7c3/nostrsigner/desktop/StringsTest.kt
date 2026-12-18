@@ -3,6 +3,32 @@ package com.greenart7c3.nostrsigner.desktop
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.account_backup_tips_md
+import com.greenart7c3.nostrsigner.commonsui.autoSignKindDisplayLabel
+import com.greenart7c3.nostrsigner.commonsui.autoSignNonEventLabel
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_add_kinds
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_add_kinds_description
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_filter_mode
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_mode_all_except_muted
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_mode_all_except_muted_description
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_mode_only_selected
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_mode_only_selected_description
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_muted_kinds
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_no_muted_kinds
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_no_selected_kinds
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_non_event_requests
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_non_event_requests_description
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_notifications
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_notifications_channel_description
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_notifications_description
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_notifications_permission_blocked
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_notifications_subtitle
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_search_kinds
+import com.greenart7c3.nostrsigner.commonsui.auto_sign_selected_kinds
+import com.greenart7c3.nostrsigner.commonsui.auto_signed_event_kind
+import com.greenart7c3.nostrsigner.commonsui.auto_signed_event_kind_count
+import com.greenart7c3.nostrsigner.commonsui.auto_signed_request
+import com.greenart7c3.nostrsigner.commonsui.auto_signed_request_count
+import com.greenart7c3.nostrsigner.commonsui.auto_signed_summary
 import com.greenart7c3.nostrsigner.commonsui.crash_report_send_prompt
 import com.greenart7c3.nostrsigner.commonsui.d_approve
 import com.greenart7c3.nostrsigner.commonsui.d_change_passphrase_disables_hello
@@ -26,6 +52,8 @@ import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_prompt_unlock
 import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_store_failed
 import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_sub
 import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_upgrade_required
+import com.greenart7c3.nostrsigner.commonsui.decrypt_data_using_nip_44_v3
+import com.greenart7c3.nostrsigner.commonsui.encrypt_data_using_nip_44_v3
 import com.greenart7c3.nostrsigner.commonsui.event_kind
 import com.greenart7c3.nostrsigner.commonsui.event_kind_1
 import com.greenart7c3.nostrsigner.commonsui.event_kind_10008
@@ -33,6 +61,7 @@ import com.greenart7c3.nostrsigner.commonsui.event_kind_10012
 import com.greenart7c3.nostrsigner.commonsui.event_kind_30443
 import com.greenart7c3.nostrsigner.commonsui.event_kind_5000_5999
 import com.greenart7c3.nostrsigner.commonsui.export_failed
+import com.greenart7c3.nostrsigner.commonsui.formatAutoSignSummary
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.invalid_request
 import com.greenart7c3.nostrsigner.commonsui.kill_switch_tile_label
@@ -41,6 +70,9 @@ import com.greenart7c3.nostrsigner.commonsui.kill_switch_tile_on
 import com.greenart7c3.nostrsigner.commonsui.localizedBlocking
 import com.greenart7c3.nostrsigner.commonsui.nip44_v3_binary_payload
 import com.greenart7c3.nostrsigner.commonsui.nip44v3PayloadText
+import com.greenart7c3.nostrsigner.commonsui.notify_on_auto_sign
+import com.greenart7c3.nostrsigner.commonsui.notify_on_auto_sign_description
+import com.greenart7c3.nostrsigner.commonsui.open_notification_settings
 import com.greenart7c3.nostrsigner.commonsui.read_your_public_key
 import com.greenart7c3.nostrsigner.commonsui.switch_relays
 import com.greenart7c3.nostrsigner.commonsui.tor_connecting
@@ -258,5 +290,47 @@ class StringsTest {
         assertEquals("pt-BR", Strings.matchSystemLanguage(Locale.forLanguageTag("pt-BR")))
         assertEquals("it", Strings.matchSystemLanguage(Locale.forLanguageTag("it-IT")))
         assertEquals("en", Strings.matchSystemLanguage(Locale.forLanguageTag("nl-NL")))
+    }
+
+    @Test
+    fun autoSignNotificationStringsAreTranslatedInEveryLanguage() {
+        listOf(
+            Res.string.auto_sign_notifications,
+            Res.string.auto_sign_notifications_subtitle,
+            Res.string.auto_sign_notifications_description,
+            Res.string.auto_sign_notifications_channel_description,
+            Res.string.auto_sign_filter_mode,
+            Res.string.auto_sign_mode_all_except_muted,
+            Res.string.auto_sign_mode_only_selected,
+            Res.string.auto_sign_mode_all_except_muted_description,
+            Res.string.auto_sign_mode_only_selected_description,
+            Res.string.auto_sign_muted_kinds,
+            Res.string.auto_sign_selected_kinds,
+            Res.string.auto_sign_no_muted_kinds,
+            Res.string.auto_sign_no_selected_kinds,
+            Res.string.auto_sign_add_kinds,
+            Res.string.auto_sign_add_kinds_description,
+            Res.string.auto_sign_search_kinds,
+            Res.string.auto_sign_non_event_requests,
+            Res.string.auto_sign_non_event_requests_description,
+            Res.string.encrypt_data_using_nip_44_v3,
+            Res.string.decrypt_data_using_nip_44_v3,
+            Res.string.auto_sign_notifications_permission_blocked,
+            Res.string.open_notification_settings,
+            Res.string.notify_on_auto_sign,
+            Res.string.notify_on_auto_sign_description,
+        ).forEach(::assertTranslatedEverywhere)
+
+        assertEquals("Auto-signed Short text note (kind 1)", string("en", Res.string.auto_signed_event_kind, "Short text note", 1))
+        assertEquals("Auto-signed Short text note (kind 1) (3x)", string("en", Res.string.auto_signed_event_kind_count, "Short text note", 1, 3))
+        assertEquals("Auto-signed: sign PSBT", string("en", Res.string.auto_signed_request, "sign PSBT"))
+        assertEquals("Auto-signed: sign PSBT (2x)", string("en", Res.string.auto_signed_request_count, "sign PSBT", 2))
+        assertEquals("4 auto-signed requests", string("en", Res.string.auto_signed_summary, 4))
+        inLanguage("en") {
+            assertEquals("Short text note (1)", autoSignKindDisplayLabel(1))
+            assertEquals("Event kind 99999", autoSignKindDisplayLabel(99999))
+            assertEquals("Auto-signed: Event kind 99999", formatAutoSignSummary("SIGN_EVENT", 99999))
+            assertEquals("Encrypt data using NIP-44 v3", autoSignNonEventLabel("NIP44_V3_ENCRYPT"))
+        }
     }
 }

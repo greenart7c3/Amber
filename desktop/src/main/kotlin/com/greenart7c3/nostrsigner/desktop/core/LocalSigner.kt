@@ -4,6 +4,7 @@ import com.greenart7c3.nostrsigner.common.NIP44V3_KIND_REQUIRED
 import com.greenart7c3.nostrsigner.common.RELAY_AUTH_KIND
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.contentScopedSignerTypes
+import com.greenart7c3.nostrsigner.common.eventPreviewFromJson
 import com.greenart7c3.nostrsigner.common.isBlockedByAuthWhitelist
 import com.greenart7c3.nostrsigner.common.nip44v3SignerTypes
 import com.greenart7c3.nostrsigner.common.relayAuthHost
@@ -432,6 +433,8 @@ object LocalSigner {
         store.addHistory(HistoryRecord(app.app.key, type.toString(), kind, TimeUtils.now(), accepted))
         if (!accepted) throw RpcException(LocalSignerProtocol.USER_DECLINED, LocalSignerProtocol.USER_REJECTED)
         store.upsert(app.copy(app = app.app.copy(lastUsed = TimeUtils.now())))
+        val preview = if (type == SignerType.SIGN_EVENT) eventPreviewFromJson(computed.result.ifBlank { computed.preview }) else null
+        AmberDesktop.engine.notifyAutoSigned(acc, app, app.app.key, type, kind, preview)
         return LocalSignerProtocol.resultNode(type, computed.result)
     }
 

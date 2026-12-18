@@ -27,6 +27,7 @@ data class AppConfiguration(
     val relays: List<NormalizedRelayUrl>,
     val showRelays: Boolean,
     val isConnected: Boolean = false,
+    val notifyOnAutoSign: Boolean = true,
 )
 
 class EditConfigurationViewModel(
@@ -43,7 +44,7 @@ class EditConfigurationViewModel(
         val loaded = withContext(Dispatchers.IO) { accountRepository.getDatabase(npub).dao().getByKey(key) }
         application = loaded
         val config = loaded?.application?.let {
-            AppConfiguration(it.key, it.name, it.closeApplication, it.relays, it.shouldShowRelays(), it.isConnected)
+            AppConfiguration(it.key, it.name, it.closeApplication, it.relays, it.shouldShowRelays(), it.isConnected, it.notifyOnAutoSign)
         }
         _configuration.value = config
         return config
@@ -54,6 +55,7 @@ class EditConfigurationViewModel(
         name: String,
         relays: List<NormalizedRelayUrl>,
         closeApplication: Boolean,
+        notifyOnAutoSign: Boolean = true,
         onEmptyRelays: () -> Unit = {},
         onDone: () -> Unit,
     ) {
@@ -63,7 +65,12 @@ class EditConfigurationViewModel(
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
-            val localApplicationData = it.application.copy(name = name, relays = relays, closeApplication = closeApplication)
+            val localApplicationData = it.application.copy(
+                name = name,
+                relays = relays,
+                closeApplication = closeApplication,
+                notifyOnAutoSign = notifyOnAutoSign,
+            )
             accountRepository.daos(npub).applicationWriteDao.delete(it.application)
             accountRepository.daos(npub).permissionWriteDao.insertApplicationWithPermissions(ApplicationWithPermissions(localApplicationData, it.permissions))
             rebuildFiltersBeforeLeavingClearsThisScope()

@@ -48,6 +48,7 @@ class JsonFormatCompatibilityTest {
                 deleteAfter = 5,
                 lastUsed = 6,
                 localKey = "lk",
+                notifyOnAutoSign = false,
                 permissions = listOf(
                     BackupPermission("sign_event", 1, true, 4, 7, 8, "wss://x/"),
                     BackupPermission("nip44_decrypt", null, false, 1, 0, 0),
@@ -56,7 +57,7 @@ class JsonFormatCompatibilityTest {
         ),
     )
     private val backupJson =
-        """{"v":1,"ts":1700000001,"applications":[{"key":"k","name":"n","relays":["wss://r/"],"url":"u","icon":"i","description":"d","pubKey":"pk","isConnected":true,"secret":"s","useSecret":false,"signPolicy":1,"closeApplication":true,"deleteAfter":5,"lastUsed":6,"localKey":"lk","permissions":[{"type":"sign_event","kind":1,"acceptable":true,"rememberType":4,"acceptUntil":7,"rejectUntil":8,"relay":"wss://x/"},{"type":"nip44_decrypt","kind":null,"acceptable":false,"rememberType":1,"acceptUntil":0,"rejectUntil":0,"relay":""}]}]}"""
+        """{"v":1,"ts":1700000001,"applications":[{"key":"k","name":"n","relays":["wss://r/"],"url":"u","icon":"i","description":"d","pubKey":"pk","isConnected":true,"secret":"s","useSecret":false,"signPolicy":1,"closeApplication":true,"deleteAfter":5,"lastUsed":6,"localKey":"lk","notifyOnAutoSign":false,"permissions":[{"type":"sign_event","kind":1,"acceptable":true,"rememberType":4,"acceptUntil":7,"rejectUntil":8,"relay":"wss://x/"},{"type":"nip44_decrypt","kind":null,"acceptable":false,"rememberType":1,"acceptUntil":0,"rejectUntil":0,"relay":""}]}]}"""
 
     @Test
     fun anAccountExportIsWrittenAndReadAsBefore() {
@@ -78,9 +79,14 @@ class JsonFormatCompatibilityTest {
 
     @Test
     fun aBackupFromABuildBeforeRelayAndLocalKeyStillReads() {
-        val older = backupJson.replace(""","localKey":"lk"""", "").replace(""","relay":"wss://x/"""", "").replace(""","relay":"""""", "")
+        val older = backupJson
+            .replace(""","localKey":"lk"""", "")
+            .replace(""","notifyOnAutoSign":false""", "")
+            .replace(""","relay":"wss://x/"""", "")
+            .replace(""","relay":"""""", "")
         val restored = ApplicationBackupPayloads.fromJson(older).applications.single()
         assertEquals("", restored.localKey)
+        assertEquals(true, restored.notifyOnAutoSign)
         assertEquals(listOf("", ""), restored.permissions.map { it.relay })
     }
 

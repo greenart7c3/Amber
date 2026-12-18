@@ -245,16 +245,17 @@ private fun EncryptDecryptRequest(
     onLoading: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val decision = request.decision()
     BunkerEncryptDecryptData(
         modifier = modifier,
         encryptedData = request.bunkerRequest.encryptedData,
-        shouldRunOnAccept = request.decision(),
+        shouldRunOnAccept = decision,
         appName = request.appName,
         iconUrl = request.appIcon,
         type = request.type,
         account = request.account,
         onAccept = { rememberType, scope ->
-            responder.accept(request, request.bunkerRequest.encryptedData?.result ?: "", rememberType, onLoading, decryptTypeScope = scope)
+            responder.accept(request, request.bunkerRequest.encryptedData?.result ?: "", rememberType, onLoading, decryptTypeScope = scope, autoApproved = decision == true)
         },
         onReject = { rememberType, scope -> responder.reject(request, rememberType, onLoading, decryptTypeScope = scope) },
     )
@@ -274,19 +275,22 @@ private fun SignEventRequest(
     when {
         !signedInAsAuthor && !isPrivateEvent(event.kind, event.tags) -> NotLoggedIn(event.pubKey)
         event.kind == RELAY_AUTH_KIND -> RelayAuthRequest(request, event, responder, onLoading, modifier)
-        else -> BunkerEventData(
-            modifier = modifier,
-            shouldAcceptOrReject = request.decision(),
-            appName = request.appName,
-            iconUrl = request.appIcon,
-            event = event,
-            account = request.account,
-            onAccept = {
-                if (refuseOtherAuthor(context, request, event)) return@BunkerEventData
-                responder.accept(request, event.toJson(), it, onLoading, kind = event.kind)
-            },
-            onReject = { responder.reject(request, it, onLoading, kind = event.kind) },
-        )
+        else -> {
+            val decision = request.decision()
+            BunkerEventData(
+                modifier = modifier,
+                shouldAcceptOrReject = decision,
+                appName = request.appName,
+                iconUrl = request.appIcon,
+                event = event,
+                account = request.account,
+                onAccept = {
+                    if (refuseOtherAuthor(context, request, event)) return@BunkerEventData
+                    responder.accept(request, event.toJson(), it, onLoading, kind = event.kind, autoApproved = decision == true)
+                },
+                onReject = { responder.reject(request, it, onLoading, kind = event.kind) },
+            )
+        }
     }
 }
 
@@ -311,18 +315,19 @@ private fun RelayAuthRequest(
     val relayUrl = RelayUrlUtils.extractHostAndPort(AmberEvent.relay(event))
     val rejectedByAuthWhitelistOverridingRememberedChoice = isBlockedByAuthWhitelist(RELAY_AUTH_KIND, relayUrl, LocalSettingsStore.current.settings.authWhitelist)
 
+    val decision = if (rejectedByAuthWhitelistOverridingRememberedChoice) false else request.decision(relayUrl)
     BunkerRelayAuthScreen(
         modifier = modifier,
         appName = request.appName,
         iconUrl = request.appIcon,
         relayUrl = relayUrl,
-        shouldAcceptOrReject = if (rejectedByAuthWhitelistOverridingRememberedChoice) false else request.decision(relayUrl),
+        shouldAcceptOrReject = decision,
         defaultScope = RelayAuthScope.SPECIFIC,
         account = request.account,
         onAccept = { rememberType, scope ->
             if (refuseOtherAuthor(context, request, event)) return@BunkerRelayAuthScreen
             val (relay, remember) = relayGrant(scope, relayUrl, rememberType)
-            responder.accept(request, event.toJson(), remember, onLoading, kind = event.kind, relay = relay)
+            responder.accept(request, event.toJson(), remember, onLoading, kind = event.kind, relay = relay, autoApproved = decision == true)
         },
         onReject = { rememberType, scope ->
             val (relay, remember) = relayGrant(scope, relayUrl, rememberType)
@@ -339,6 +344,7 @@ private fun Nip44v3Request(
     modifier: Modifier = Modifier,
 ) {
     val v3Kind = request.bunkerRequest.request.nip44v3Kind()
+    val decision = request.nip44v3Decision()
     Nip44v3ApprovalData(
         modifier = modifier,
         isBunker = true,
@@ -347,10 +353,10 @@ private fun Nip44v3Request(
         packageName = null,
         prompt = Nip44v3Prompt(request.type, v3Kind, request.bunkerRequest.request.nip44v3Scope(), request.bunkerRequest.encryptedData),
         account = request.account,
-        shouldRunOnAccept = request.nip44v3Decision(),
+        shouldRunOnAccept = decision,
         onAccept = { rememberType, scope ->
             val grantedKind = if (scope == DecryptTypeScope.SPECIFIC) v3Kind else null
-            responder.accept(request, request.bunkerRequest.encryptedData?.result ?: "", rememberType, onLoading, kind = grantedKind, decryptTypeScope = scope)
+            responder.accept(request, request.bunkerRequest.encryptedData?.result ?: "", rememberType, onLoading, kind = grantedKind, decryptTypeScope = scope, autoApproved = decision == true)
         },
         onReject = { rememberType, scope ->
             val grantedKind = if (scope == DecryptTypeScope.SPECIFIC) v3Kind else null
@@ -366,17 +372,18 @@ private fun ZapDecryptRequest(
     onLoading: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val decision = request.decision()
     BunkerEncryptDecryptData(
         modifier = modifier,
         encryptedData = request.bunkerRequest.encryptedData,
-        shouldRunOnAccept = request.decision(),
+        shouldRunOnAccept = decision,
         appName = request.appName,
         type = request.type,
         account = request.account,
         onAccept = { rememberType, scope ->
             val decrypted = request.bunkerRequest.encryptedData?.result
             val result = if (decrypted == "Could not decrypt the message") "" else decrypted ?: ""
-            responder.accept(request, result, rememberType, onLoading, decryptTypeScope = scope)
+            responder.accept(request, result, rememberType, onLoading, decryptTypeScope = scope, autoApproved = decision == true)
         },
         onReject = { rememberType, scope -> responder.reject(request, rememberType, onLoading, decryptTypeScope = scope) },
     )
@@ -406,17 +413,18 @@ private fun SignPsbtRequest(
         return
     }
 
+    val decision = request.decision()
     BunkerSignPsbt(
         modifier = modifier,
         psbtHex = psbtHex,
         decoded = decodedPsbt,
-        shouldRunOnAccept = request.decision(),
+        shouldRunOnAccept = decision,
         appName = request.appName,
         iconUrl = request.appIcon,
         onAccept = {
             appScope.launch(Dispatchers.IO) {
                 try {
-                    responder.accept(request, request.account.signPsbt(psbtHex), it, onLoading)
+                    responder.accept(request, request.account.signPsbt(psbtHex), it, onLoading, autoApproved = decision == true)
                 } catch (e: Exception) {
                     coroutineScope.launch {
                         Toast.makeText(context, e.message ?: "Could not sign the PSBT", Toast.LENGTH_SHORT).show()
@@ -451,6 +459,7 @@ private fun BunkerResponder.accept(
     closeApplication: Boolean? = request.bunkerRequest.closeApplication,
     decryptTypeScope: DecryptTypeScope = DecryptTypeScope.ALL,
     relay: String = "",
+    autoApproved: Boolean = false,
 ) = sendResult(
     account = request.account,
     key = request.key,
@@ -463,6 +472,7 @@ private fun BunkerResponder.accept(
     rememberType = rememberType,
     relay = relay,
     decryptTypeScope = decryptTypeScope,
+    autoApproved = autoApproved,
 )
 
 private fun BunkerResponder.reject(

@@ -2,6 +2,7 @@ import org.gradle.api.artifacts.repositories.MavenArtifactRepository
 import org.gradle.api.tasks.Copy
 import org.gradle.api.tasks.bundling.AbstractArchiveTask
 import java.io.File
+import java.security.MessageDigest
 
 val m2Dir = File(System.getenv("AMBER_NIX_M2") ?: error("AMBER_NIX_M2 is not set"))
 
@@ -48,7 +49,16 @@ allprojects {
                     configurations.named("runtimeClasspath").map { cp ->
                         cp.filter { !skikoPattern.matches(it.name) }
                     },
-                ) { into("lib") }
+                ) {
+                    into("lib")
+                    eachFile {
+                        val sha = MessageDigest.getInstance("SHA-256")
+                            .digest(file.readBytes())
+                            .take(8)
+                            .joinToString("") { "%02x".format(it) }
+                        name = "${name.removeSuffix(".jar")}-$sha.jar"
+                    }
+                }
                 from(layout.buildDirectory.dir("skiko-natives")) { into("skiko") }
                 into(layout.buildDirectory.dir("nix-desktop"))
             }

@@ -106,31 +106,47 @@ kover {
 }
 
 // Skiko's native library ships as plain files next to the app's jars
-// instead of through skiko-awt-runtime-<os>-<arch>.jar. Compose 1.12 unpacks
-// that jar itself and rewrites what is left of it with the build time as
-// every entry's timestamp, so no two builds of the same commit, and none of
-// the installers, would match (Compose 1.13 keeps the original times). The
-// files are copied byte for byte out of the jar: the native library of this
-// OS and arch, its .sha256 and, on Windows, icudtl.dat, exactly what the
-// plugin unpacks. Non-jar files keep their names in the app folder, the
-// skiko.library.path ($APPDIR) the plugin points skiko at.
+// instead of through skiko-awt-runtime-*.jar (Compose 1.13 bundles every OS
+// in skiko-awt-runtime-all-<version>.jar). Extracting only the host target's
+// native library, its .sha256 and, on Windows, icudtl.dat keeps the package
+// slim, reproducible, and compatible with Nix's offline staging (which copies
+// skiko-natives into $share/skiko and points skiko.library.path at it).
 object SkikoNatives {
     val runtimeJar = Regex("^skiko-awt-runtime-(.+?)-[0-9.]+\\.jar$")
 
-    fun extract(jars: Set<File>, into: File) {
+    fun currentTarget(): String {
+        val osName = System.getProperty("os.name").lowercase()
+        val os = when {
+            osName.startsWith("mac") || osName.startsWith("darwin") -> "macos"
+            osName.startsWith("win") -> "windows"
+            else -> "linux"
+        }
+        val arch = when (System.getProperty("os.arch").lowercase()) {
+            "aarch64", "arm64" -> "arm64"
+            else -> "x64"
+        }
+        return "$os-$arch"
+    }
+
+    fun extract(jars: Set<File>, into: File, hostTarget: String = currentTarget()) {
         into.deleteRecursively()
         into.mkdirs()
+        var extracted = 0
         for (jar in jars) {
-            val target = runtimeJar.find(jar.name)!!.groupValues[1]
+            val jarTarget = runtimeJar.find(jar.name)!!.groupValues[1]
+            val target = if (jarTarget == "all") hostTarget else jarTarget
+            val includeIcudtl = target.startsWith("windows-")
             ZipFile(jar).use { zip ->
                 for (entry in zip.entries()) {
                     val name = entry.name.removeSuffix(".sha256")
                     val native = name.substringBeforeLast('.').endsWith("-$target")
-                    if (entry.isDirectory || '/' in entry.name || !(native || name == "icudtl.dat")) continue
+                    if (entry.isDirectory || '/' in entry.name || !(native || (includeIcudtl && name == "icudtl.dat"))) continue
                     zip.getInputStream(entry).use { File(into, entry.name).outputStream().use(it::copyTo) }
+                    extracted++
                 }
             }
         }
+        check(extracted > 0) { "No skiko native files extracted for $hostTarget from $jars" }
     }
 }
 
@@ -142,11 +158,13 @@ val skikoRuntimeJars = files(
 val skikoNatives = tasks.register("skikoNatives") {
     description = "Extracts skiko's native library from the runtime jar so it ships as plain files."
     val jars = skikoRuntimeJars
+    val hostTarget = SkikoNatives.currentTarget()
     val out = layout.buildDirectory.dir("skiko-natives")
     inputs.files(jars)
+    inputs.property("hostTarget", hostTarget)
     outputs.dir(out)
     outputs.cacheIf { true }
-    doLast { SkikoNatives.extract(jars.files, out.get().asFile) }
+    doLast { SkikoNatives.extract(jars.files, out.get().asFile, hostTarget) }
 }
 
 // On macOS the plugin re-zips every jar it packages (to sign the native

@@ -1,13 +1,22 @@
 package com.greenart7c3.nostrsigner.desktop.ui
 
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import java.awt.GraphicsEnvironment
 
 val DEFAULT_WINDOW_SIZE = DpSize(1100.dp, 780.dp)
@@ -51,13 +60,30 @@ val LocalWindowContentSize = staticCompositionLocalOf { DEFAULT_WINDOW_SIZE }
 
 val LocalLayoutWidth = staticCompositionLocalOf { LayoutWidth.EXPANDED }
 
+private fun initialContentSize(containerDpSize: DpSize): DpSize = if (containerDpSize.isSpecified && containerDpSize.width > 0.dp && containerDpSize.height > 0.dp) {
+    containerDpSize
+} else {
+    DEFAULT_WINDOW_SIZE
+}
+
 @Composable
 fun MeasuredLayout(modifier: Modifier = Modifier, content: @Composable (LayoutWidth) -> Unit) {
-    BoxWithConstraints(modifier) {
-        val layoutWidth = LayoutWidth.of(maxWidth)
+    val density = LocalDensity.current
+    var measuredPx by remember { mutableStateOf<IntSize?>(null) }
+    val contentSize = measuredPx?.let { size ->
+        with(density) { DpSize(size.width.toDp(), size.height.toDp()) }
+    } ?: initialContentSize(LocalWindowInfo.current.containerDpSize)
+    val layoutWidth = LayoutWidth.of(contentSize.width)
+    Box(
+        modifier.onSizeChanged { size ->
+            if (size.width > 0 && size.height > 0 && size != measuredPx) {
+                measuredPx = size
+            }
+        },
+    ) {
         CompositionLocalProvider(
             LocalLayoutWidth provides layoutWidth,
-            LocalWindowContentSize provides DpSize(maxWidth, maxHeight),
+            LocalWindowContentSize provides contentSize,
         ) {
             content(layoutWidth)
         }

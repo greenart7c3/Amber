@@ -170,7 +170,8 @@ private fun SignedInApp(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
-        MeasuredLayout(Modifier.fillMaxSize().padding(padding)) { layoutWidth ->
+        val layoutWidth = LocalLayoutWidth.current
+        Box(Modifier.fillMaxSize().padding(padding)) {
             if (layoutWidth == LayoutWidth.COMPACT) {
                 Column(Modifier.fillMaxSize()) {
                     CompactTopBar(acc)

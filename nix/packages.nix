@@ -129,7 +129,7 @@ let
   # Nostr/Blossom mirror. To update after changing Gradle dependencies, set
   # depsHash to lib.fakeHash, run `nix build .#amber-cli`, and replace it with
   # the reported hash.
-  depsHash = "sha256-yI6/QvtZO9reBWX1ousCxs4+3zjNsd8UOO52PTARoZM=";
+  depsHash = "sha256-TZMOke/ZL5/bFTC+5D0Y+yI/7YpSB5xgaEOIGjjgiFk=";
 
   gradleCommonFlags = [
     "--no-daemon"

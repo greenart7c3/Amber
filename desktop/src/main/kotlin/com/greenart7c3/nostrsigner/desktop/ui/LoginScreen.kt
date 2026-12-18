@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollbarAdapter
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -36,8 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.greenart7c3.nostrsigner.commonsui.Res
@@ -146,23 +143,17 @@ private fun ImportKeyPane(scope: CoroutineScope) {
         Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        OutlinedTextField(
+        PassphraseField(
+            label = Res.string.d_import_key_label,
             value = key,
             onValueChange = { key = it },
-            label = { Text(stringResource(Res.string.d_import_key_label)) },
-            modifier = Modifier.fillMaxWidth(),
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         )
         if (key.trim().startsWith("ncryptsec")) {
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
+            PassphraseField(
+                label = Res.string.d_password,
                 value = password,
                 onValueChange = { password = it },
-                label = { Text(stringResource(Res.string.d_password)) },
-                modifier = Modifier.fillMaxWidth(),
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             )
         }
         Spacer(Modifier.height(16.dp))

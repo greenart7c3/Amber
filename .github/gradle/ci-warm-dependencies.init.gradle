@@ -45,7 +45,9 @@ gradle.allprojects { proj ->
             allConfigs.addAll(proj.configurations)
             allConfigs.each { cfg ->
                 if (!cfg.isCanBeResolved()) return
-                if (desktopOnly && cfg.name.toLowerCase(Locale.ROOT).contains("android")) return
+                def lowerName = cfg.name.toLowerCase(Locale.ROOT)
+                if (lowerName.contains("hotreload")) return
+                if (desktopOnly && lowerName.contains("android")) return
                 try {
                     def artifactView = cfg.incoming.artifactView { view ->
                         view.componentFilter { it instanceof ModuleComponentIdentifier }

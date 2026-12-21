@@ -1,8 +1,8 @@
 [versions]
 # Amber's release version, shared by the Android app (versionCode/versionName)
 # and the desktop app. Bump both here, and only here.
-amberVersionCode = "224"
-amberVersionName = "7.2.0-pre1"
+amberVersionCode = "225"
+amberVersionName = "7.2.0"
 activityCompose = "1.13.0"
 appcompat = "1.8.0"
 biometricKtx = "1.4.0-alpha02"

@@ -8,6 +8,9 @@ import com.greenart7c3.nostrsigner.SavedAccounts
 import com.greenart7c3.nostrsigner.common.relays.RelayHealthTracker
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.data.RelayClient
+import com.greenart7c3.nostrsigner.data.SettingsStore
+import com.greenart7c3.nostrsigner.database.BoundedBackgroundWriter
+import com.greenart7c3.nostrsigner.database.LogDao
 import com.greenart7c3.nostrsigner.database.LogEntity
 import com.greenart7c3.nostrsigner.service.NotificationUtils.sendErrorNotification
 import com.greenart7c3.nostrsigner.ui.ToastManager
@@ -23,26 +26,51 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 object AmberListenerSingleton {
-    val latestErrorMessages = mutableListOf<String>()
+    internal const val MAX_ERROR_MESSAGES = 32
+
+    private val lock = Any()
+    private val latestErrorMessages = ArrayDeque<String>(MAX_ERROR_MESSAGES)
+
+    fun addErrorMessage(message: String) {
+        synchronized(lock) {
+            while (latestErrorMessages.size >= MAX_ERROR_MESSAGES) {
+                latestErrorMessages.removeFirst()
+            }
+            latestErrorMessages.addLast(message)
+        }
+    }
+
+    fun clearErrorMessages() {
+        synchronized(lock) {
+            latestErrorMessages.clear()
+        }
+    }
+
+    internal fun snapshotErrorMessages(): List<String> = synchronized(lock) {
+        latestErrorMessages.toList()
+    }
 
     fun showErrorMessage(context: Context) {
-        if (latestErrorMessages.isEmpty()) return
-        if (latestErrorMessages.last().isBlank()) return
+        val latest = synchronized(lock) {
+            val last = latestErrorMessages.lastOrNull()
+            latestErrorMessages.clear()
+            last
+        }
+        if (latest.isNullOrBlank()) return
         if (Amber.isAppInForeground) {
-            ToastManager.toast("Error", latestErrorMessages.last())
+            ToastManager.toast("Error", latest)
         } else {
             val notificationManager: NotificationManager =
                 context.applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             notificationManager.sendErrorNotification(
-                id = latestErrorMessages.last().hashCode().toString(),
+                id = latest.hashCode().toString(),
                 channelId = "ErrorID",
                 messageTitle = "Error sending bunker response",
-                messageBody = latestErrorMessages.last(),
+                messageBody = latest,
                 picture = null,
                 applicationContext = context.applicationContext,
             )
         }
-        latestErrorMessages.clear()
     }
 }
 
@@ -50,10 +78,13 @@ class NostrClientLoggerListener(
     val context: Context,
     val stats: AmberRelayStats,
     val scope: CoroutineScope,
+    private val settingsStore: SettingsStore,
     private val relayClient: RelayClient,
     private val accountRepository: AccountRepository,
     private val onRelayMarkedDead: suspend () -> Unit = {},
 ) : RelayConnectionListener {
+    private val logWriteLimiter = BoundedBackgroundWriter(MAX_PENDING_LOG_WRITES)
+
     private fun recordFailureAndDropDeadRelay(relay: NormalizedRelayUrl) {
         if (!RelayHealthTracker.recordFailure(relay)) {
             AmberLog.d(Amber.TAG, "Relay ${relay.url} marked dead; dropping from subscriptions")
@@ -68,7 +99,9 @@ class NostrClientLoggerListener(
         type: String,
         message: String,
     ) {
-        scope.launch {
+        if (settingsStore.settings.privacyMode) return
+        val boundedMessage = LogDao.truncateMessage(message)
+        logWriteLimiter.launchIfCapacity(scope) {
             val account = SavedAccounts.current(context)
             if (account != null) {
                 accountRepository.getLogDatabase(account).dao().insertLogIfEnabled(
@@ -76,7 +109,7 @@ class NostrClientLoggerListener(
                         id = 0,
                         url = url,
                         type = type,
-                        message = message,
+                        message = boundedMessage,
                         time = System.currentTimeMillis(),
                     ),
                 )
@@ -87,7 +120,7 @@ class NostrClientLoggerListener(
                             id = 0,
                             url = url,
                             type = type,
-                            message = message,
+                            message = boundedMessage,
                             time = System.currentTimeMillis(),
                         ),
                     )
@@ -120,7 +153,7 @@ class NostrClientLoggerListener(
         }
 
         if (!success) {
-            AmberListenerSingleton.latestErrorMessages.add("Failed to send event. Try again.")
+            AmberListenerSingleton.addErrorMessage("Failed to send event. Try again.")
         }
 
         if (success) {
@@ -140,7 +173,7 @@ class NostrClientLoggerListener(
         }
 
         if (msg is OkMessage && !msg.success) {
-            AmberListenerSingleton.latestErrorMessages.add(msg.message)
+            AmberListenerSingleton.addErrorMessage(msg.message)
         }
 
         super.onIncomingMessage(relay, msgStr, msg)
@@ -163,5 +196,9 @@ class NostrClientLoggerListener(
         saveLog(relay.url.url, "onConnected", "Connected")
         RelayHealthTracker.recordSuccess(relay.url)
         super.onConnected(relay, pingMillis, compressed)
+    }
+
+    companion object {
+        private const val MAX_PENDING_LOG_WRITES = 256
     }
 }

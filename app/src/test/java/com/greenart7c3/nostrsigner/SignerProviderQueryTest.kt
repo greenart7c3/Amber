@@ -4,8 +4,10 @@ import android.content.Context
 import android.database.MatrixCursor
 import android.net.Uri
 import com.greenart7c3.nostrsigner.common.SignerType
+import com.greenart7c3.nostrsigner.database.ApplicationDao
 import com.greenart7c3.nostrsigner.database.ApplicationDaos
 import com.greenart7c3.nostrsigner.database.ApplicationPermissionsEntity
+import com.greenart7c3.nostrsigner.database.ApplicationWithPermissions
 import com.greenart7c3.nostrsigner.database.HistoryDao
 import com.greenart7c3.nostrsigner.database.HistoryDatabase
 import com.greenart7c3.nostrsigner.database.PermissionLookupDao
@@ -14,6 +16,7 @@ import com.greenart7c3.nostrsigner.models.AmberSettings
 import com.greenart7c3.nostrsigner.service.AmberUtils
 import com.greenart7c3.nostrsigner.service.AutoSignNotificationRequest
 import com.greenart7c3.nostrsigner.service.AutoSignNotifier
+import com.greenart7c3.nostrsigner.service.NativeAppMetadataCapture
 import com.greenart7c3.nostrsigner.service.RemoteBunkerException
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.utils.TimeUtils
@@ -39,6 +42,8 @@ class SignerProviderQueryTest {
     private val context = mockk<Context>(relaxed = true)
     private lateinit var amber: Amber
     private lateinit var dao: PermissionLookupDao
+    private lateinit var appDao: ApplicationDao
+    private lateinit var historyDao: HistoryDao
     private lateinit var account: Account
 
     companion object {
@@ -58,15 +63,17 @@ class SignerProviderQueryTest {
         every { AmberLog.d(any(), any<String>()) } returns Unit
         every { AmberLog.d(any(), any(), any()) } returns Unit
 
-        val historyDao = mockk<HistoryDao>(relaxed = true)
+        historyDao = mockk<HistoryDao>(relaxed = true)
         val historyDatabase = mockk<HistoryDatabase>()
         every { historyDatabase.dao() } returns historyDao
 
         dao = mockk()
+        appDao = mockk(relaxed = true)
         amber = mockk()
+        every { amber.settings } returns AmberSettings()
         every { amber.applicationIOScope } returns CoroutineScope(Dispatchers.Unconfined)
         every { amber.accountDatabases.getHistoryDatabase(any()) } returns historyDatabase
-        every { amber.accountDatabases.daos(any()) } returns ApplicationDaos(mockk(), mockk(), mockk(), dao, mockk(), mockk())
+        every { amber.accountDatabases.daos(any()) } returns ApplicationDaos(appDao, mockk(), mockk(), dao, mockk(), mockk())
 
         account = mockk()
         every { account.npub } returns NPUB
@@ -596,6 +603,66 @@ class SignerProviderQueryTest {
             assertEquals(0, recorded.size)
         } finally {
             unmockkObject(AmberUtils)
+        }
+    }
+
+    @Test
+    fun `privacyMode skips background history writes on SignerProviderQuery`() = withMockedMatrixCursor {
+        every { amber.settings } returns AmberSettings(privacyMode = true)
+        every { dao.getSignPolicy(REQUESTER) } returns 2
+        every { dao.getPermission(REQUESTER, any(), any()) } returns null
+        every { dao.getPermission(REQUESTER, any()) } returns null
+        every { dao.getPermissionForRelay(any(), any(), any(), any()) } returns null
+        every { dao.getWildcardRelayPermission(any(), any(), any()) } returns null
+        stubSigning()
+
+        val cursor = queryRelayAuth(WHITELISTED_URL)
+
+        assertNotNull(cursor)
+        coVerify(exactly = 0) { historyDao.addHistory(any(), any()) }
+    }
+
+    @Test
+    fun `pingAccount resolves owning account through getByKeySyncRaw without decrypting`() = withMockedMatrixCursor {
+        every { SavedAccounts.all(any()) } returns listOf(AccountInfo(NPUB, false))
+        every { appDao.getByKeySyncRaw(REQUESTER) } returns mockk<ApplicationWithPermissions>(relaxed = true)
+        every { dao.getSignPolicy(REQUESTER) } returns 2
+        every { dao.getPermission(REQUESTER, "PING") } returns null
+
+        val cursor = SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope).query(
+            context = context,
+            requesterId = REQUESTER,
+            callerPackageName = null,
+            operationUri = providerUri("PING"),
+            arguments = null,
+        )
+
+        assertNotNull(cursor)
+        verify(exactly = 1) { appDao.getByKeySyncRaw(REQUESTER) }
+        verify(exactly = 0) { appDao.getByKeySync(any()) }
+    }
+
+    @Test
+    fun `captureCallerMetadataOffBinderThread skips launching when metadata is already captured`() = withMockedMatrixCursor {
+        NativeAppMetadataCapture.clear()
+        mockkObject(NativeAppMetadataCapture)
+        try {
+            every { NativeAppMetadataCapture.launchIfNotCaptured(any(), any(), any(), any(), any(), any()) } returns false
+            every { dao.getSignPolicy(REQUESTER) } returns 2
+            every { dao.getPermission(REQUESTER, "PING") } returns null
+
+            SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope).query(
+                context = context,
+                requesterId = REQUESTER,
+                callerPackageName = REQUESTER,
+                operationUri = providerUri("PING"),
+                arguments = arrayOf(NPUB),
+            )
+
+            coVerify(exactly = 0) { NativeAppMetadataCapture.persistClaimed(any(), any(), any(), any()) }
+        } finally {
+            unmockkObject(NativeAppMetadataCapture)
+            NativeAppMetadataCapture.clear()
         }
     }
 }

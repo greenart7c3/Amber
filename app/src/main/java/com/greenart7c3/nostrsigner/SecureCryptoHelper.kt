@@ -49,6 +49,9 @@ object SecureCryptoHelper {
     private const val MAX_CIPHER_ATTEMPTS = 3
     private const val PRUNED_RETRY_DELAY_MS = 10L
     private val mutex = Mutex()
+    private val keystoreLock = Any()
+
+    internal fun <T> withKeystoreLock(block: () -> T): T = synchronized(keystoreLock, block)
 
     private class KeyHandle(val alias: String, val key: SecretKey, val previousKeyWhileRotating: SecretKey?)
 
@@ -65,18 +68,20 @@ object SecureCryptoHelper {
 
     fun encryptBlocking(plainText: String): String = withFreshKeyRetry { handle -> encryptWithKey(handle.key, plainText) }
 
-    private fun encryptWithKey(key: SecretKey, plainText: String): String = retryPrunedOperation {
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key)
-        val iv = cipher.iv
+    private fun encryptWithKey(key: SecretKey, plainText: String): String = withKeystoreLock {
+        retryPrunedOperation {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+            val iv = cipher.iv
 
-        val cipherText = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
+            val cipherText = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
 
-        val combined = ByteBuffer.allocate(iv.size + cipherText.size)
-        combined.put(iv)
-        combined.put(cipherText)
+            val combined = ByteBuffer.allocate(iv.size + cipherText.size)
+            combined.put(iv)
+            combined.put(cipherText)
 
-        Base64.encodeToString(combined.array(), Base64.NO_WRAP)
+            Base64.encodeToString(combined.array(), Base64.NO_WRAP)
+        }
     }
 
     fun decryptBlocking(encryptedText: String): String = withFreshKeyRetry { handle -> decryptWithHandle(handle, encryptedText) }
@@ -94,12 +99,14 @@ object SecureCryptoHelper {
         val iv = ByteArray(IV_SIZE_BYTES).also { buffer.get(it) }
         val cipherText = ByteArray(buffer.remaining()).also { buffer.get(it) }
 
-        return retryPrunedOperation {
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            val spec = GCMParameterSpec(TAG_SIZE_BITS, iv)
-            cipher.init(Cipher.DECRYPT_MODE, key, spec)
+        return withKeystoreLock {
+            retryPrunedOperation {
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                val spec = GCMParameterSpec(TAG_SIZE_BITS, iv)
+                cipher.init(Cipher.DECRYPT_MODE, key, spec)
 
-            String(cipher.doFinal(cipherText), Charsets.UTF_8)
+                String(cipher.doFinal(cipherText), Charsets.UTF_8)
+            }
         }
     }
 
@@ -120,8 +127,9 @@ object SecureCryptoHelper {
     }
 
     private inline fun <T> withFreshKeyRetry(block: (KeyHandle) -> T): T {
+        val handle = getOrLoadHandle()
         try {
-            return block(getOrLoadHandle())
+            return block(handle)
         } catch (e: InvalidKeyException) {
             AmberLog.w(TAG, "Cached Keystore key unusable, re-fetching once", e)
         } catch (e: KeyStoreException) {
@@ -131,7 +139,9 @@ object SecureCryptoHelper {
         } catch (e: ProviderException) {
             AmberLog.w(TAG, "Keystore provider failure, re-fetching key once", e)
         }
-        cachedHandle = null
+        synchronized(this) {
+            if (cachedHandle === handle) cachedHandle = null
+        }
         return block(getOrLoadHandle())
     }
 

@@ -15,7 +15,7 @@ class TopAppBarViewModel(
     private val accountRepository: AccountRepository,
 ) : ViewModel() {
     suspend fun savedApp(npub: String, key: String): SavedAppName? = withContext(Dispatchers.IO) {
-        accountRepository.getDatabase(npub).dao().getByKey(key)?.application?.let { SavedAppName(sanitizeAppName(it.name), it.key) }
+        accountRepository.daos(npub).applicationDao.getByKey(key)?.application?.let { SavedAppName(sanitizeAppName(it.name), it.key) }
     }
 
     companion object {

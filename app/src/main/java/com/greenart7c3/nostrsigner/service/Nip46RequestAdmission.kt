@@ -24,11 +24,9 @@ import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequest
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequestConnect
-import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequestSign
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerResponse
 import com.vitorpamplona.quartz.utils.TimeUtils
 import java.util.UUID
-import kotlinx.coroutines.launch
 
 internal class RequestParams(val pubKey: String, val amberEvent: AmberEvent?)
 
@@ -92,15 +90,11 @@ internal class Nip46RequestAdmission(private val services: Nip46RequestServices)
             refuseUpFront(acc, request.copy(relays = relays), step, type, params.amberEvent, relay.url)
             return null
         }
-        val authorized = request.copy(
-            relays = relays,
-            signedEvent = (bunkerRequest as? BunkerRequestSign)?.let { acc.sign(it.event) },
-            encryptedData = bunkerEncryptedDataKind(bunkerRequest, acc) { services.log(it, relay.url, acc.npub) },
-        )
+        val authorized = request.copy(relays = relays)
         return Admitted(acc, authorized, event, params.amberEvent, permission, applicationWithSecret, step)
     }
 
-    private suspend fun refuseUpFront(
+    private fun refuseUpFront(
         acc: Account,
         request: AmberBunkerRequest,
         step: Nip46Step.Refuse,
@@ -109,18 +103,16 @@ internal class Nip46RequestAdmission(private val services: Nip46RequestServices)
         relayUrl: String,
     ) {
         services.log(step.log, relayUrl, acc.npub)
-        if (step.recordRejected) {
-            services.scope.launch {
-                services.accountRepository.getHistoryDatabase(acc.npub).dao().addHistory(
-                    listOf(HistoryEntity(0, request.localKey, type.toString(), amberEvent?.kind, TimeUtils.now(), false, content = amberEvent?.toEvent()?.toJson() ?: "")),
-                    acc.npub,
-                )
-            }
+        if (step.recordRejected && !services.settingsStore.settings.privacyMode) {
+            services.recordHistory(
+                acc.npub,
+                HistoryEntity(0, request.localKey, type.toString(), amberEvent?.kind, TimeUtils.now(), false, content = amberEvent?.toEvent()?.toJson() ?: ""),
+            )
         }
         services.refuse(acc, request, step.error, attempts = BUNKER_REPLY_ATTEMPTS)
     }
 
-    private suspend fun sendAdmissionReply(
+    private fun sendAdmissionReply(
         reply: Nip46AdmissionReply,
         acc: Account,
         request: AmberBunkerRequest,
@@ -130,12 +122,10 @@ internal class Nip46RequestAdmission(private val services: Nip46RequestServices)
     ) {
         val response = when (reply) {
             is Nip46AdmissionReply.Ack -> {
-                services.scope.launch {
-                    services.accountRepository.getHistoryDatabase(acc.npub).dao().addHistory(
-                        listOf(HistoryEntity(0, reply.connection.key, type.toString().lowercase(), amberEvent?.kind, TimeUtils.now(), true, content = amberEvent?.content ?: "")),
-                        acc.npub,
-                    )
-                }
+                services.recordHistory(
+                    acc.npub,
+                    HistoryEntity(0, reply.connection.key, type.toString().lowercase(), amberEvent?.kind, TimeUtils.now(), true, content = amberEvent?.content ?: ""),
+                )
                 Triple(BunkerResponse(request.request.id, reply.result, null), reply.relays, reply.attempts)
             }
             is Nip46AdmissionReply.Refuse -> {
@@ -148,7 +138,7 @@ internal class Nip46RequestAdmission(private val services: Nip46RequestServices)
             }
         }
         val (bunkerResponse, relays, attempts) = response
-        services.bunkerResponder.sendBunkerResponse(acc, request, bunkerResponse, relays, onLoading = {}, onDone = {}, attempts = attempts)
+        services.sendResponse(acc, request, bunkerResponse, relays, attempts = attempts)
     }
 }
 

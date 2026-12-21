@@ -8,7 +8,6 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.greenart7c3.nostrsigner.data.SettingsStore
-import java.util.concurrent.Executors
 
 @Database(
     entities = [
@@ -47,17 +46,14 @@ abstract class LogDatabase : RoomDatabase() {
             npub: String,
             settingsStore: SettingsStore,
         ): LogDatabase = synchronized(this) {
-            val executor = Executors.newCachedThreadPool()
-            val transactionExecutor = Executors.newCachedThreadPool()
-
             val instance =
                 Room.databaseBuilder(
                     context,
                     LogDatabase::class.java,
                     fileName(npub),
                 )
-                    .setQueryExecutor(executor)
-                    .setTransactionExecutor(transactionExecutor)
+                    .setQueryExecutor(RoomExecutors.queryExecutor)
+                    .setTransactionExecutor(RoomExecutors.transactionExecutor)
                     .addMigrations(migration_1_2, migration_2_3)
                     .build()
 

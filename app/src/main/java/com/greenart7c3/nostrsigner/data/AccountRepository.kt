@@ -21,5 +21,7 @@ interface AccountRepository {
 
     fun getSavedRelays(account: Account): Set<NormalizedRelayUrl>
 
+    fun clearMemoryCaches() = Unit
+
     val keystoreFailedAccounts: MutableStateFlow<List<String>>
 }

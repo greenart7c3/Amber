@@ -24,7 +24,7 @@ class IntentSingleEventViewModelTest {
     private val saved = mockk<ApplicationWithPermissions>()
     private val dao = mockk<ApplicationDao> { coEvery { getByKey(any()) } returns saved }
     private val accountRepository = mockk<AccountRepository> {
-        every { getDatabase(any()).dao() } returns dao
+        every { daos(any()).applicationDao } returns dao
     }
 
     @Before
@@ -40,7 +40,7 @@ class IntentSingleEventViewModelTest {
         viewModel.load(mockk<IntentData>(), "npub1", packageName = null)
 
         Thread.sleep(200)
-        verify(exactly = 0) { accountRepository.getDatabase(any()) }
+        verify(exactly = 0) { accountRepository.daos(any()) }
         assertNull(viewModel.loaded.value)
     }
 

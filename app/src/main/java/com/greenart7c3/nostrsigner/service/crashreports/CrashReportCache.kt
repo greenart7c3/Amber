@@ -30,10 +30,17 @@ import kotlinx.coroutines.withContext
 import okio.FileNotFoundException
 
 private const val STACK_TRACE_FILENAME = "stack.trace"
+private const val SEPARATOR = "\n\n"
+private const val SEPARATOR_BYTES_LENGTH = 2
 
 class CrashReportCache(
     val appContext: Context,
 ) {
+    private val lock = Any()
+
+    @Volatile
+    private var isFull = false
+
     private fun outputStream() = appContext.openFileOutput(STACK_TRACE_FILENAME, Context.MODE_PRIVATE)
 
     private fun deleteReport() = appContext.deleteFile(STACK_TRACE_FILENAME)
@@ -44,29 +51,81 @@ class CrashReportCache(
         null
     }
 
-    private fun writeReport(report: String) {
-        outputStream().use { it.write(report.toByteArray()) }
+    private fun existingReportLength(): Long = runCatching {
+        appContext.getFileStreamPath(STACK_TRACE_FILENAME)?.length() ?: 0L
+    }.getOrDefault(0L)
+
+    private fun writeBytes(bytes: ByteArray) {
+        outputStream().use { it.write(bytes) }
     }
 
     fun saveReport(e: Throwable) {
-        if (CrashReports.isJunkReport(e)) return
-        try {
-            val report = ReportAssembler().buildReport(e)
-            val existing = inputStreamOrNull()?.use { inStream -> InputStreamReader(inStream).use { it.readText() } }
-            writeReport(if (existing.isNullOrBlank()) report else "$existing\n\n$report")
-        } catch (reportError: Throwable) {
-            AmberLog.e("CrashReportCache", "Could not save the crash report", reportError)
+        if (isFull || CrashReports.isJunkReport(e)) return
+        synchronized(lock) {
+            if (isFull) return
+            try {
+                val existingSize = existingReportLength()
+                if (existingSize >= MAX_STACK_TRACE_BYTES) {
+                    isFull = true
+                    return
+                }
+                val report = ReportAssembler().buildReport(e)
+                appendOrWriteReport(existingSize, report)
+            } catch (reportError: Throwable) {
+                AmberLog.e("CrashReportCache", "Could not save the crash report", reportError)
+            }
         }
     }
 
-    suspend fun loadAndDelete(): String? = withContext(Dispatchers.IO) {
-        val stack =
-            inputStreamOrNull()?.use { inStream ->
-                InputStreamReader(inStream).use { reader ->
-                    reader.readText()
-                }
+    private fun appendOrWriteReport(existingSize: Long, report: String) {
+        val reportBytes = report.toByteArray(Charsets.UTF_8)
+        if (existingSize > 0L) {
+            if (existingSize + SEPARATOR_BYTES_LENGTH + reportBytes.size > MAX_STACK_TRACE_BYTES) {
+                isFull = true
+                return
             }
-        deleteReport()
-        stack
+            val existing = inputStreamOrNull()?.use { inStream -> InputStreamReader(inStream, Charsets.UTF_8).use { it.readText() } }
+            if (!existing.isNullOrBlank()) {
+                val combinedBytes = "$existing$SEPARATOR$report".toByteArray(Charsets.UTF_8)
+                if (combinedBytes.size > MAX_STACK_TRACE_BYTES) {
+                    isFull = true
+                } else {
+                    writeBytes(combinedBytes)
+                    if (combinedBytes.size >= MAX_STACK_TRACE_BYTES) isFull = true
+                }
+                return
+            }
+        }
+        val boundedBytes = truncateUtf8Bytes(reportBytes, MAX_STACK_TRACE_BYTES)
+        writeBytes(boundedBytes)
+        if (boundedBytes.size >= MAX_STACK_TRACE_BYTES) isFull = true
+    }
+
+    suspend fun loadAndDelete(): String? = withContext(Dispatchers.IO) {
+        synchronized(lock) {
+            val stack =
+                inputStreamOrNull()?.use { inStream ->
+                    InputStreamReader(inStream, Charsets.UTF_8).use { reader ->
+                        reader.readText()
+                    }
+                }
+            deleteReport()
+            isFull = false
+            stack
+        }
+    }
+
+    companion object {
+        internal const val MAX_STACK_TRACE_BYTES = 64 * 1024
+
+        internal fun truncateUtf8Bytes(encoded: ByteArray, maxBytes: Int): ByteArray {
+            if (maxBytes <= 0) return ByteArray(0)
+            if (encoded.size <= maxBytes) return encoded
+            var end = maxBytes
+            while (end > 0 && (encoded[end].toInt() and 0xC0) == 0x80) {
+                end--
+            }
+            return encoded.copyOf(end)
+        }
     }
 }

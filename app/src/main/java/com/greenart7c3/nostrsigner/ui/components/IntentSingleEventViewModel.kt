@@ -33,7 +33,7 @@ class IntentSingleEventViewModel(
         // Browser deep-links (nostrsigner://) arrive with no calling package; force always-ask so sites don't share one grant.
         if (packageName == null) return
         viewModelScope.launch(Dispatchers.IO) {
-            _loaded.value = LoadedIntentApplication(intentData, accountRepository.getDatabase(npub).dao().getByKey(packageName))
+            _loaded.value = LoadedIntentApplication(intentData, accountRepository.daos(npub).applicationDao.getByKey(packageName))
         }
     }
 

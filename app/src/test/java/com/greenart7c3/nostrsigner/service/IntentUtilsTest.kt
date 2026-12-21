@@ -1,23 +1,32 @@
 package com.greenart7c3.nostrsigner.service
 
 import android.content.Context
+import android.content.pm.PackageManager
 import com.greenart7c3.nostrsigner.common.nip55.decodeNip55Data
 import com.greenart7c3.nostrsigner.common.nip55.isNip55UrlEncoded
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.database.ApplicationEntity
 import com.greenart7c3.nostrsigner.database.ApplicationPermissionsEntity
 import com.greenart7c3.nostrsigner.database.ApplicationWithPermissions
+import com.greenart7c3.nostrsigner.database.BoundedBackgroundWriter
 import com.greenart7c3.nostrsigner.database.relaxedApplicationDaos
 import com.vitorpamplona.quartz.utils.TimeUtils
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -266,16 +275,135 @@ class IntentUtilsTest {
                 ),
                 permissions = mutableListOf(),
             )
-            coEvery { daos.applicationDao.getByKey("com.example.app") } returns saved
+            coEvery { daos.applicationDao.getByKeyRaw("com.example.app") } returns saved
             IntentUtils.install(repo, scope, EphemeralPayloadStore(scope)) { null }
             val context = mockk<Context>(relaxed = true)
 
             IntentUtils.persistNativeAppMetadata(context, account, "com.example.app")
             IntentUtils.persistNativeAppMetadata(context, account, "com.example.app")
 
-            coVerify(exactly = 1) { daos.applicationDao.getByKey("com.example.app") }
+            coVerify(exactly = 1) { daos.applicationDao.getByKeyRaw("com.example.app") }
+            assertTrue(NativeAppMetadataCapture.isCapturedOrInFlight(account.npub, "com.example.app"))
         } finally {
             IntentUtils.clearNativeAppMetadataCache()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `persistNativeAppMetadata deduplicates concurrent in-flight captures`() = runBlocking {
+        IntentUtils.clearNativeAppMetadataCache()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val daos = relaxedApplicationDaos()
+            val repo = mockk<AccountRepository>(relaxed = true)
+            every { repo.daos(any()) } returns daos
+            val account = newTestAccount(scope)
+            val saved = ApplicationWithPermissions(
+                application = ApplicationEntity.empty().copy(
+                    key = "com.example.concurrent",
+                    name = "Example",
+                    icon = "/tmp/icon.png",
+                ),
+                permissions = mutableListOf(),
+            )
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            coEvery { daos.applicationDao.getByKeyRaw("com.example.concurrent") } coAnswers {
+                started.complete(Unit)
+                release.await()
+                saved
+            }
+            IntentUtils.install(repo, scope, EphemeralPayloadStore(scope)) { null }
+            val context = mockk<Context>(relaxed = true)
+
+            val first = async(start = CoroutineStart.UNDISPATCHED) {
+                IntentUtils.persistNativeAppMetadata(context, account, "com.example.concurrent")
+            }
+            started.await()
+            assertTrue(NativeAppMetadataCapture.isCapturedOrInFlight(account.npub, "com.example.concurrent"))
+            IntentUtils.persistNativeAppMetadata(context, account, "com.example.concurrent")
+            release.complete(Unit)
+            first.await()
+
+            coVerify(exactly = 1) { daos.applicationDao.getByKeyRaw("com.example.concurrent") }
+        } finally {
+            IntentUtils.clearNativeAppMetadataCache()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `persistNativeAppMetadata caches attempted lookup even when PackageManager hides the caller`() = runBlocking {
+        IntentUtils.clearNativeAppMetadataCache()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        mockkObject(AppIconStore)
+        try {
+            every { AppIconStore.resolveIconPath(any(), any()) } returns null
+            val daos = relaxedApplicationDaos()
+            val repo = mockk<AccountRepository>(relaxed = true)
+            every { repo.daos(any()) } returns daos
+            val account = newTestAccount(scope)
+            val saved = ApplicationWithPermissions(
+                application = ApplicationEntity.empty().copy(
+                    key = "com.hidden.app",
+                    name = "",
+                    icon = "",
+                ),
+                permissions = mutableListOf(),
+            )
+            coEvery { daos.applicationDao.getByKeyRaw("com.hidden.app") } returns saved
+            val pm = mockk<PackageManager>()
+            every { pm.getApplicationInfo("com.hidden.app", 0) } throws PackageManager.NameNotFoundException()
+            val context = mockk<Context>(relaxed = true)
+            every { context.packageManager } returns pm
+            IntentUtils.install(repo, scope, EphemeralPayloadStore(scope)) { null }
+
+            IntentUtils.persistNativeAppMetadata(context, account, "com.hidden.app")
+            IntentUtils.persistNativeAppMetadata(context, account, "com.hidden.app")
+
+            coVerify(exactly = 1) { daos.applicationDao.getByKeyRaw("com.hidden.app") }
+            coVerify(exactly = 0) { daos.applicationWriteDao.updateNameAndIcon(any(), any(), any()) }
+            assertTrue(NativeAppMetadataCapture.isCapturedOrInFlight(account.npub, "com.hidden.app"))
+        } finally {
+            unmockkObject(AppIconStore)
+            IntentUtils.clearNativeAppMetadataCache()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `launchIfNotCaptured claims synchronously before coroutine starts and releases when saturated`() {
+        NativeAppMetadataCapture.clear()
+        val scheduler = TestCoroutineScheduler()
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(scheduler))
+        try {
+            val daos = relaxedApplicationDaos()
+            val repo = mockk<AccountRepository>(relaxed = true)
+            every { repo.daos(any()) } returns daos
+            val account = newTestAccount(scope)
+            coEvery { daos.applicationDao.getByKeyRaw("com.burst.app") } returns null
+            val context = mockk<Context>(relaxed = true)
+            val limiter = BoundedBackgroundWriter(maxPending = 8)
+
+            val firstLaunched = NativeAppMetadataCapture.launchIfNotCaptured(scope, limiter, repo, context, account, "com.burst.app")
+            val duplicateLaunches = List(9) {
+                NativeAppMetadataCapture.launchIfNotCaptured(scope, limiter, repo, context, account, "com.burst.app")
+            }
+
+            assertTrue(firstLaunched)
+            assertTrue(duplicateLaunches.none { it })
+            assertTrue(NativeAppMetadataCapture.isCapturedOrInFlight(account.npub, "com.burst.app"))
+
+            scheduler.advanceUntilIdle()
+            coVerify(exactly = 1) { daos.applicationDao.getByKeyRaw("com.burst.app") }
+            assertFalse(NativeAppMetadataCapture.isCapturedOrInFlight(account.npub, "com.burst.app"))
+
+            val fullLimiter = BoundedBackgroundWriter(maxPending = 0)
+            assertFalse(NativeAppMetadataCapture.launchIfNotCaptured(scope, fullLimiter, repo, context, account, "com.burst.app"))
+            assertFalse(NativeAppMetadataCapture.isCapturedOrInFlight(account.npub, "com.burst.app"))
+        } finally {
+            NativeAppMetadataCapture.clear()
             scope.cancel()
         }
     }

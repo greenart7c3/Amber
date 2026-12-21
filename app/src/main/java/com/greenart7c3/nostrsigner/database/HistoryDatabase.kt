@@ -9,7 +9,6 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.data.SettingsStore
-import java.util.concurrent.Executors
 
 val migration_1_2 = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
@@ -57,17 +56,14 @@ abstract class HistoryDatabase : RoomDatabase() {
             settingsStore: SettingsStore,
             accountRepository: AccountRepository,
         ): HistoryDatabase = synchronized(this) {
-            val executor = Executors.newCachedThreadPool()
-            val transactionExecutor = Executors.newCachedThreadPool()
-
             val instance =
                 Room.databaseBuilder(
                     context,
                     HistoryDatabase::class.java,
                     fileName(npub),
                 )
-                    .setQueryExecutor(executor)
-                    .setTransactionExecutor(transactionExecutor)
+                    .setQueryExecutor(RoomExecutors.queryExecutor)
+                    .setTransactionExecutor(RoomExecutors.transactionExecutor)
                     .addMigrations(migration_1_2, migration_2_3, migration_3_4)
                     .build()
 

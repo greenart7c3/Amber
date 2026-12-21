@@ -104,7 +104,7 @@ class OkHttpWebSocket(
     ) : okhttp3.WebSocketListener() {
         val scope = CoroutineScope(Dispatchers.IO + exceptionHandler)
 
-        val incomingMessages: Channel<String> = Channel(Channel.UNLIMITED)
+        val incomingMessages: Channel<String> = Channel(INCOMING_MESSAGE_BUFFER_CAPACITY)
         val job =
             scope.launch {
                 for (message in incomingMessages) {
@@ -200,4 +200,8 @@ class OkHttpWebSocket(
     }
 
     override fun send(msg: String): Boolean = socket?.send(msg) ?: false
+
+    companion object {
+        internal const val INCOMING_MESSAGE_BUFFER_CAPACITY = 512
+    }
 }

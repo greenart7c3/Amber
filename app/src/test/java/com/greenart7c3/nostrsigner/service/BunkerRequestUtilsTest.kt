@@ -7,6 +7,8 @@ import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.publishNip46Reply
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.database.ApplicationDaos
+import com.greenart7c3.nostrsigner.database.LogDao
+import com.greenart7c3.nostrsigner.database.LogDatabase
 import com.greenart7c3.nostrsigner.database.relaxedApplicationDaos
 import com.greenart7c3.nostrsigner.models.AmberBunkerRequest
 import com.greenart7c3.nostrsigner.models.AmberSettings
@@ -201,6 +203,23 @@ class BunkerRequestUtilsTest {
         BunkerRequestUtils.addRequest(createAmberBunkerRequest("id2"))
         BunkerRequestUtils.addRequest(createAmberBunkerRequest("id3"))
         assertEquals(3, BunkerRequestUtils.getBunkerRequests().size)
+    }
+
+    @Test
+    fun `addRequest drops requests once MAX_QUEUED_REQUESTS is reached`() {
+        mockkObject(AmberLog)
+        try {
+            every { AmberLog.w(any(), any<String>()) } returns Unit
+            repeat(BunkerRequestUtils.MAX_QUEUED_REQUESTS + 25) { i ->
+                BunkerRequestUtils.addRequest(createAmberBunkerRequest("req-$i"))
+            }
+            val queued = BunkerRequestUtils.getBunkerRequests()
+            assertEquals(BunkerRequestUtils.MAX_QUEUED_REQUESTS, queued.size)
+            assertEquals("req-0", queued.first().request.id)
+            assertEquals("req-${BunkerRequestUtils.MAX_QUEUED_REQUESTS - 1}", queued.last().request.id)
+        } finally {
+            unmockkObject(AmberLog)
+        }
     }
 
     @Test
@@ -601,6 +620,38 @@ class BunkerRequestUtilsTest {
         } finally {
             unmockkStatic("com.greenart7c3.nostrsigner.commonsui.StringsKt", "com.greenart7c3.nostrsigner.common.Nip46RepliesKt")
             unmockkObject(AmberLog, ToastManager)
+        }
+    }
+
+    @Test
+    fun `sendBunkerResponse skips background log writes when privacyMode is enabled`() = runBlocking {
+        val (amber, _) = amberWithDao(getByKeyReturnsNull = false)
+        val logDao = mockk<LogDao>(relaxed = true)
+        val logDb = mockk<LogDatabase>(relaxed = true) { every { dao() } returns logDao }
+        every { amber.accountDatabases.getLogDatabase(any()) } returns logDb
+        every { amber.settings } returns AmberSettings(privacyMode = true)
+        every { amber.relayClient.ensureConnected() } returns Unit
+
+        mockkObject(AmberLog)
+        mockkStatic("com.greenart7c3.nostrsigner.common.Nip46RepliesKt")
+        try {
+            every { AmberLog.d(any(), any<String>()) } returns Unit
+            coEvery { publishNip46Reply(any(), any(), any(), any(), any(), any(), any()) } returns true
+
+            responder(amber).sendBunkerResponse(
+                account = newTestAccount(CoroutineScope(SupervisorJob() + Dispatchers.Default)),
+                bunkerRequest = createAmberBunkerRequest(id = "priv-reply"),
+                bunkerResponse = BunkerResponse(id = "priv-reply", result = "pong", error = null),
+                relays = listOf(NormalizedRelayUrl("wss://relay.example.com/")),
+                onLoading = {},
+                onDone = {},
+                attempts = 1,
+            )
+
+            coVerify(exactly = 0) { logDao.insertLogIfEnabled(any()) }
+        } finally {
+            unmockkStatic("com.greenart7c3.nostrsigner.common.Nip46RepliesKt")
+            unmockkObject(AmberLog)
         }
     }
 }

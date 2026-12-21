@@ -52,4 +52,8 @@ class AccountDatabases(
     override fun getSavedRelays(account: Account): Set<NormalizedRelayUrl> = buildSet {
         getDatabase(account.npub).applicationListDao().getAllRelayLists().forEach { addAll(it.relays) }
     }
+
+    override fun clearMemoryCaches() {
+        cachingDaos.values.forEach { it.clearMemoryCaches() }
+    }
 }

@@ -31,6 +31,7 @@ import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.database.ApplicationEntity
 import com.greenart7c3.nostrsigner.models.Account
+import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip01Core.relay.client.NostrClient
 import com.vitorpamplona.quartz.nip01Core.relay.client.listeners.RelayConnectionListener
 import com.vitorpamplona.quartz.nip01Core.relay.client.single.IRelayClient
@@ -41,15 +42,20 @@ import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.utils.TimeUtils
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 
 private const val BUNKER_SUB_KEY = "bunker"
+internal const val MAX_CONCURRENT_BUNKER_CONSUMERS = 4
+internal const val MAX_QUEUED_BUNKER_EVENTS = 256
 
 class NotificationSubscription(
     val client: NostrClient,
@@ -68,6 +74,8 @@ class NotificationSubscription(
 
     private val subIds = ConcurrentHashMap<String, String>()
     private val refreshMutex = Mutex()
+    private val consumerSemaphore = Semaphore(MAX_CONCURRENT_BUNKER_CONSUMERS)
+    private val pendingEvents = AtomicInteger(0)
     private var closeGeneration = 0L
     private val _subscribedRelays = MutableStateFlow<Set<NormalizedRelayUrl>>(emptySet())
     val subscribedRelays: StateFlow<Set<NormalizedRelayUrl>> = _subscribedRelays.asStateFlow()
@@ -77,14 +85,29 @@ class NotificationSubscription(
     }
 
     override suspend fun onIncomingMessage(relay: IRelayClient, msgStr: String, msg: Message) {
-        if (msg is EventMessage) {
-            if (subIds.containsValue(msg.subId)) {
-                scope.launch {
-                    eventNotificationConsumer.consume(msg.event, relay.url)
-                }
-            }
+        if (msg is EventMessage && subIds.containsValue(msg.subId)) {
+            enqueueBunkerEvent(msg.event, relay.url)
         }
         super.onIncomingMessage(relay, msgStr, msg)
+    }
+
+    private fun enqueueBunkerEvent(event: Event, relayUrl: NormalizedRelayUrl) {
+        if (pendingEvents.incrementAndGet() > MAX_QUEUED_BUNKER_EVENTS) {
+            pendingEvents.decrementAndGet()
+            AmberLog.w("NotificationSubscription", "Dropping bunker event ${event.id}: $MAX_QUEUED_BUNKER_EVENTS events already queued")
+            return
+        }
+        val job = try {
+            scope.launch {
+                consumerSemaphore.withPermit {
+                    eventNotificationConsumer.consume(event, relayUrl)
+                }
+            }
+        } catch (t: Throwable) {
+            pendingEvents.decrementAndGet()
+            throw t
+        }
+        job.invokeOnCompletion { pendingEvents.decrementAndGet() }
     }
 
     override fun onSent(relay: IRelayClient, cmdStr: String, cmd: Command, success: Boolean) {

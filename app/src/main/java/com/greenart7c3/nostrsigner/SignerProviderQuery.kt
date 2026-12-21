@@ -15,7 +15,10 @@ import com.greenart7c3.nostrsigner.commonsui.kindToNip
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.database.ApplicationPermissionsEntity
+import com.greenart7c3.nostrsigner.database.BoundedBackgroundWriter
+import com.greenart7c3.nostrsigner.database.HistoryDao
 import com.greenart7c3.nostrsigner.database.HistoryEntity
+import com.greenart7c3.nostrsigner.database.LogDao
 import com.greenart7c3.nostrsigner.database.LogEntity
 import com.greenart7c3.nostrsigner.database.PermissionLookupDao
 import com.greenart7c3.nostrsigner.models.Account
@@ -26,6 +29,7 @@ import com.greenart7c3.nostrsigner.service.AutoSignNotificationRequest
 import com.greenart7c3.nostrsigner.service.AutoSignNotifier
 import com.greenart7c3.nostrsigner.service.EphemeralPayloadStore
 import com.greenart7c3.nostrsigner.service.IntentUtils
+import com.greenart7c3.nostrsigner.service.NativeAppMetadataCapture
 import com.greenart7c3.nostrsigner.service.RelayUrlUtils
 import com.greenart7c3.nostrsigner.service.RemoteBunkerException
 import com.greenart7c3.nostrsigner.service.isBlockedByAuthWhitelist
@@ -36,7 +40,6 @@ import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip57Zaps.ZapRequestEvent
 import com.vitorpamplona.quartz.utils.TimeUtils
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 class SignerProviderQuery(
@@ -81,10 +84,14 @@ class SignerProviderQuery(
         callerPackageName: String?,
         account: Account,
     ) {
-        val pkg = callerPackageName ?: return
-        scope.launch {
-            IntentUtils.persistNativeAppMetadata(context, account, pkg)
-        }
+        NativeAppMetadataCapture.launchIfNotCaptured(
+            scope = scope,
+            limiter = metadataCaptureLimiter,
+            accountRepository = accountRepository,
+            context = context,
+            account = account,
+            packageName = callerPackageName,
+        )
     }
 
     fun query(
@@ -142,21 +149,33 @@ class SignerProviderQuery(
             AmberLog.e(Amber.TAG, "Out of memory answering $operationUri for $requesterId", e)
             null
         } catch (e: Exception) {
-            scope.launch {
-                SavedAccounts.all(context).forEach { accInfo ->
-                    val database = accountRepository.getLogDatabase(accInfo.npub)
-                    database.dao().insertLogIfEnabled(
-                        LogEntity(
-                            0,
-                            requesterId,
-                            operation,
-                            e.message ?: "Error from ${callerPackageName ?: requesterId} $operationUri",
-                            System.currentTimeMillis(),
-                        ),
-                    )
-                }
-            }
+            logQueryError(caller, operationUri, e)
             null
+        }
+    }
+
+    private fun logQueryError(
+        caller: Caller,
+        operationUri: Uri,
+        e: Exception,
+    ) {
+        if (settingsStore.settings.privacyMode) return
+        val boundedMessage = LogDao.truncateMessage(
+            e.message ?: "Error from ${caller.packageName ?: caller.requesterId} $operationUri",
+        )
+        logWriteLimiter.launchIfCapacity(scope) {
+            SavedAccounts.all(caller.context).forEach { accInfo ->
+                val database = accountRepository.getLogDatabase(accInfo.npub)
+                database.dao().insertLogIfEnabled(
+                    LogEntity(
+                        0,
+                        caller.requesterId,
+                        caller.operation,
+                        boundedMessage,
+                        System.currentTimeMillis(),
+                    ),
+                )
+            }
         }
     }
 
@@ -216,9 +235,12 @@ class SignerProviderQuery(
         account: Account,
         entry: HistoryEntity,
     ) {
+        if (settingsStore.settings.privacyMode) return
+        val boundedContent = HistoryDao.contentToStore(entry)
+        val boundedEntry = if (boundedContent === entry.content) entry else entry.copy(content = boundedContent)
         val historyDatabase = accountRepository.getHistoryDatabase(account.npub)
-        scope.launch {
-            historyDatabase.dao().addHistory(listOf(entry), account.npub)
+        historyWriteLimiter.launchIfCapacity(scope) {
+            historyDatabase.dao().addHistory(listOf(boundedEntry), account.npub)
         }
     }
 
@@ -235,9 +257,11 @@ class SignerProviderQuery(
         caller: Caller,
         message: String,
     ) {
+        if (settingsStore.settings.privacyMode) return
+        val boundedMessage = LogDao.truncateMessage(message)
         val logDatabase = accountRepository.getLogDatabase(account.npub)
-        scope.launch {
-            logDatabase.dao().insertLogIfEnabled(LogEntity(0, caller.requesterId, caller.operation, message, System.currentTimeMillis()))
+        logWriteLimiter.launchIfCapacity(scope) {
+            logDatabase.dao().insertLogIfEnabled(LogEntity(0, caller.requesterId, caller.operation, boundedMessage, System.currentTimeMillis()))
         }
     }
 
@@ -538,8 +562,7 @@ class SignerProviderQuery(
         if (npub != null) return AccountStorage.loadSync(caller.context, npub)
         val savedAccounts = SavedAccounts.all(caller.context)
         return savedAccounts.firstNotNullOfOrNull { accountInfo ->
-            val localDatabase = accountRepository.getDatabase(accountInfo.npub)
-            val hasAccount = localDatabase.dao().getByKeySync(caller.requesterId) != null
+            val hasAccount = accountRepository.daos(accountInfo.npub).applicationDao.getByKeySyncRaw(caller.requesterId) != null
             if (hasAccount) AccountStorage.loadSync(caller.context, accountInfo.npub) else null
         } ?: AccountStorage.loadSync(caller.context)?.takeIf { it.isProxy }
             ?: savedAccounts.firstNotNullOfOrNull { accountInfo ->
@@ -583,6 +606,18 @@ class SignerProviderQuery(
         const val NO_CIPHERTEXT_WAS_MADE = ""
 
         const val ACCEPT_ALL_SIGN_POLICY = 2
+
+        const val MAX_PENDING_HISTORY_WRITES = 512
+
+        const val MAX_PENDING_LOG_WRITES = 256
+
+        const val MAX_PENDING_METADATA_CAPTURES = 64
+
+        val historyWriteLimiter = BoundedBackgroundWriter(MAX_PENDING_HISTORY_WRITES)
+
+        val logWriteLimiter = BoundedBackgroundWriter(MAX_PENDING_LOG_WRITES)
+
+        val metadataCaptureLimiter = BoundedBackgroundWriter(MAX_PENDING_METADATA_CAPTURES)
 
         val cryptoSignerTypesByName = listOf(
             SignerType.NIP04_DECRYPT,

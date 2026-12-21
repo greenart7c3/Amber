@@ -161,6 +161,7 @@ class Amber :
                     this,
                     created.stats,
                     applicationIOScope,
+                    settingsStore = this,
                     relayClient = created,
                     accountRepository = accountDatabases,
                     onRelayMarkedDead = { notificationSubscription.updateFilter() },
@@ -395,6 +396,7 @@ class Amber :
             imageLoaderFactory.trimMemoryCache(this)
             TrustScoreService.clearCache()
             payloadStore.evictExpired()
+            accountDatabases.clearMemoryCaches()
         }
     }
 
@@ -404,6 +406,7 @@ class Amber :
         imageLoaderFactory.trimMemoryCache(this)
         TrustScoreService.clearCache()
         payloadStore.evictExpired()
+        accountDatabases.clearMemoryCaches()
     }
 
     override fun onTerminate() {

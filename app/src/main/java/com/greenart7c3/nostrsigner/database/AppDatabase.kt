@@ -10,7 +10,6 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.greenart7c3.nostrsigner.Amber
 import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.SecureCryptoHelper
-import java.util.concurrent.Executors
 
 val MIGRATION_1_2 =
     object : Migration(1, 2) {
@@ -241,17 +240,14 @@ abstract class AppDatabase : RoomDatabase() {
             context: Context,
             npub: String,
         ): AppDatabase = synchronized(this) {
-            val executor = Executors.newCachedThreadPool()
-            val transactionExecutor = Executors.newCachedThreadPool()
-
             val instance =
                 Room.databaseBuilder(
                     context,
                     AppDatabase::class.java,
                     fileName(npub),
                 )
-                    .setQueryExecutor(executor)
-                    .setTransactionExecutor(transactionExecutor)
+                    .setQueryExecutor(RoomExecutors.queryExecutor)
+                    .setTransactionExecutor(RoomExecutors.transactionExecutor)
                     .addMigrations(MIGRATION_1_2)
                     .addMigrations(MIGRATION_2_3)
                     .addMigrations(MIGRATION_3_4)

@@ -7,7 +7,9 @@ class ApplicationDaos(
     val permissionLookupDao: PermissionLookupDao,
     val permissionWriteDao: PermissionWriteDao,
     val permissionMaintenanceDao: PermissionMaintenanceDao,
+    private val onClearMemoryCaches: () -> Unit = {},
 ) {
+    fun clearMemoryCaches() = onClearMemoryCaches()
     companion object {
         fun of(database: AppDatabase) = ApplicationDaos(
             applicationDao = database.dao(),
@@ -27,6 +29,10 @@ class ApplicationDaos(
                 permissionLookupDao = CachingPermissionLookupDao(raw.permissionLookupDao, cache),
                 permissionWriteDao = CachingPermissionWriteDao(raw.permissionWriteDao, cache),
                 permissionMaintenanceDao = CachingPermissionMaintenanceDao(raw.permissionMaintenanceDao, cache),
+                onClearMemoryCaches = {
+                    cache.byKey.invalidateAll()
+                    cache.invalidateGetAll(null)
+                },
             )
         }
     }

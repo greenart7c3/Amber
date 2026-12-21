@@ -457,7 +457,7 @@ internal suspend fun probeBunkerRelay(
         noFilterProblem = when {
             !connected -> true
             published -> {
-                AmberListenerSingleton.latestErrorMessages.clear()
+                AmberListenerSingleton.clearErrorMessages()
                 probe.awaitEcho()
             }
             else -> {
@@ -500,7 +500,7 @@ private class BunkerRelayProbe(
     private val listener = object : RelayConnectionListener {
         override fun onSent(relay: IRelayClient, cmdStr: String, cmd: Command, success: Boolean) {
             if (!success) {
-                AmberListenerSingleton.latestErrorMessages.add("Failed to send event. Try again.")
+                AmberListenerSingleton.addErrorMessage("Failed to send event. Try again.")
             }
             super.onSent(relay, cmdStr, cmd, success)
         }
@@ -523,7 +523,7 @@ private class BunkerRelayProbe(
         override suspend fun onIncomingMessage(relay: IRelayClient, msgStr: String, msg: Message) {
             if (msg is EventMessage && msg.isEcho()) echoed = true
             if (msg is OkMessage && !msg.success) {
-                AmberListenerSingleton.latestErrorMessages.add(msg.message)
+                AmberListenerSingleton.addErrorMessage(msg.message)
             }
             super.onIncomingMessage(relay, msgStr, msg)
         }

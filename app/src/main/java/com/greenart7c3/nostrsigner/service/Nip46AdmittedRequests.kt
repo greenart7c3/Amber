@@ -36,6 +36,7 @@ import com.greenart7c3.nostrsigner.models.TagArrayEncryptedDataKind
 import com.greenart7c3.nostrsigner.service.NotificationUtils.sendNotification
 import com.greenart7c3.nostrsigner.service.model.AmberEvent
 import com.vitorpamplona.quartz.nip01Core.core.Event
+import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequestSign
 import com.vitorpamplona.quartz.utils.TimeUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -50,12 +51,17 @@ internal class Nip46AdmittedRequests(
         when (val step = a.firstStep) {
             is Nip46Step.SwitchRelays -> switchRelays(a, step.result)
             Nip46Step.Logout -> logout(a)
-            else -> if (a.type == SignerType.GET_PUBLIC_KEY) getPublicKey(a) else answerFromGrants(a, pubKey, relayUrl)
+            else -> if (a.type == SignerType.GET_PUBLIC_KEY) getPublicKey(a, relayUrl) else answerFromGrants(a, pubKey, relayUrl)
         }
     }
 
-    private fun askUser(a: Admitted) {
-        val headline = generateMessage(a.type, a.amberEvent, a.request, a.event, a.permission, a.applicationWithSecret)
+    private suspend fun askUser(a: Admitted, relayUrl: String) {
+        val bunkerRequest = a.request.request
+        val preparedRequest = a.request.copy(
+            signedEvent = (bunkerRequest as? BunkerRequestSign)?.let { a.acc.sign(it.event) },
+            encryptedData = bunkerEncryptedDataKind(bunkerRequest, a.acc) { services.log(it, relayUrl, a.acc.npub) },
+        )
+        val headline = generateMessage(a.type, a.amberEvent, preparedRequest, a.event, a.permission, a.applicationWithSecret)
         val preview = if (a.type == SignerType.SIGN_EVENT) {
             a.amberEvent?.let { eventPreview(it.kind, it.content, it.tags) }
         } else {
@@ -63,13 +69,13 @@ internal class Nip46AdmittedRequests(
         }
         val notification = formatBunkerNotification(headline, preview, notificationAccountLine(applicationContext, a.acc))
         val settings = services.settingsStore.settings
-        val allowQuickApprove = a.request.allowsQuickApprove() && !settings.useAuth && !settings.usePin
+        val allowQuickApprove = preparedRequest.allowsQuickApprove() && !settings.useAuth && !settings.usePin
         notificationManager().sendNotification(
             messageBody = notification.message,
             messageTitle = "Bunker",
             channelId = "BunkerID",
             applicationContext = applicationContext,
-            bunkerRequest = a.request,
+            bunkerRequest = preparedRequest,
             allowQuickApprove = allowQuickApprove,
             publicMessageBody = notification.publicMessage,
         )
@@ -104,7 +110,7 @@ internal class Nip46AdmittedRequests(
         }
     }
 
-    private suspend fun getPublicKey(a: Admitted) {
+    private suspend fun getPublicKey(a: Admitted, relayUrl: String) {
         val accepted = if (a.acc.isProxy) {
             true
         } else {
@@ -112,15 +118,13 @@ internal class Nip46AdmittedRequests(
             isRemembered(dao.getSignPolicy(a.event.pubKey), dao.getPermission(a.event.pubKey, "GET_PUBLIC_KEY"))
         }
         if (accepted == null) {
-            askUser(a)
+            askUser(a, relayUrl)
             return
         }
-        services.scope.launch {
-            services.accountRepository.getHistoryDatabase(a.acc.npub).dao().addHistory(
-                listOf(HistoryEntity(0, a.event.pubKey, "GET_PUBLIC_KEY", null, TimeUtils.now(), accepted)),
-                a.acc.npub,
-            )
-        }
+        services.recordHistory(
+            a.acc.npub,
+            HistoryEntity(0, a.event.pubKey, "GET_PUBLIC_KEY", null, TimeUtils.now(), accepted),
+        )
         if (accepted) services.reply(a, a.acc.hexKey) else services.reply(a, "", "user rejected")
     }
 
@@ -150,7 +154,7 @@ internal class Nip46AdmittedRequests(
         )
         cursor.use { localCursor ->
             when {
-                localCursor == null || !localCursor.moveToFirst() -> askUser(a)
+                localCursor == null || !localCursor.moveToFirst() -> askUser(a, relayUrl)
                 localCursor.getColumnIndex("rejected") > -1 -> {
                     services.log("User rejected request ${a.id}", relayUrl, a.acc.npub)
                     services.reply(a, "", "user rejected")

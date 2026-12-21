@@ -82,7 +82,7 @@ class BunkerSingleEventViewModel(
 
     fun load(bunkerRequest: AmberBunkerRequest, npub: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val dao = accountRepository.getDatabase(npub).dao()
+            val dao = accountRepository.daos(npub).applicationDao
             val secret = (bunkerRequest.request as? BunkerRequestConnect)?.secret
             val application = if (!secret.isNullOrBlank()) dao.getBySecret(secret) else dao.getByKey(bunkerRequest.localKey)
             _loaded.value = LoadedApplication(bunkerRequest, application)
@@ -90,12 +90,12 @@ class BunkerSingleEventViewModel(
     }
 
     suspend fun connectionName(npub: String, secret: String): String? = withContext(Dispatchers.IO) {
-        accountRepository.getDatabase(npub).dao().getBySecret(secret)?.application?.name
+        accountRepository.daos(npub).applicationDao.getBySecret(secret)?.application?.name
     }
 
     fun approveConnect(request: BunkerSingleRequest, approval: ConnectApproval, onLoading: (Boolean) -> Unit) {
         appScope.launch {
-            val existing = connectionToReplace(accountRepository.getDatabase(approval.account.npub).dao(), request.bunkerRequest, request.key)
+            val existing = connectionToReplace(accountRepository.daos(approval.account.npub).applicationDao, request.bunkerRequest, request.key)
             if (existing == null) {
                 sendConnect(request, approval, oldKey = "", onLoading)
             } else {

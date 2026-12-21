@@ -41,7 +41,7 @@ class EditConfigurationViewModel(
     val configuration: StateFlow<AppConfiguration?> = _configuration.asStateFlow()
 
     suspend fun load(npub: String, key: String): AppConfiguration? {
-        val loaded = withContext(Dispatchers.IO) { accountRepository.getDatabase(npub).dao().getByKey(key) }
+        val loaded = withContext(Dispatchers.IO) { accountRepository.daos(npub).applicationDao.getByKey(key) }
         application = loaded
         val config = loaded?.application?.let {
             AppConfiguration(it.key, it.name, it.closeApplication, it.relays, it.shouldShowRelays(), it.isConnected, it.notifyOnAutoSign)

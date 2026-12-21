@@ -1,5 +1,6 @@
 package com.greenart7c3.nostrsigner.service
 
+import com.greenart7c3.nostrsigner.common.BUNKER_REPLY_ATTEMPTS
 import com.greenart7c3.nostrsigner.common.EncryptionType
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.models.AmberBunkerRequest
@@ -13,46 +14,42 @@ import com.vitorpamplona.quartz.nip04Dm.crypto.EncryptedInfo
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequest
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerResponse
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
-internal fun Nip46RequestServices.replyDeviceLockedWithConnectionKeyOnly(
+internal suspend fun Nip46RequestServices.replyDeviceLockedWithConnectionKeyOnly(
     event: Event,
     acc: Account,
     relay: NormalizedRelayUrl,
     connectionPrivKey: String,
 ) {
     if (event.content.isEmpty()) return
-    scope.launch {
-        try {
-            val connSigner = NostrSignerInternal(KeyPair(privKey = connectionPrivKey.hexToByteArray()))
-            val requestStr = connSigner.decrypt(event.content, event.pubKey)
-            val bunkerRequest = OptimizedJsonMapper.fromJsonTo<BunkerRequest>(requestStr)
-            log("Device locked: rejected request ${bunkerRequest.id} method ${bunkerRequest.method}", relay.url, acc.npub)
-            val request = AmberBunkerRequest(
-                request = bunkerRequest,
-                localKey = event.pubKey,
-                relays = listOf(relay),
-                currentAccount = acc.npub,
-                nostrConnectSecret = "",
-                closeApplication = true,
-                name = "",
-                signedEvent = null,
-                encryptedData = null,
-                encryptionType = if (EncryptedInfo.isNIP04(event.content)) EncryptionType.NIP04 else EncryptionType.NIP44,
-                isNostrConnectUri = false,
-                signerPrivKey = connectionPrivKey,
-            )
-            bunkerResponder.sendBunkerResponse(
-                acc,
-                request,
-                BunkerResponse(bunkerRequest.id, "", "Amber is locked. Unlock your device and try again."),
-                listOf(relay),
-                onLoading = {},
-                onDone = {},
-            )
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            log("Device locked: could not reject request ${event.id}: ${e.message}", relay.url, acc.npub)
-        }
+    try {
+        val connSigner = NostrSignerInternal(KeyPair(privKey = connectionPrivKey.hexToByteArray()))
+        val requestStr = connSigner.decrypt(event.content, event.pubKey)
+        val bunkerRequest = OptimizedJsonMapper.fromJsonTo<BunkerRequest>(requestStr)
+        log("Device locked: rejected request ${bunkerRequest.id} method ${bunkerRequest.method}", relay.url, acc.npub)
+        val request = AmberBunkerRequest(
+            request = bunkerRequest,
+            localKey = event.pubKey,
+            relays = listOf(relay),
+            currentAccount = acc.npub,
+            nostrConnectSecret = "",
+            closeApplication = true,
+            name = "",
+            signedEvent = null,
+            encryptedData = null,
+            encryptionType = if (EncryptedInfo.isNIP04(event.content)) EncryptionType.NIP04 else EncryptionType.NIP44,
+            isNostrConnectUri = false,
+            signerPrivKey = connectionPrivKey,
+        )
+        sendResponse(
+            acc = acc,
+            request = request,
+            response = BunkerResponse(bunkerRequest.id, "", "Amber is locked. Unlock your device and try again."),
+            relays = listOf(relay),
+            attempts = BUNKER_REPLY_ATTEMPTS,
+        )
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        log("Device locked: could not reject request ${event.id}: ${e.message}", relay.url, acc.npub)
     }
 }

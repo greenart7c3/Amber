@@ -34,8 +34,10 @@ import com.greenart7c3.nostrsigner.common.nip46StaleReason
 import com.greenart7c3.nostrsigner.common.relays.SenderRateLimiter
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.data.SettingsStore
+import com.greenart7c3.nostrsigner.database.BoundedBackgroundWriter
 import com.greenart7c3.nostrsigner.database.BunkerEventDao
 import com.greenart7c3.nostrsigner.database.BunkerEventEntity
+import com.greenart7c3.nostrsigner.database.LogDao
 import com.greenart7c3.nostrsigner.database.LogEntity
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.models.AmberBunkerRequest
@@ -55,7 +57,8 @@ import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequestConnect
 import com.vitorpamplona.quartz.nip46RemoteSigner.NostrConnectEvent
 import com.vitorpamplona.quartz.utils.TimeUtils
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 class EventNotificationConsumer(
     private val applicationContext: Context,
@@ -67,13 +70,20 @@ class EventNotificationConsumer(
     private val autoSignNotifier: AutoSignNotifier? = null,
     private val onConnectionsChanged: suspend () -> Unit,
 ) {
+    private val logWriteLimiter = BoundedBackgroundWriter(MAX_PENDING_LOG_WRITES)
+    private val historyWriteLimiter = BoundedBackgroundWriter(MAX_PENDING_HISTORY_WRITES)
+    private val replyPublishLimiter = BoundedBackgroundWriter(MAX_PENDING_REPLY_PUBLISHES)
+    private val replyPublishSemaphore = Semaphore(MAX_CONCURRENT_REPLY_PUBLISHES)
+
     internal fun saveLog(
         text: String,
         url: String,
         npub: String? = null,
     ) {
         AmberLog.d(Amber.TAG, "$url: $text")
-        scope.launch {
+        if (settingsStore.settings.privacyMode) return
+        val boundedText = LogDao.truncateMessage(text)
+        logWriteLimiter.launchIfCapacity(scope) {
             if (npub != null) {
                 val dao = accountRepository.getLogDatabase(npub).dao()
                 dao.insertLogIfEnabled(
@@ -81,7 +91,7 @@ class EventNotificationConsumer(
                         0,
                         url,
                         "bunker",
-                        text,
+                        boundedText,
                         System.currentTimeMillis(),
                     ),
                 )
@@ -95,7 +105,7 @@ class EventNotificationConsumer(
                                 0,
                                 url,
                                 "bunker",
-                                text,
+                                boundedText,
                                 System.currentTimeMillis(),
                             ),
                         )
@@ -146,7 +156,27 @@ class EventNotificationConsumer(
         true
     }
 
-    private fun requestServices() = Nip46RequestServices(settingsStore, accountRepository, scope, bunkerResponder, ::saveLog, autoSignNotifier)
+    private fun dispatchReplyPublish(block: suspend () -> Unit) {
+        val launched = replyPublishLimiter.launchIfCapacity(scope) {
+            replyPublishSemaphore.withPermit {
+                block()
+            }
+        }
+        if (!launched) {
+            AmberLog.w(Amber.TAG, "Dropping bunker reply publish: $MAX_PENDING_REPLY_PUBLISHES replies already queued")
+        }
+    }
+
+    private fun requestServices() = Nip46RequestServices(
+        settingsStore = settingsStore,
+        accountRepository = accountRepository,
+        scope = scope,
+        bunkerResponder = bunkerResponder,
+        log = ::saveLog,
+        autoSignNotifier = autoSignNotifier,
+        historyWriteLimiter = historyWriteLimiter,
+        dispatchReply = ::dispatchReplyPublish,
+    )
 
     private suspend fun recipient(event: Event, relay: NormalizedRelayUrl): Pair<Account, String>? {
         if (!notificationManager().areNotificationsEnabled()) {
@@ -213,7 +243,7 @@ class EventNotificationConsumer(
         true
     }
 
-    private fun notify(
+    private suspend fun notify(
         event: Event,
         acc: Account,
         relay: NormalizedRelayUrl,
@@ -221,7 +251,9 @@ class EventNotificationConsumer(
     ) {
         if (event.content.isEmpty()) return
 
-        saveLog("New event ${event.toJson()}", relay.url, acc.npub)
+        if (!settingsStore.settings.privacyMode) {
+            saveLog("New event ${event.toJson()}", relay.url, acc.npub)
+        }
 
         val encryptionType = if (EncryptedInfo.isNIP04(event.content)) {
             EncryptionType.NIP04
@@ -229,22 +261,20 @@ class EventNotificationConsumer(
             EncryptionType.NIP44
         }
 
-        scope.launch {
-            val decrypted = try {
-                if (connectionPrivKey.isNotEmpty()) {
-                    val connSigner = NostrSignerInternal(KeyPair(privKey = connectionPrivKey.hexToByteArray()))
-                    connSigner.decrypt(event.content, event.pubKey)
-                } else {
-                    acc.crypto.decrypt(event.content, event.pubKey)
-                }
-            } catch (e: Exception) {
-                saveLog("Decryption failed for event ${event.id}: ${e.message}", relay.url, acc.npub)
-                null
+        val decrypted = try {
+            if (connectionPrivKey.isNotEmpty()) {
+                val connSigner = NostrSignerInternal(KeyPair(privKey = connectionPrivKey.hexToByteArray()))
+                connSigner.decrypt(event.content, event.pubKey)
+            } else {
+                acc.crypto.decrypt(event.content, event.pubKey)
             }
+        } catch (e: Exception) {
+            saveLog("Decryption failed for event ${event.id}: ${e.message}", relay.url, acc.npub)
+            null
+        }
 
-            decrypted?.let {
-                notify(event, acc, it, relay, encryptionType, connectionPrivKey)
-            }
+        decrypted?.let {
+            notify(event, acc, it, relay, encryptionType, connectionPrivKey)
         }
     }
 
@@ -290,6 +320,10 @@ class EventNotificationConsumer(
     fun notificationManager(): NotificationManager = ContextCompat.getSystemService(applicationContext, NotificationManager::class.java) as NotificationManager
 
     companion object {
+        internal const val MAX_PENDING_LOG_WRITES = 256
+        internal const val MAX_PENDING_HISTORY_WRITES = 512
+        internal const val MAX_PENDING_REPLY_PUBLISHES = 256
+        internal const val MAX_CONCURRENT_REPLY_PUBLISHES = 24
         internal val senderRateLimiter = SenderRateLimiter()
     }
 }

@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Browser
-import androidx.collection.LruCache
 import androidx.core.net.toUri
 import com.greenart7c3.nostrsigner.AccountStorage
 import com.greenart7c3.nostrsigner.Amber
@@ -91,44 +90,15 @@ object IntentUtils {
 
     val requestsBeingParsed = _requestsBeingParsed.asStateFlow()
 
-    private val capturedNativeAppMetadata = LruCache<String, Boolean>(256)
-
     internal fun clearNativeAppMetadataCache() {
-        capturedNativeAppMetadata.evictAll()
+        NativeAppMetadataCapture.clear()
     }
 
     suspend fun persistNativeAppMetadata(
         context: Context,
         account: Account,
         packageName: String?,
-    ) {
-        if (packageName.isNullOrBlank()) return
-        val cacheKey = "${account.npub}|$packageName"
-        if (capturedNativeAppMetadata[cacheKey] == true) return
-        val daos = accountRepository.daos(account.npub)
-        val saved = daos.applicationDao.getByKey(packageName)?.application ?: return
-        if (saved.name.isNotBlank() && saved.icon.isNotBlank()) {
-            capturedNativeAppMetadata.put(cacheKey, true)
-            return
-        }
-
-        val newIcon = saved.icon.ifBlank {
-            AppIconStore.resolveIconPath(context, packageName) ?: ""
-        }
-        val newName = saved.name.ifBlank {
-            runCatching {
-                val info = context.packageManager.getApplicationInfo(packageName, 0)
-                sanitizeAppName(context.packageManager.getApplicationLabel(info).toString())
-            }.getOrNull().orEmpty()
-        }
-
-        val finalName = newName.ifBlank { saved.name }
-        if (finalName.isNotBlank() && newIcon.isNotBlank()) {
-            capturedNativeAppMetadata.put(cacheKey, true)
-        }
-        if (newName == saved.name && newIcon == saved.icon) return
-        daos.applicationWriteDao.updateNameAndIcon(packageName, finalName, newIcon)
-    }
+    ) = NativeAppMetadataCapture.persist(accountRepository, context, account, packageName)
 
     data class InvalidIntentInfo(
         val id: String,
@@ -661,7 +631,7 @@ object IntentUtils {
     ): Boolean = if (key == "null") {
         true
     } else {
-        val application = accountRepository.getDatabase(account.npub).dao().getByKey(key)
+        val application = accountRepository.daos(account.npub).applicationDao.getByKey(key)
             ?: IntentResponse.newApplication(key, appName, account, closeApplication = true, deleteAfter = 0L)
         if (rememberType != RememberType.NEVER) {
             AmberUtils.acceptOrRejectPermission(

@@ -114,7 +114,7 @@ class BunkerMultiEventViewModel(
         val owner = if (appKey.account.isNotBlank()) AccountStorage.load(appContext, appKey.account) else account
         owner ?: return@withContext null
         val cacheKey = "${owner.npub.toShortenHex()}-${appKey.key}"
-        val app = accountRepository.getDatabase(owner.npub).dao().getByKey(appKey.key)?.application
+        val app = accountRepository.daos(owner.npub).applicationDao.getByKey(appKey.key)?.application
         val name = ApplicationNameCache[cacheKey]
             ?: app?.name?.let(::sanitizeAppName)?.ifBlank { null }?.also { ApplicationNameCache[cacheKey] = it }
         SavedAppInfo(name, app?.icon?.ifBlank { null })

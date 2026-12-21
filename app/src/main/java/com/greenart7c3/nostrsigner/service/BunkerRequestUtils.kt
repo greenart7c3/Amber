@@ -39,7 +39,9 @@ import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.database.ApplicationEntity
 import com.greenart7c3.nostrsigner.database.ApplicationPermissionsEntity
 import com.greenart7c3.nostrsigner.database.ApplicationWithPermissions
+import com.greenart7c3.nostrsigner.database.BoundedBackgroundWriter
 import com.greenart7c3.nostrsigner.database.HistoryEntity
+import com.greenart7c3.nostrsigner.database.LogDao
 import com.greenart7c3.nostrsigner.database.LogEntity
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.models.AmberBunkerRequest
@@ -72,14 +74,19 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 object BunkerRequestUtils {
+    internal const val MAX_QUEUED_REQUESTS = 100
+
     val state = MutableStateFlow<ImmutableList<AmberBunkerRequest>>(persistentListOf())
 
     fun addRequest(request: AmberBunkerRequest) {
         state.update { current ->
-            if (current.any { it.queueKey == request.queueKey }) {
-                current
-            } else {
-                (current + request).toPersistentList()
+            when {
+                current.any { it.queueKey == request.queueKey } -> current
+                current.size >= MAX_QUEUED_REQUESTS -> {
+                    AmberLog.w(Amber.TAG, "Dropping bunker request ${request.request.id}: queue full ($MAX_QUEUED_REQUESTS)")
+                    current
+                }
+                else -> (current + request).toPersistentList()
             }
         }
     }
@@ -159,6 +166,7 @@ class BunkerResponder(
     private val autoSignNotifier: AutoSignNotifier? = null,
     private val currentActivity: () -> Activity?,
 ) {
+    private val logWriteLimiter = BoundedBackgroundWriter(MAX_PENDING_LOG_WRITES)
     fun finishRequest(bunkerRequest: AmberBunkerRequest, closeApplication: Boolean, closeActivity: Boolean = true) {
         BunkerRequestUtils.remove(bunkerRequest)
         val notificationManager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
@@ -185,15 +193,17 @@ class BunkerResponder(
         if (relays.isEmpty()) {
             onDone(true)
             onLoading(false)
-            accountRepository.getLogDatabase(account.npub).dao().insertLogIfEnabled(
-                LogEntity(
-                    id = 0,
-                    url = bunkerRequest.localKey,
-                    type = "bunker response",
-                    message = "No permission created for this client. Please logout from the client and create a new bunker connection",
-                    time = System.currentTimeMillis(),
-                ),
-            )
+            if (!settingsStore.settings.privacyMode) {
+                accountRepository.getLogDatabase(account.npub).dao().insertLogIfEnabled(
+                    LogEntity(
+                        id = 0,
+                        url = bunkerRequest.localKey,
+                        type = "bunker response",
+                        message = "No permission created for this client. Please logout from the client and create a new bunker connection",
+                        time = System.currentTimeMillis(),
+                    ),
+                )
+            }
             return
         }
 
@@ -207,18 +217,20 @@ class BunkerResponder(
             }
         }
 
-        scope.launch {
-            val responseWithoutResult = nip46ReplyLog(bunkerResponse)
-            relays.forEach { relay ->
-                accountRepository.getLogDatabase(account.npub).dao().insertLogIfEnabled(
-                    LogEntity(
-                        id = 0,
-                        url = relay.url,
-                        type = "bunker response",
-                        message = responseWithoutResult,
-                        time = System.currentTimeMillis(),
-                    ),
-                )
+        if (!settingsStore.settings.privacyMode) {
+            val responseWithoutResult = LogDao.truncateMessage(nip46ReplyLog(bunkerResponse))
+            logWriteLimiter.launchIfCapacity(scope) {
+                relays.forEach { relay ->
+                    accountRepository.getLogDatabase(account.npub).dao().insertLogIfEnabled(
+                        LogEntity(
+                            id = 0,
+                            url = relay.url,
+                            type = "bunker response",
+                            message = responseWithoutResult,
+                            time = System.currentTimeMillis(),
+                        ),
+                    )
+                }
             }
         }
 
@@ -692,5 +704,9 @@ class BunkerResponder(
             ),
             account.npub,
         )
+    }
+
+    private companion object {
+        const val MAX_PENDING_LOG_WRITES = 256
     }
 }

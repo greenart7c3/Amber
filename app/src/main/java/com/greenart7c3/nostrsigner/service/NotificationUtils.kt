@@ -145,6 +145,7 @@ object NotificationUtils {
 
         val contentPendingIntent = bunkerContentPendingIntent(applicationContext, notId)
         BunkerRequestUtils.addRequest(bunkerRequest)
+        if (BunkerRequestUtils.state.value.none { it.queueKey == bunkerRequest.queueKey }) return
 
         val builderPublic = bunkerNotificationBuilder(applicationContext, channelId, messageTitle, publicMessageBody, contentPendingIntent)
         val builder = bunkerNotificationBuilder(applicationContext, channelId, messageTitle, messageBody, contentPendingIntent)

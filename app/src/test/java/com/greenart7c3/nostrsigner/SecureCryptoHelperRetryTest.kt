@@ -1,6 +1,10 @@
 package com.greenart7c3.nostrsigner
 
 import java.security.ProviderException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.AEADBadTagException
 import javax.crypto.IllegalBlockSizeException
 import org.junit.Assert.assertEquals
@@ -91,5 +95,34 @@ class SecureCryptoHelperRetryTest {
 
         assertEquals(1, attempts)
         assertTrue(failure is ProviderException)
+    }
+
+    @Test
+    fun `withKeystoreLock allows at most one concurrent cipher operation`() {
+        val workers = 16
+        val start = CountDownLatch(1)
+        val done = CountDownLatch(workers)
+        val active = AtomicInteger(0)
+        val peakActive = AtomicInteger(0)
+        val pool = Executors.newFixedThreadPool(workers)
+        try {
+            repeat(workers) {
+                pool.execute {
+                    start.await()
+                    SecureCryptoHelper.withKeystoreLock {
+                        val current = active.incrementAndGet()
+                        peakActive.accumulateAndGet(current, ::maxOf)
+                        Thread.sleep(5)
+                        active.decrementAndGet()
+                    }
+                    done.countDown()
+                }
+            }
+            start.countDown()
+            assertTrue(done.await(5, TimeUnit.SECONDS))
+            assertEquals(1, peakActive.get())
+        } finally {
+            pool.shutdownNow()
+        }
     }
 }

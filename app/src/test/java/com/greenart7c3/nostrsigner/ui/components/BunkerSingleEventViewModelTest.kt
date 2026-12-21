@@ -33,7 +33,7 @@ class BunkerSingleEventViewModelTest {
     private val clientKey = "ab".repeat(32)
     private val saved = ApplicationWithPermissions(ApplicationEntity.empty().copy(key = clientKey, name = "Damus"), mutableListOf())
     private val dao = mockk<ApplicationDao>(relaxed = true)
-    private val accountRepository = mockk<AccountRepository> { every { getDatabase(any()).dao() } returns dao }
+    private val accountRepository = mockk<AccountRepository> { every { daos(any()).applicationDao } returns dao }
     private val responder = mockk<BunkerResponder>(relaxed = true)
     private val account = mockk<Account> { every { npub } returns "npub1" }
     private val approval = ConnectApproval(null, 0, true, RememberType.ALWAYS, 0L, account)

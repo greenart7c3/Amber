@@ -32,6 +32,7 @@ class CachingApplicationWriteDao(
 
     override suspend fun updateLastUsed(key: String, time: Long) {
         delegate.updateLastUsed(key, time)
+        cache.byKey.invalidate(key)
         cache.invalidateGetAll(null)
     }
 
@@ -41,9 +42,15 @@ class CachingApplicationWriteDao(
         cache.invalidateGetAll(null)
     }
 
-    override suspend fun replaceSecretRaw(key: String, expected: String, newValue: String): Int = delegate.replaceSecretRaw(key, expected, newValue).also { cache.invalidateGetAll(null) }
+    override suspend fun replaceSecretRaw(key: String, expected: String, newValue: String): Int = delegate.replaceSecretRaw(key, expected, newValue).also {
+        cache.byKey.invalidate(key)
+        cache.invalidateGetAll(null)
+    }
 
-    override suspend fun replaceLocalKeyRaw(key: String, expected: String, newValue: String): Int = delegate.replaceLocalKeyRaw(key, expected, newValue).also { cache.invalidateGetAll(null) }
+    override suspend fun replaceLocalKeyRaw(key: String, expected: String, newValue: String): Int = delegate.replaceLocalKeyRaw(key, expected, newValue).also {
+        cache.byKey.invalidate(key)
+        cache.invalidateGetAll(null)
+    }
 
     override suspend fun insertApplicationRaw(event: ApplicationEntity): Long? = delegate.insertApplicationRaw(event)
 

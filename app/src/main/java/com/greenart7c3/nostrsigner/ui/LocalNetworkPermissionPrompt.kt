@@ -55,7 +55,6 @@ private class LocalNetworkPromptState {
     var launchedRequest by mutableStateOf<LocalNetworkPermissionRequest?>(null)
     var pendingHost by mutableStateOf<String?>(null)
     var deniedHost by mutableStateOf<String?>(null)
-    var passiveDismissed by mutableStateOf(false)
     var openedSettings by mutableStateOf(false)
 
     fun clearPending() {
@@ -82,6 +81,7 @@ private class LocalNetworkPromptState {
         deniedHost = null
         if (!launcher.tryLaunchLocalNetworkPermission()) {
             LocalNetworkAccess.completeInteractive(request, granted = false)
+            LocalNetworkAccess.dismissPassivePrompt()
             clearPending()
             deniedHost = request.host
         }
@@ -91,7 +91,7 @@ private class LocalNetworkPromptState {
         host: String,
         launcher: ManagedActivityResultLauncher<String, Boolean>,
     ) {
-        passiveDismissed = true
+        LocalNetworkAccess.dismissPassivePrompt()
         pendingHost = host
         if (!launcher.tryLaunchLocalNetworkPermission()) {
             pendingHost = null
@@ -108,6 +108,7 @@ private fun LocalNetworkPermissionHost() {
     val appScope = LocalAppScope.current
     val interactiveRequest by LocalNetworkAccess.interactiveRequest.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.RESUMED)
     val blockedHosts by LocalNetworkAccess.blockedHosts.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.RESUMED)
+    val passiveDismissed by LocalNetworkAccess.passivePromptDismissed.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.RESUMED)
     val state = remember { LocalNetworkPromptState() }
 
     val onGrant: () -> Unit = {
@@ -120,7 +121,12 @@ private fun LocalNetworkPermissionHost() {
         val host = active?.host ?: state.pendingHost
         state.clearPending()
         if (active != null) LocalNetworkAccess.completeInteractive(active, granted)
-        if (granted) onGrant() else state.deniedHost = host
+        if (granted) {
+            onGrant()
+        } else {
+            LocalNetworkAccess.dismissPassivePrompt()
+            state.deniedHost = host
+        }
     }
 
     LaunchInteractiveLocalNetworkRequest(interactiveRequest, state, launcher)
@@ -132,14 +138,14 @@ private fun LocalNetworkPermissionHost() {
     )
     LocalNetworkPermissionDialogs(
         deniedHost = state.deniedHost,
-        passiveHost = blockedHosts.firstOrNull()?.takeIf { interactiveRequest == null && !state.passiveDismissed },
+        passiveHost = blockedHosts.firstOrNull()?.takeIf { interactiveRequest == null && !passiveDismissed },
         onOpenSettings = {
             state.onOpenSettings()
             runCatching { context.startActivity(appDetailsSettingsIntent(context.packageName)) }
         },
         onCancelSettings = { state.deniedHost = null },
         onAllowPassive = { host -> state.launchPassive(host, launcher) },
-        onDismissPassive = { state.passiveDismissed = true },
+        onDismissPassive = LocalNetworkAccess::dismissPassivePrompt,
     )
 }
 

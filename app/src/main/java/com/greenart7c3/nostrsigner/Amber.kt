@@ -174,6 +174,9 @@ class Amber :
                         appContext = this,
                         scope = applicationIOScope,
                         isProxied = created::isRelayProxied,
+                        shouldIgnore = {
+                            settings.killSwitch.value || System.currentTimeMillis() - created.intentionalDisconnectTime < INTENTIONAL_DISCONNECT_WINDOW_MILLIS
+                        },
                     ),
                 )
             }
@@ -439,6 +442,7 @@ class Amber :
     }
 
     companion object {
+        private const val INTENTIONAL_DISCONNECT_WINDOW_MILLIS = 2_000L
         var isAppInForeground = false
         const val TAG = "Amber"
 

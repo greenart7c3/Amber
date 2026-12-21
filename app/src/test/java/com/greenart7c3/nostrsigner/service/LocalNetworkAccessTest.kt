@@ -210,6 +210,61 @@ class LocalNetworkAccessTest {
     }
 
     @Test
+    fun `LocalNetworkAccess tracks passivePromptDismissed across session and resets it on clearBlockedHosts`() {
+        assertFalse(LocalNetworkAccess.passivePromptDismissed.value)
+        LocalNetworkAccess.reportBlockedHost("192.168.1.50")
+        LocalNetworkAccess.dismissPassivePrompt()
+        assertTrue(LocalNetworkAccess.passivePromptDismissed.value)
+
+        LocalNetworkAccess.clearBlockedHosts()
+        assertFalse(LocalNetworkAccess.passivePromptDismissed.value)
+        assertTrue(LocalNetworkAccess.blockedHosts.value.isEmpty())
+    }
+
+    @Test
+    fun `LocalNetworkRelayWatcher ignores failures when shouldIgnore is true`() = runBlocking {
+        val context = mockk<Context>(relaxed = true)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val reported = CopyOnWriteArrayList<String>()
+        val resolveCalls = AtomicInteger(0)
+        var ignore = true
+        val watcher = LocalNetworkRelayWatcher(
+            appContext = context,
+            scope = scope,
+            isProxied = { false },
+            shouldIgnore = { ignore },
+            hasPermission = { false },
+            resolve = {
+                resolveCalls.incrementAndGet()
+                listOf(InetAddress.getByName("192.168.50.197"))
+            },
+            linkPrefixes = { emptyList() },
+            reportBlocked = { reported += it },
+        )
+
+        fun fakeRelay(url: String): IRelayClient = mockk<IRelayClient>(relaxed = true).also {
+            every { it.url } returns NormalizedRelayUrl(url)
+        }
+
+        try {
+            watcher.onCannotConnect(fakeRelay("ws://192.168.50.197:7777/"), "Canceled")
+            watcher.onCannotConnect(fakeRelay("wss://split.example.com/"), "Canceled")
+            delay(100)
+            assertTrue(reported.isEmpty())
+            assertEquals(0, resolveCalls.get())
+
+            ignore = false
+            watcher.onCannotConnect(fakeRelay("ws://192.168.50.197:7777/"), "timeout")
+            withTimeout(3_000) {
+                while (reported.isEmpty()) delay(10)
+            }
+            assertEquals(listOf("192.168.50.197"), reported.toList())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun `LocalNetworkRelayWatcher reports blocked LAN hosts and ignores proxied, public, loopback, and granted cases`() = runBlocking {
         val context = mockk<Context>(relaxed = true)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

@@ -133,6 +133,9 @@ object LocalNetworkAccess {
     private val _blockedHosts = MutableStateFlow<Set<String>>(emptySet())
     val blockedHosts: StateFlow<Set<String>> = _blockedHosts.asStateFlow()
 
+    private val _passivePromptDismissed = MutableStateFlow(false)
+    val passivePromptDismissed: StateFlow<Boolean> = _passivePromptDismissed.asStateFlow()
+
     suspend fun requestInteractive(host: String): Boolean {
         val request = LocalNetworkPermissionRequest(host)
         _interactiveRequest.getAndUpdate { request }?.result?.complete(false)
@@ -154,8 +157,13 @@ object LocalNetworkAccess {
         }
     }
 
+    fun dismissPassivePrompt() {
+        _passivePromptDismissed.value = true
+    }
+
     fun clearBlockedHosts() {
         _blockedHosts.value = emptySet()
+        _passivePromptDismissed.value = false
     }
 }
 
@@ -163,18 +171,19 @@ class LocalNetworkRelayWatcher(
     private val appContext: Context,
     private val scope: CoroutineScope,
     private val isProxied: (NormalizedRelayUrl) -> Boolean,
+    private val shouldIgnore: () -> Boolean = { false },
     private val hasPermission: (Context) -> Boolean = ::hasLocalNetworkPermission,
     private val resolve: (String) -> List<InetAddress> = LocalNameDns::lookup,
     private val linkPrefixes: () -> List<LinkPrefix> = ::deviceLinkPrefixes,
     private val reportBlocked: (String) -> Unit = LocalNetworkAccess::reportBlockedHost,
 ) : RelayConnectionListener {
     override fun onCannotConnect(relay: IRelayClient, errorMessage: String) {
-        if (hasPermission(appContext)) return
+        if (shouldIgnore() || hasPermission(appContext)) return
         val url = relay.url
         if (isProxied(url)) return
         val host = PrivateAddress.hostOf(url.url) ?: return
         scope.launch(Dispatchers.IO) {
-            if (!hasPermission(appContext) && isRelayOnLocalNetwork(url, isProxied = false, resolve = resolve, linkPrefixes = linkPrefixes)) {
+            if (!shouldIgnore() && !hasPermission(appContext) && isRelayOnLocalNetwork(url, isProxied = false, resolve = resolve, linkPrefixes = linkPrefixes)) {
                 reportBlocked(host)
             }
         }

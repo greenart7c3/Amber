@@ -1,6 +1,5 @@
 package com.greenart7c3.nostrsigner.service
 
-import com.greenart7c3.nostrsigner.common.nip55.isNip55UrlEncoded
 import com.greenart7c3.nostrsigner.database.ApplicationPermissionsEntity
 import com.vitorpamplona.quartz.utils.TimeUtils
 import java.util.Locale
@@ -8,81 +7,6 @@ import kotlin.system.measureNanoTime
 import org.junit.Test
 
 class IntentUtilsBeforeAfterTest {
-
-    @Test
-    fun `before-after isUrlEncoded - encoded input`() {
-        val input = "nostrsigner%3Ahello%20world%26param%3Dvalue%3D1"
-        val iterations = 200_000
-
-        repeat(5_000) {
-            Regex("%[0-9a-fA-F]{2}").containsMatchIn(input)
-            isNip55UrlEncoded(input)
-        }
-
-        val beforeNs = measureNanoTime {
-            repeat(iterations) {
-                Regex("%[0-9a-fA-F]{2}").containsMatchIn(input)
-            }
-        }
-
-        val afterNs = measureNanoTime {
-            repeat(iterations) {
-                isNip55UrlEncoded(input)
-            }
-        }
-
-        printComparison("isUrlEncoded (encoded)", iterations, beforeNs, afterNs)
-    }
-
-    @Test
-    fun `before-after isUrlEncoded - plain text input`() {
-        val input = "nostrsignerHelloWorldParamValue1WithSomeExtraTextToMakeItRealistic"
-        val iterations = 200_000
-
-        repeat(5_000) {
-            Regex("%[0-9a-fA-F]{2}").containsMatchIn(input)
-            isNip55UrlEncoded(input)
-        }
-
-        val beforeNs = measureNanoTime {
-            repeat(iterations) {
-                Regex("%[0-9a-fA-F]{2}").containsMatchIn(input)
-            }
-        }
-
-        val afterNs = measureNanoTime {
-            repeat(iterations) {
-                isNip55UrlEncoded(input)
-            }
-        }
-
-        printComparison("isUrlEncoded (plain text)", iterations, beforeNs, afterNs)
-    }
-
-    @Test
-    fun `before-after isUrlEncoded - long string`() {
-        val input = "a".repeat(500) + "%20" + "b".repeat(500)
-        val iterations = 50_000
-
-        repeat(2_000) {
-            Regex("%[0-9a-fA-F]{2}").containsMatchIn(input)
-            isNip55UrlEncoded(input)
-        }
-
-        val beforeNs = measureNanoTime {
-            repeat(iterations) {
-                Regex("%[0-9a-fA-F]{2}").containsMatchIn(input)
-            }
-        }
-
-        val afterNs = measureNanoTime {
-            repeat(iterations) {
-                isNip55UrlEncoded(input)
-            }
-        }
-
-        printComparison("isUrlEncoded (1003-char string)", iterations, beforeNs, afterNs)
-    }
 
     @Test
     fun `before-after parseSignerType - common type sign_event`() {

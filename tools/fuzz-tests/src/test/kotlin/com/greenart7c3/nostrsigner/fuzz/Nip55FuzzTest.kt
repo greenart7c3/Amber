@@ -36,7 +36,6 @@ class Nip55FuzzTest {
 
     @FuzzTest
     fun fuzzNip55Extras(data: FuzzedDataProvider) {
-        val replacePlus = data.consumeBoolean()
         val extras = mapOf(
             "type" to data.consumeString(32),
             "pubKey" to data.consumeString(70).ifEmpty { null },
@@ -50,8 +49,9 @@ class Nip55FuzzTest {
             "scope" to data.consumeString(64).ifEmpty { null },
         )
         val uri = data.consumeRemainingAsString()
-        val parsed = parseNip55Extras(uri = uri, replacePlus = replacePlus) { extras[it] }
+        val parsed = parseNip55Extras(uri = uri) { extras[it] }
 
+        assertEquals(uri.removePrefix("nostrsigner:"), parsed.data)
         assertFalse(parsed.fromUri)
         assertTrue(parsed.appName.codePointCount(0, parsed.appName.length) <= APP_NAME_MAX)
         assertNoDisallowedChars(parsed.appName)

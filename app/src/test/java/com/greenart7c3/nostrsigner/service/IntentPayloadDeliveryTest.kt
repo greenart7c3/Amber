@@ -147,7 +147,6 @@ class IntentPayloadDeliveryTest {
     fun `NostrSignerRequestParser tracks payloadOverride, acceptResultUri, and explicitSignatureOnly`() {
         val req1 = NostrSignerRequestParser.fromExtras(
             uri = "nostrsigner:",
-            packageName = "com.app",
             payloadOverride = "staged-data",
             acceptResultUri = true,
         ) { key ->
@@ -159,7 +158,6 @@ class IntentPayloadDeliveryTest {
 
         val req2 = NostrSignerRequestParser.fromExtras(
             uri = "nostrsigner:inline",
-            packageName = "com.app",
         ) { key ->
             mapOf("type" to "sign_event")[key]
         }

@@ -2,8 +2,6 @@ package com.greenart7c3.nostrsigner.service
 
 import android.content.Context
 import android.content.pm.PackageManager
-import com.greenart7c3.nostrsigner.common.nip55.decodeNip55Data
-import com.greenart7c3.nostrsigner.common.nip55.isNip55UrlEncoded
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.database.ApplicationEntity
 import com.greenart7c3.nostrsigner.database.ApplicationPermissionsEntity
@@ -35,105 +33,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IntentUtilsTest {
-
-    @Test
-    fun `decodeNip55Data removes nostrsigner prefix`() {
-        val result = decodeNip55Data("nostrsigner:hello")
-        assertEquals("hello", result)
-    }
-
-    @Test
-    fun `decodeNip55Data URL-decodes percent-encoded characters`() {
-        val result = decodeNip55Data("nostrsigner:hello%20world")
-        assertEquals("hello world", result)
-    }
-
-    @Test
-    fun `decodeNip55Data with replacePlus=true escapes plus before URL-decoding so it stays literal`() {
-        val result = decodeNip55Data("nostrsigner:hello+world", replacePlus = true)
-        assertEquals("hello+world", result)
-    }
-
-    @Test
-    fun `decodeNip55Data with replacePlus=false treats plus as a form-encoded space`() {
-        val result = decodeNip55Data("nostrsigner:hello+world", replacePlus = false)
-        assertEquals("hello world", result)
-    }
-
-    @Test
-    fun `decodeNip55Data with decode=false and replacePlus=false only strips prefix`() {
-        val result = decodeNip55Data("nostrsigner:hello%20world", replacePlus = false, decode = false)
-        assertEquals("hello%20world", result)
-    }
-
-    @Test
-    fun `decodeNip55Data with decode=false and replacePlus=true strips prefix and swaps plus`() {
-        val result = decodeNip55Data("nostrsigner:hello+world", replacePlus = true, decode = false)
-        assertEquals("hello%2bworld", result)
-    }
-
-    @Test
-    fun `decodeNip55Data handles input without nostrsigner prefix`() {
-        val result = decodeNip55Data("hello%20world")
-        assertEquals("hello world", result)
-    }
-
-    @Test
-    fun `decodeNip55Data returns empty string for bare nostrsigner prefix`() {
-        val result = decodeNip55Data("nostrsigner:")
-        assertEquals("", result)
-    }
-
-    @Test
-    fun `decodeNip55Data decodes multiple percent-encoded sequences`() {
-        val result = decodeNip55Data("nostrsigner:foo%3Dbar%26baz%3D1")
-        assertEquals("foo=bar&baz=1", result)
-    }
-
-    @Test
-    fun `isNip55UrlEncoded returns true for lowercase hex percent-encoding`() {
-        assertTrue(isNip55UrlEncoded("hello%20world"))
-    }
-
-    @Test
-    fun `isNip55UrlEncoded returns true for uppercase hex percent-encoding`() {
-        assertTrue(isNip55UrlEncoded("hello%2Bworld"))
-    }
-
-    @Test
-    fun `isNip55UrlEncoded returns true for mixed-case hex percent-encoding`() {
-        assertTrue(isNip55UrlEncoded("hello%3aworld"))
-    }
-
-    @Test
-    fun `isNip55UrlEncoded returns false for plain text`() {
-        assertFalse(isNip55UrlEncoded("hello world"))
-    }
-
-    @Test
-    fun `isNip55UrlEncoded returns false for lone percent sign`() {
-        assertFalse(isNip55UrlEncoded("100%"))
-    }
-
-    @Test
-    fun `isNip55UrlEncoded returns false for percent followed by non-hex characters`() {
-        assertFalse(isNip55UrlEncoded("hello%gg"))
-    }
-
-    @Test
-    fun `isNip55UrlEncoded returns false for percent followed by only one hex digit`() {
-        assertFalse(isNip55UrlEncoded("hello%2"))
-    }
-
-    @Test
-    fun `isNip55UrlEncoded returns true when encoded sequence appears in middle of string`() {
-        assertTrue(isNip55UrlEncoded("nostrsigner%3Ahello"))
-    }
-
-    @Test
-    fun `isNip55UrlEncoded returns false for empty string`() {
-        assertFalse(isNip55UrlEncoded(""))
-    }
 
     @Test
     fun `parsePubKey returns npub unchanged when already npub-prefixed`() {

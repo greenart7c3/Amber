@@ -196,6 +196,18 @@ class IntentRateLimiterTest {
     }
 
     @Test
+    fun `native sign_event intent with percent escapes in content still resolves event kind`() {
+        val uri = mockk<Uri>()
+        every { uri.toString() } returns """nostrsigner:{"kind":1,"content":"https://example.com/my%20image.png %22quoted%22"}"""
+        val intent = intentOfType("sign_event").also {
+            every { it.data } returns uri
+        }
+
+        val bucket = IntentRateLimitInspector.inspect(intent, "com.app")
+        assertEquals(IntentRateLimiter.BucketKey("com.app", SignerType.SIGN_EVENT.name, 1), bucket)
+    }
+
+    @Test
     fun `web nip04_decrypt URIs with unencoded iv resolve type`() {
         listOf(
             "nostrsigner:cipher?iv=abc&type=nip04_decrypt&pubkey=abc",

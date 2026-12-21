@@ -14,13 +14,13 @@ class Nip55ParsingTest {
     private val pubKey = "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d"
 
     @Test
-    fun `parseNip55Uri rejects malformed percent escapes while parseNip55Extras falls back`() {
+    fun `parseNip55Uri rejects malformed percent escapes while parseNip55Extras keeps raw payload`() {
         assertThrows(IllegalArgumentException::class.java) {
             parseNip55Uri("nostrsigner:100%ig?type=nip44_encrypt&pubkey=$pubKey")
         }
 
         val extras = mapOf("type" to "nip44_encrypt", "pubkey" to pubKey)
-        val parsed = parseNip55Extras("nostrsigner:100%20%ig", replacePlus = true) { extras[it] }
+        val parsed = parseNip55Extras("nostrsigner:100%20%ig") { extras[it] }
         assertEquals(SignerType.NIP44_ENCRYPT, parsed.type)
         assertEquals("100%20%ig", parsed.data)
     }
@@ -106,10 +106,10 @@ class Nip55ParsingTest {
             "kind" to "30078",
             "scope" to "app",
         )
-        val parsed = parseNip55Extras("nostrsigner:hello%20world", replacePlus = true) { extras[it] }
+        val parsed = parseNip55Extras("nostrsigner:hello%20world") { extras[it] }
 
         assertEquals(SignerType.SIGN_PSBT, parsed.type)
-        assertEquals("hello world", parsed.data)
+        assertEquals("hello%20world", parsed.data)
         assertTrue(parsed.gzipCompression)
         assertFalse(parsed.returnEvent)
         assertTrue(parsed.explicitSignatureOnly)
@@ -154,6 +154,79 @@ class Nip55ParsingTest {
         val sample = "a\u00e9\u20ac\uD83D\uDE00"
         assertEquals(sample.toByteArray(Charsets.UTF_8).size.toLong(), utf8ByteLength(sample))
         assertEquals(3L, utf8ByteLength("\uD800"))
+    }
+
+    @Test
+    fun `parseNip55Extras preserves percent escapes and plus signs in native sign_event and encryption payloads`() {
+        val rawEventJson = """{"kind":1,"content":"https://example.com/my%20image.png %22quoted%22 1+1","tags":[["r","https://example.com/my%20image.png"]],"created_at":1765500000}"""
+        val signExtras = mapOf("type" to "sign_event")
+        val parsedSign = parseNip55Extras("nostrsigner:$rawEventJson") { signExtras[it] }
+
+        assertEquals(SignerType.SIGN_EVENT, parsedSign.type)
+        assertEquals(rawEventJson, parsedSign.data)
+        val event = parseNip55EventJson(parsedSign.data)
+        assertEquals(1, event.kind)
+        assertEquals("https://example.com/my%20image.png %22quoted%22 1+1", event.content)
+        assertArrayEquals(arrayOf("r", "https://example.com/my%20image.png"), event.tags[0])
+
+        val payloads = listOf(
+            "hello%20world",
+            "quote%22here",
+            "1+1",
+            "1+1 %20",
+        )
+        listOf("nip04_encrypt", "nip44_encrypt", "nip44v3_encrypt").forEach { type ->
+            val extras = mapOf("type" to type, "pubkey" to pubKey)
+            payloads.forEach { payload ->
+                val parsed = parseNip55Extras("nostrsigner:$payload") { extras[it] }
+                assertEquals(payload, parsed.data)
+            }
+        }
+    }
+
+    @Test
+    fun `parseNip55Extras and parseNip55Uri strip only the leading nostrsigner prefix`() {
+        val extras = mapOf("type" to "nip44_encrypt", "pubkey" to pubKey)
+        assertEquals(
+            "see nostrsigner:abc",
+            parseNip55Extras("nostrsigner:see nostrsigner:abc") { extras[it] }.data,
+        )
+        assertEquals(
+            "nostrsigner:abc",
+            parseNip55Extras("nostrsigner:nostrsigner:abc") { extras[it] }.data,
+        )
+
+        assertEquals(
+            "see nostrsigner:abc",
+            parseNip55Uri("nostrsigner:see%20nostrsigner%3Aabc?type=nip44_encrypt&pubkey=$pubKey")!!.data,
+        )
+        assertEquals(
+            "nostrsigner:abc",
+            parseNip55Uri("nostrsigner:nostrsigner:abc?type=nip44_encrypt&pubkey=$pubKey")!!.data,
+        )
+    }
+
+    @Test
+    fun `parseNip55Extras returns payloadOverride verbatim`() {
+        val extras = mapOf("type" to "nip44_encrypt", "pubkey" to pubKey)
+        val overridePayload = "nostrsigner:1+1 %20 %22"
+        val parsed = parseNip55Extras(
+            uri = "nostrsigner:ignored",
+            payloadOverride = overridePayload,
+        ) { extras[it] }
+
+        assertEquals(overridePayload, parsed.data)
+    }
+
+    @Test
+    fun `decodeNip55Payload decodes percent escapes while preserving plus signs and nostrsigner text`() {
+        assertEquals("hello world", decodeNip55Payload("hello%20world"))
+        assertEquals("foo=bar&baz=1", decodeNip55Payload("foo%3Dbar%26baz%3D1"))
+        assertEquals("1+1=2", decodeNip55Payload("1+1%3D2"))
+        assertEquals("nostrsigner:abc", decodeNip55Payload("nostrsigner:abc"))
+        assertThrows(IllegalArgumentException::class.java) {
+            decodeNip55Payload("100%ig")
+        }
     }
 
     @Test

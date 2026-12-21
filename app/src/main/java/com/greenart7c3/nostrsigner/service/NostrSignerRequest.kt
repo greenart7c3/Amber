@@ -42,13 +42,11 @@ object NostrSignerRequestParser {
 
     fun fromExtras(
         uri: String,
-        packageName: String?,
         payloadOverride: String? = null,
         acceptResultUri: Boolean = false,
         extra: (String) -> String?,
     ): NostrSignerRequest = parseNip55Extras(
         uri = uri,
-        replacePlus = packageName == null,
         payloadOverride = payloadOverride,
         extra = extra,
     ).toRequest(

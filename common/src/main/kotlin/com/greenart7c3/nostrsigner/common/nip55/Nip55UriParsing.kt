@@ -7,8 +7,6 @@ import com.vitorpamplona.quartz.nip19Bech32.toNpub
 import com.vitorpamplona.quartz.utils.Hex
 import java.net.URLDecoder
 
-private val URL_ENCODED_REGEX = Regex("%[0-9a-fA-F]{2}")
-
 data class Nip55ParsedRequest(
     val type: SignerType,
     val rawType: String?,
@@ -49,18 +47,7 @@ fun nip55RequestRejection(
     else -> null
 }
 
-fun decodeNip55Data(
-    data: String,
-    replacePlus: Boolean = true,
-    decode: Boolean = true,
-): String {
-    val stripped = data.replace("nostrsigner:", "")
-    val raw = if (replacePlus) stripped.replace("+", "%2b") else stripped
-    if (!decode) return raw
-    return URLDecoder.decode(raw, "utf-8")
-}
-
-fun isNip55UrlEncoded(input: String): Boolean = URL_ENCODED_REGEX.containsMatchIn(input)
+fun decodeNip55Payload(rawPayload: String): String = URLDecoder.decode(rawPayload.replace("+", "%2b"), "utf-8")
 
 fun parseNip55PubKey(key: String): String? {
     if (key.startsWith("npub1")) {
@@ -88,7 +75,7 @@ fun isNip55WebRequest(
 private fun hasNip55TypeQueryParameter(dataString: String?): Boolean {
     if (dataString.isNullOrBlank()) return false
     val decoded = try {
-        URLDecoder.decode(dataString.replace("+", "%2b"), "utf-8")
+        decodeNip55Payload(dataString)
     } catch (_: Exception) {
         dataString
     }
@@ -130,7 +117,7 @@ fun parseNip55Uri(uri: String): Nip55ParsedRequest? {
     val parts = splitNip55Uri(uri)
     val parameters = parts.rawQuery.split('&').filter { it.isNotBlank() }
     if (parameters.isEmpty()) return null
-    val data = decodeNip55Data(parts.rawPayload)
+    val data = decodeNip55Payload(parts.rawPayload)
 
     val values = mutableMapOf<String, String>()
     parameters.forEach {
@@ -156,15 +143,10 @@ fun parseNip55Uri(uri: String): Nip55ParsedRequest? {
 
 fun parseNip55Extras(
     uri: String,
-    replacePlus: Boolean,
     payloadOverride: String? = null,
     extra: (String) -> String?,
 ): Nip55ParsedRequest {
-    val data = payloadOverride ?: try {
-        decodeNip55Data(uri, replacePlus, isNip55UrlEncoded(uri))
-    } catch (_: Exception) {
-        uri.replace("nostrsigner:", "")
-    }
+    val data = payloadOverride ?: uri.removePrefix("nostrsigner:")
     val type = extra("type")
     val rawReturnType = extra("returnType")
     return Nip55ParsedRequest(

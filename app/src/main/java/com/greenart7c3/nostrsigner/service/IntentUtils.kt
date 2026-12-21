@@ -193,7 +193,6 @@ object IntentUtils {
         val acceptResultUri = intent.safeBooleanExtra(EphemeralPayloadStore.EXTRA_ACCEPT_RESULT_URI, false)
         val request = NostrSignerRequestParser.fromExtras(
             uri = intent.data?.toString() ?: "",
-            packageName = packageName,
             payloadOverride = payloadOverride,
             acceptResultUri = acceptResultUri,
         ) { intent.safeBundleString(it) }

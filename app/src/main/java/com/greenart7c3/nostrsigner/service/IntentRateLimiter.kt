@@ -5,10 +5,9 @@ import com.greenart7c3.nostrsigner.common.AmberJson
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.asJsonObjectOrNull
 import com.greenart7c3.nostrsigner.common.decodeQueryParamValue
-import com.greenart7c3.nostrsigner.common.nip55.isNip55UrlEncoded
+import com.greenart7c3.nostrsigner.common.nip55.decodeNip55Payload
 import com.greenart7c3.nostrsigner.common.nip55.splitNip55Uri
 import com.greenart7c3.nostrsigner.common.textOf
-import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
 
 class IntentRateLimiter(
@@ -129,8 +128,7 @@ object IntentRateLimitInspector {
         val json = if (fromUri) {
             decodeFragmentSafely(splitNip55Uri(raw).rawPayload)
         } else {
-            val stripped = raw.removePrefix("nostrsigner:")
-            if (isNip55UrlEncoded(stripped)) decodeFragmentSafely(stripped) else stripped
+            raw.removePrefix("nostrsigner:")
         }
         if (json.isBlank() || !json.trimStart().startsWith('{')) return null
         return try {
@@ -141,7 +139,7 @@ object IntentRateLimitInspector {
     }
 
     private fun decodeFragmentSafely(fragment: String): String = try {
-        URLDecoder.decode(fragment.replace("+", "%2b"), "utf-8")
+        decodeNip55Payload(fragment)
     } catch (_: Throwable) {
         fragment
     }

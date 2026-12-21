@@ -1,7 +1,6 @@
 package com.greenart7c3.nostrsigner.service
 
-import com.greenart7c3.nostrsigner.common.nip55.decodeNip55Data
-import com.greenart7c3.nostrsigner.common.nip55.isNip55UrlEncoded
+import com.greenart7c3.nostrsigner.common.nip55.decodeNip55Payload
 import com.greenart7c3.nostrsigner.database.ApplicationPermissionsEntity
 import com.vitorpamplona.quartz.utils.TimeUtils
 import kotlin.system.measureNanoTime
@@ -9,100 +8,27 @@ import org.junit.Test
 
 class IntentUtilsBenchmarkTest {
     @Test
-    fun `benchmark isUrlEncoded - percent-encoded input`() {
-        val input = "nostrsigner%3Ahello%20world%26param%3Dvalue%3D1"
+    fun `benchmark decodeNip55Payload - percent-encoded input`() {
+        val input = "hello%20world%26param%3Dvalue"
         val iterations = 200_000
         val elapsed = measureNanoTime {
             repeat(iterations) {
-                isNip55UrlEncoded(input)
+                decodeNip55Payload(input)
             }
         }
-        printResult("isUrlEncoded (encoded)", iterations, elapsed)
+        printResult("decodeNip55Payload (encoded)", iterations, elapsed)
     }
 
     @Test
-    fun `benchmark isUrlEncoded - plain text input`() {
-        val input = "nostrsignerHelloWorldParamValue1"
-        val iterations = 200_000
-        val elapsed = measureNanoTime {
-            repeat(iterations) {
-                isNip55UrlEncoded(input)
-            }
-        }
-        printResult("isUrlEncoded (plain)", iterations, elapsed)
-    }
-
-    @Test
-    fun `benchmark isUrlEncoded - long plain text input`() {
-        val input = "a".repeat(1_000)
-        val iterations = 50_000
-        val elapsed = measureNanoTime {
-            repeat(iterations) {
-                isNip55UrlEncoded(input)
-            }
-        }
-        printResult("isUrlEncoded (long plain, 1000 chars)", iterations, elapsed)
-    }
-
-    @Test
-    fun `benchmark isUrlEncoded - long encoded input`() {
-        val input = "a".repeat(500) + "%20" + "b".repeat(500)
-        val iterations = 50_000
-        val elapsed = measureNanoTime {
-            repeat(iterations) {
-                isNip55UrlEncoded(input)
-            }
-        }
-        printResult("isUrlEncoded (long encoded, 1003 chars)", iterations, elapsed)
-    }
-
-    @Test
-    fun `benchmark decodeData - default args with percent-encoded input`() {
-        val input = "nostrsigner:hello%20world%26param%3Dvalue"
-        val iterations = 200_000
-        val elapsed = measureNanoTime {
-            repeat(iterations) {
-                decodeNip55Data(input)
-            }
-        }
-        printResult("decodeData (replace=true, encoded)", iterations, elapsed)
-    }
-
-    @Test
-    fun `benchmark decodeData - no decode, replace=true`() {
-        val input = "nostrsigner:hello+world"
-        val iterations = 200_000
-        val elapsed = measureNanoTime {
-            repeat(iterations) {
-                decodeNip55Data(input, replacePlus = true, decode = false)
-            }
-        }
-        printResult("decodeData (no decode, replace=true)", iterations, elapsed)
-    }
-
-    @Test
-    fun `benchmark decodeData - replace=false, encoded`() {
-        val input = "nostrsigner:hello%20world"
-        val iterations = 200_000
-        val elapsed = measureNanoTime {
-            repeat(iterations) {
-                decodeNip55Data(input, replacePlus = false)
-            }
-        }
-        printResult("decodeData (replace=false, encoded)", iterations, elapsed)
-    }
-
-    @Test
-    fun `benchmark decodeData - long encoded URL`() {
-        val encodedJsonPayload = "%7B%22kind%22%3A1%2C%22content%22%3A%22hello+world%22%7D"
-        val input = "nostrsigner:$encodedJsonPayload"
+    fun `benchmark decodeNip55Payload - long encoded JSON fragment`() {
+        val input = "%7B%22kind%22%3A1%2C%22content%22%3A%22hello+world%22%7D"
         val iterations = 100_000
         val elapsed = measureNanoTime {
             repeat(iterations) {
-                decodeNip55Data(input)
+                decodeNip55Payload(input)
             }
         }
-        printResult("decodeData (long encoded JSON fragment)", iterations, elapsed)
+        printResult("decodeNip55Payload (long encoded JSON fragment)", iterations, elapsed)
     }
 
     @Test

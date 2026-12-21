@@ -92,10 +92,10 @@ class NostrSignerRequestTest {
             "kind" to "7",
             "scope" to "s",
         )
-        val request = NostrSignerRequestParser.fromExtras("nostrsigner:hello%20world", "com.app") { extras[it] }
+        val request = NostrSignerRequestParser.fromExtras("nostrsigner:hello%20world") { extras[it] }
 
         assertEquals(SignerType.SIGN_PSBT, request.type)
-        assertEquals("hello world", request.data)
+        assertEquals("hello%20world", request.data)
         assertEquals(pubKey, request.pubKey)
         assertEquals(CompressionType.GZIP, request.compression)
         assertEquals(ReturnType.EVENT, request.returnType)
@@ -108,16 +108,26 @@ class NostrSignerRequestTest {
     }
 
     @Test
+    fun `fromExtras preserves percent escapes, plus signs, and non-leading nostrsigner text`() {
+        val extras = mapOf("type" to "nip44_encrypt", "pubkey" to pubKey)
+        val payload = "https://example.com/my%20image.png %22quoted%22 1+1 nostrsigner:abc"
+        val request = NostrSignerRequestParser.fromExtras("nostrsigner:$payload") { extras[it] }
+
+        assertEquals(SignerType.NIP44_ENCRYPT, request.type)
+        assertEquals(payload, request.data)
+    }
+
+    @Test
     fun `fromExtras prefers the pubKey extra`() {
         val extras = mapOf("type" to "nip04_encrypt", "pubKey" to "a", "pubkey" to "b")
 
-        assertEquals("a", NostrSignerRequestParser.fromExtras("nostrsigner:x", "p") { extras[it] }.pubKey)
+        assertEquals("a", NostrSignerRequestParser.fromExtras("nostrsigner:x") { extras[it] }.pubKey)
     }
 
     @Test
     fun `fromExtras drops kind-less sign_event and unknown nip permissions`() {
         val json = """[{"type":"sign_event"},{"type":"sign_event","kind":1},{"type":"nip","kind":4},{"type":"nip","kind":99999},{"type":" nip44_encrypt "}]"""
-        val request = NostrSignerRequestParser.fromExtras("nostrsigner:x", "p") { if (it == "permissions") json else null }
+        val request = NostrSignerRequestParser.fromExtras("nostrsigner:x") { if (it == "permissions") json else null }
 
         val permissions = request.permissions!!
         assertEquals(listOf("sign_event" to 1, "nip" to 4, "nip44_encrypt" to null), permissions.map { it.type to it.kind })
@@ -137,7 +147,7 @@ class NostrSignerRequestTest {
 
     @Test
     fun `an unknown type is rejected`() {
-        val request = NostrSignerRequestParser.fromExtras("nostrsigner:x", "p") { if (it == "type") "nope" else null }
+        val request = NostrSignerRequestParser.fromExtras("nostrsigner:x") { if (it == "type") "nope" else null }
 
         assertEquals(SignerType.INVALID, request.type)
         assertEquals("Unknown signer type: nope", request.rejection())
@@ -146,6 +156,6 @@ class NostrSignerRequestTest {
     @Test
     fun `a zap decrypt is only served through the extras`() {
         assertNotNull(NostrSignerRequestParser.fromUri("nostrsigner:x?type=decrypt_zap_event")!!.rejection())
-        assertNull(NostrSignerRequestParser.fromExtras("nostrsigner:x", "p") { if (it == "type") "decrypt_zap_event" else null }.rejection())
+        assertNull(NostrSignerRequestParser.fromExtras("nostrsigner:x") { if (it == "type") "decrypt_zap_event" else null }.rejection())
     }
 }

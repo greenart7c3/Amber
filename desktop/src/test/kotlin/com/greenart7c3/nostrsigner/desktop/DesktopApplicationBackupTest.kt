@@ -26,7 +26,6 @@ import com.vitorpamplona.quartz.nip01Core.relay.normalizer.RelayUrlNormalizer
 import com.vitorpamplona.quartz.nip01Core.relay.sockets.WebSocketListener
 import com.vitorpamplona.quartz.nip01Core.relay.sockets.WebsocketBuilder
 import com.vitorpamplona.quartz.utils.TimeUtils
-import java.io.File
 import java.net.ServerSocket
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -39,22 +38,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.BeforeClass
+import org.junit.Rule
 import org.junit.Test
 
 class DesktopApplicationBackupTest {
-    companion object {
-        @JvmStatic
-        @BeforeClass
-        fun isolateDataDir() {
-            val tmp = File.createTempFile("amber-relay-backup-test", "").apply {
-                delete()
-                mkdirs()
-                deleteOnExit()
-            }
-            System.setProperty("user.home", tmp.absolutePath)
-        }
-    }
+    @get:Rule
+    @Suppress("unused")
+    val cleanup = DesktopSingletonCleanupRule()
 
     private fun withLocalRelay(
         approvedSenders: () -> Set<String>,

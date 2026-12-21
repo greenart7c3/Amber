@@ -25,18 +25,30 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class RelayAuthTest {
+    @get:Rule
+    @Suppress("unused")
+    val cleanup = DesktopSingletonCleanupRule()
+
     private val relay = RelayUrlNormalizer.normalizeOrNull("wss://relay.invalid/")!!
     private val background = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
+    @After
+    fun tearDown() {
+        background.cancel()
+    }
 
     private class Client(val npub: String, val appKey: String, val signer: NostrSignerInternal, val connectionHex: String)
 

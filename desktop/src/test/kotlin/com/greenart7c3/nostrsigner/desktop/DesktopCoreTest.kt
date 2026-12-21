@@ -25,6 +25,7 @@ import com.greenart7c3.nostrsigner.desktop.core.removePending
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
+import com.vitorpamplona.quartz.nip19Bech32.toNpub
 import com.vitorpamplona.quartz.nip19Bech32.toNsec
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequest
 import com.vitorpamplona.quartz.utils.TimeUtils
@@ -38,9 +39,13 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
+import org.junit.Rule
 import org.junit.Test
 
 class DesktopCoreTest {
+    @get:Rule
+    @Suppress("unused")
+    val cleanup = DesktopSingletonCleanupRule()
     companion object {
         @JvmStatic
         @BeforeClass
@@ -221,17 +226,22 @@ class DesktopCoreTest {
 
     @Test
     fun logWritesAreDebouncedUntilFlush() = runBlocking {
-        val account = AccountManager.addAccount(KeyPair(), name = "debounce")
-        val store = AmberDesktop.store(account.npub)
-        store.addLog("wss://relay", "bunker", "volatile line")
-        store.addHistory(HistoryRecord("app-key", "ping", null, TimeUtils.now(), true))
+        val npub = KeyPair().pubKey.toNpub()
+        val store = AmberDesktop.store(npub)
+        try {
+            store.addLog("wss://relay", "bunker", "volatile line")
+            store.addHistory(HistoryRecord("app-key", "ping", null, TimeUtils.now(), true))
 
-        assertTrue("debounced logs must not hit the disk before the flush", AccountStore(account.npub).logs.value.isEmpty())
-        assertTrue("debounced history must not hit the disk before the flush", AccountStore(account.npub).history.value.isEmpty())
+            assertTrue("debounced logs must not hit the disk before the flush", AccountStore(npub).logs.value.isEmpty())
+            assertTrue("debounced history must not hit the disk before the flush", AccountStore(npub).history.value.isEmpty())
 
-        store.flushVolatile()
-        assertEquals(listOf("volatile line"), AccountStore(account.npub).logs.value.map { it.message })
-        assertEquals(listOf("ping"), AccountStore(account.npub).history.value.map { it.type })
+            store.flushVolatile()
+            assertEquals(listOf("volatile line"), AccountStore(npub).logs.value.map { it.message })
+            assertEquals(listOf("ping"), AccountStore(npub).history.value.map { it.type })
+        } finally {
+            store.deleteAllFiles()
+            AmberDesktop.evictAccount(npub)
+        }
     }
 
     @Test

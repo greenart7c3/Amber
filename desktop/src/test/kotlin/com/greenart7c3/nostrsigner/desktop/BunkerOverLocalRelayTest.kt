@@ -49,9 +49,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
+import org.junit.Rule
 import org.junit.Test
 
 class BunkerOverLocalRelayTest {
+    @get:Rule
+    @Suppress("unused")
+    val cleanup = DesktopSingletonCleanupRule()
     companion object {
         @JvmStatic
         @BeforeClass
@@ -143,44 +147,46 @@ class BunkerOverLocalRelayTest {
     fun bunkerRoundTripOverLocalRelay() = runBlocking {
         LocalBunkerRelay.stop()
         assertEquals(Status.RUNNING, LocalBunkerRelay.start(0))
-        val relay = LocalBunkerRelay.relayUrl() ?: error("relay did not start")
-        SettingsStore.update { it.copy(defaultRelays = listOf(relay.url), localBunkerServer = true) }
+        var client: Client? = null
+        try {
+            val relay = LocalBunkerRelay.relayUrl() ?: error("relay did not start")
+            SettingsStore.update { it.copy(defaultRelays = listOf(relay.url), localBunkerServer = true) }
 
-        val account = AccountManager.addAccount(KeyPair(), name = "local-relay-e2e")
-        val engine = AmberDesktop.engine
-        engine.start()
-        val bunkerUri = engine.createBunkerConnection(account, "local-relay-e2e-app", AmberDesktop.newBunkerRelays())
-        assertEquals(
-            "with local-only defaults the bunker URI references the local relay alone",
-            listOf("relay=${relay.url}"),
-            bunkerUri.substringAfter("?").substringBefore("&secret=").split("&"),
-        )
-        val signerPubKey = bunkerUri.removePrefix("bunker://").substringBefore("?")
-        val secret = bunkerUri.substringAfter("secret=")
+            val account = AccountManager.addAccount(KeyPair(), name = "local-relay-e2e")
+            val engine = AmberDesktop.engine
+            engine.checkForNewRelaysAndUpdateAllFilters()
+            val bunkerUri = engine.createBunkerConnection(account, "local-relay-e2e-app", AmberDesktop.newBunkerRelays())
+            assertEquals(
+                "with local-only defaults the bunker URI references the local relay alone",
+                listOf("relay=${relay.url}"),
+                bunkerUri.substringAfter("?").substringBefore("&secret=").split("&"),
+            )
+            val signerPubKey = bunkerUri.removePrefix("bunker://").substringBefore("?")
+            val secret = bunkerUri.substringAfter("secret=")
 
-        val client = Client(relay, KeyPair())
+            val bunkerClient = Client(relay, KeyPair())
+            client = bunkerClient
 
-        assertTrue(
-            "connect is published to the local relay the engine subscribes on",
-            client.send(signerPubKey, relay, """{"id":"c1","method":"connect","params":["$signerPubKey","$secret"]}"""),
-        )
-        withTimeout(30.seconds) { engine.pending.first { it.isNotEmpty() } }
-        engine.approve(engine.pending.value.first(), RememberType.ALWAYS).join()
-        val ack = withTimeout(30.seconds) {
-            client.responses.first { list -> list.any { it.id == "c1" } }
-        }.first { it.id == "c1" }
-        assertEquals("ack", ack.result)
+            assertTrue(
+                "connect is published to the local relay the engine subscribes on",
+                bunkerClient.send(signerPubKey, relay, """{"id":"c1","method":"connect","params":["$signerPubKey","$secret"]}"""),
+            )
+            withTimeout(30.seconds) { engine.pending.first { it.isNotEmpty() } }
+            engine.approve(engine.pending.value.first(), RememberType.ALWAYS).join()
+            val ack = withTimeout(30.seconds) {
+                bunkerClient.responses.first { list -> list.any { it.id == "c1" } }
+            }.first { it.id == "c1" }
+            assertEquals("ack", ack.result)
 
-        assertTrue(client.send(signerPubKey, relay, """{"id":"g1","method":"get_public_key","params":[]}"""))
-        val gpk = withTimeout(30.seconds) {
-            client.responses.first { list -> list.any { it.id == "g1" } }
-        }.first { it.id == "g1" }
-        assertEquals("get_public_key is granted by the connect approval", account.hexKey, gpk.result)
-
-        client.stop()
-        engine.updateFilter()
-        AmberDesktop.client.disconnect()
-        LocalBunkerRelay.stop()
+            assertTrue(bunkerClient.send(signerPubKey, relay, """{"id":"g1","method":"get_public_key","params":[]}"""))
+            val gpk = withTimeout(30.seconds) {
+                bunkerClient.responses.first { list -> list.any { it.id == "g1" } }
+            }.first { it.id == "g1" }
+            assertEquals("get_public_key is granted by the connect approval", account.hexKey, gpk.result)
+        } finally {
+            client?.stop()
+            LocalBunkerRelay.stop()
+        }
     }
 
     @Test
@@ -189,30 +195,30 @@ class BunkerOverLocalRelayTest {
         val port1 = probe.localPort
         probe.close()
         LocalBunkerRelay.stop()
-        val relay = startOnThePortConfiguredLikeTheSettingsUi(port1)
+        try {
+            val relay = startOnThePortConfiguredLikeTheSettingsUi(port1)
 
-        val account = AccountManager.addAccount(KeyPair(), name = "port-guard")
-        val engine = AmberDesktop.engine
-        engine.start()
-        engine.createBunkerConnection(account, "port-guard-app", AmberDesktop.newBunkerRelays())
+            val account = AccountManager.addAccount(KeyPair(), name = "port-guard")
+            val engine = AmberDesktop.engine
+            engine.checkForNewRelaysAndUpdateAllFilters()
+            engine.createBunkerConnection(account, "port-guard-app", AmberDesktop.newBunkerRelays())
 
-        val probe2 = ServerSocket(0)
-        val port2 = probe2.localPort
-        probe2.close()
+            val probe2 = ServerSocket(0)
+            val port2 = probe2.localPort
+            probe2.close()
 
-        assertEquals("a saved connection still lists the relay", Res.string.d_local_bunker_port_in_use, BunkerRelays.changeLocalBunkerPort(port2))
-        assertEquals("the port does not move while a connection uses it", port1, LocalBunkerRelay.boundPort)
-        assertEquals(relay.url, LocalBunkerRelay.relayUrl()?.url)
+            assertEquals("a saved connection still lists the relay", Res.string.d_local_bunker_port_in_use, BunkerRelays.changeLocalBunkerPort(port2))
+            assertEquals("the port does not move while a connection uses it", port1, LocalBunkerRelay.boundPort)
+            assertEquals(relay.url, LocalBunkerRelay.relayUrl()?.url)
 
-        val app = AmberDesktop.store(account.npub).apps.value.first()
-        AmberDesktop.store(account.npub).delete(app.app.key)
-        assertNull("a freed port can change", BunkerRelays.changeLocalBunkerPort(port2))
-        assertEquals("the port change restarts the relay on the new port", port2, LocalBunkerRelay.boundPort)
-        assertEquals("ws://127.0.0.1:$port2/", LocalBunkerRelay.relayUrl()?.url)
-
-        engine.updateFilter()
-        AmberDesktop.client.disconnect()
-        LocalBunkerRelay.stop()
+            val app = AmberDesktop.store(account.npub).apps.value.first()
+            AmberDesktop.store(account.npub).delete(app.app.key)
+            assertNull("a freed port can change", BunkerRelays.changeLocalBunkerPort(port2))
+            assertEquals("the port change restarts the relay on the new port", port2, LocalBunkerRelay.boundPort)
+            assertEquals("ws://127.0.0.1:$port2/", LocalBunkerRelay.relayUrl()?.url)
+        } finally {
+            LocalBunkerRelay.stop()
+        }
     }
 
     private fun startOnThePortConfiguredLikeTheSettingsUi(port: Int): NormalizedRelayUrl {
@@ -225,26 +231,25 @@ class BunkerOverLocalRelayTest {
     fun newBunkerKeepsOnlyTheSelectedRelays() = runBlocking {
         LocalBunkerRelay.stop()
         assertEquals(Status.RUNNING, LocalBunkerRelay.start(0))
-        val local = LocalBunkerRelay.relayUrl() ?: error("relay did not start")
-        SettingsStore.update {
-            it.copy(
-                defaultRelays = listOf("wss://relay.one.example/", "wss://relay.two.example/"),
-                localBunkerServer = true,
-            )
+        try {
+            val local = LocalBunkerRelay.relayUrl() ?: error("relay did not start")
+            SettingsStore.update {
+                it.copy(
+                    defaultRelays = listOf("wss://relay.one.example/", "wss://relay.two.example/"),
+                    localBunkerServer = true,
+                )
+            }
+            fun removedInTheDialog(relay: NormalizedRelayUrl) = relay == local || relay.url == "wss://relay.one.example/"
+            val selected = AmberDesktop.newBunkerRelays().filterNot { removedInTheDialog(it) }
+            assertEquals(listOf("wss://relay.two.example/"), selected.map { it.url })
+
+            val account = AccountManager.addAccount(KeyPair(), name = "selected-relays")
+            val bunkerUri = AmberDesktop.engine.createBunkerConnection(account, "selected-relays-app", selected)
+            assertEquals(listOf("relay=wss://relay.two.example/"), bunkerUri.substringAfter("?").substringBefore("&secret=").split("&"))
+            val app = AmberDesktop.store(account.npub).apps.value.first { it.app.name == "selected-relays-app" }
+            assertEquals(listOf("wss://relay.two.example/"), app.app.relays)
+        } finally {
+            LocalBunkerRelay.stop()
         }
-        fun removedInTheDialog(relay: NormalizedRelayUrl) = relay == local || relay.url == "wss://relay.one.example/"
-        val selected = AmberDesktop.newBunkerRelays().filterNot { removedInTheDialog(it) }
-        assertEquals(listOf("wss://relay.two.example/"), selected.map { it.url })
-
-        val account = AccountManager.addAccount(KeyPair(), name = "selected-relays")
-        val bunkerUri = AmberDesktop.engine.createBunkerConnection(account, "selected-relays-app", selected)
-        assertEquals(listOf("relay=wss://relay.two.example/"), bunkerUri.substringAfter("?").substringBefore("&secret=").split("&"))
-        val app = AmberDesktop.store(account.npub).apps.value.first { it.app.name == "selected-relays-app" }
-        assertEquals(listOf("wss://relay.two.example/"), app.app.relays)
-
-        AmberDesktop.store(account.npub).delete(app.app.key)
-        AmberDesktop.engine.updateFilter()
-        AmberDesktop.client.disconnect()
-        LocalBunkerRelay.stop()
     }
 }

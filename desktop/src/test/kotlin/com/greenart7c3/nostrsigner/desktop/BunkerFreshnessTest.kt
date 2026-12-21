@@ -15,9 +15,13 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class BunkerFreshnessTest {
+    @get:Rule
+    @Suppress("unused")
+    val cleanup = DesktopSingletonCleanupRule()
     private val relay = RelayUrlNormalizer.normalizeOrNull("wss://relay.invalid/")!!
 
     private fun computeSince(): Long = AmberDesktop.engine.computeSince()

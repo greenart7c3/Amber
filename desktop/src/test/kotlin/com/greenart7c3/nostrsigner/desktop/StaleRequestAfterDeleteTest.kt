@@ -26,9 +26,13 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Rule
 import org.junit.Test
 
 class StaleRequestAfterDeleteTest {
+    @get:Rule
+    @Suppress("unused")
+    val cleanup = DesktopSingletonCleanupRule()
     private val relay = RelayUrlNormalizer.normalizeOrNull("wss://relay.invalid/")!!
 
     private suspend fun signRequest(client: NostrSignerInternal, connectionHex: String, id: String): Event {

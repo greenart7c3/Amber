@@ -20,9 +20,13 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class LockDeferredRequestTest {
+    @get:Rule
+    @Suppress("unused")
+    val cleanup = DesktopSingletonCleanupRule()
     private val relay = RelayUrlNormalizer.normalizeOrNull("wss://relay.invalid/")!!
 
     private suspend fun signRequest(client: NostrSignerInternal, connectionHex: String, createdAt: Long): Event {

@@ -31,9 +31,13 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class ApprovalRevertTest {
+    @get:Rule
+    @Suppress("unused")
+    val cleanup = DesktopSingletonCleanupRule()
     private val nip44Grant = AppPermissionRecord("NIP44_ENCRYPT", null, true, RememberType.ALWAYS.screenCode, Long.MAX_VALUE / 1000, 0)
 
     private fun relayNothingListensOn(): NormalizedRelayUrl {
@@ -88,7 +92,7 @@ class ApprovalRevertTest {
         LocalBunkerRelay.stop()
         assertEquals(Status.RUNNING, LocalBunkerRelay.start(0))
         try {
-            AmberDesktop.engine.start()
+            AmberDesktop.engine.checkForNewRelaysAndUpdateAllFilters()
             val app = approveAndRememberSignEventFrom(LocalBunkerRelay.relayUrl() ?: error("relay did not start"), "revert-delivered")
             assertTrue(app.signsKind1())
         } finally {

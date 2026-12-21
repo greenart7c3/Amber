@@ -37,24 +37,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.BeforeClass
+import org.junit.Rule
 import org.junit.Test
 
 class DesktopAccountBackupTest {
-    private val mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+    @get:Rule
+    @Suppress("unused")
+    val cleanup = DesktopSingletonCleanupRule()
 
-    companion object {
-        @JvmStatic
-        @BeforeClass
-        fun isolateDataDir() {
-            val tmp = File.createTempFile("amber-backup-test", "").apply {
-                delete()
-                mkdirs()
-                deleteOnExit()
-            }
-            System.setProperty("user.home", tmp.absolutePath)
-        }
-    }
+    private val mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
 
     private fun sampleNip46App(ownerHex: String, localKey: String) = AppWithPermissions(
         app = AppRecord(
@@ -84,12 +75,6 @@ class DesktopAccountBackupTest {
         ),
     )
 
-    private fun purgeAccount(npub: String) {
-        AmberDesktop.store(npub).deleteAllFiles()
-        AccountsStore.delete(npub)
-        AmberDesktop.evictAccount(npub)
-    }
-
     @Test
     fun exportAndSelectiveRestoreRoundTripExcludesLocalSocketAppsAndEnforces0600() = runBlocking {
         val acc1 = AccountManager.addAccount(KeyPair(privKey = Nip06().privateKeyFromMnemonic(mnemonic)), name = "Alice", seedWords = mnemonic, signPolicy = 1, didBackup = false)
@@ -115,8 +100,8 @@ class DesktopAccountBackupTest {
             assertEquals(setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE), Files.getPosixFilePermissions(backupFile.toPath()))
         }
 
-        purgeAccount(acc1.npub)
-        purgeAccount(acc2.npub)
+        purgeTestAccount(acc1.npub)
+        purgeTestAccount(acc2.npub)
 
         val ready = (DesktopAccountBackup.inspectFile(backupFile) as DesktopFileInspectResult.Inspected).result as BackupInspectionResult.Ready
         val decrypted = decryptBackupFile(ready.parsed, "backup-password-123") as BackupDecryptResult.Success

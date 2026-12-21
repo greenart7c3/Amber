@@ -141,7 +141,7 @@ private fun loginPadding(): Dp = with(LocalDensity.current) { LocalWindowInfo.cu
 @Composable
 fun MainPage(
     navHostControllerWrapper: NavHostControllerWrapper,
-    onOpenFirstAccount: suspend (skipRelayRestore: Boolean) -> Unit,
+    onOpenFirstAccount: suspend (restoredAppsNpubs: Set<String>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val appScope = LocalAppScope.current
@@ -160,7 +160,7 @@ fun MainPage(
                             navHostControllerWrapper.navController.navigate(Route.Applications.route) { popUpTo(0) }
                         }
                     } else {
-                        onOpenFirstAccount(summary.restoredAppsNpubs.isNotEmpty())
+                        onOpenFirstAccount(summary.restoredAppsNpubs)
                     }
                     notificationSubscription.updateFilter()
                 }

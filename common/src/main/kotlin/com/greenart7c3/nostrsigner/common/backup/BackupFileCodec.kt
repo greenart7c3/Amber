@@ -114,7 +114,10 @@ private fun inspectJsonlLines(numberedLines: List<Pair<Int, String>>): BackupIns
         val parsed = runCatching { AccountExportData.fromJson(line) }.getOrNull()
         when {
             parsed == null -> invalidLines.add(lineNo)
-            parsed.version != BACKUP_FORMAT_VERSION -> unsupportedVersion = unsupportedVersion ?: parsed.version
+            parsed.version != BACKUP_FORMAT_VERSION -> {
+                unsupportedVersion = unsupportedVersion ?: parsed.version
+                invalidLines.add(lineNo)
+            }
             !parsed.nsec.startsWith("ncryptsec1") -> invalidLines.add(lineNo)
             else -> validLines.add(ParsedBackupLine(lineNumber = lineNo, entry = parsed))
         }
@@ -140,17 +143,22 @@ suspend fun decryptBackupFile(
     var decryptFailures = 0
     val total = parsed.lines.size
 
-    parsed.lines.forEachIndexed { index, line ->
-        onProgress(index + 1, total)
-        val decrypted = decryptBackupLine(line, password)
-        if (decrypted == null) {
-            decryptFailures++
-            failedLines.add(line.lineNumber)
-        } else if (seenNpubs.add(decrypted.npub)) {
-            accounts.add(decrypted)
-        } else {
-            decrypted.wipe()
+    try {
+        parsed.lines.forEachIndexed { index, line ->
+            onProgress(index + 1, total)
+            val decrypted = decryptBackupLine(line, password)
+            if (decrypted == null) {
+                decryptFailures++
+                failedLines.add(line.lineNumber)
+            } else if (seenNpubs.add(decrypted.npub)) {
+                accounts.add(decrypted)
+            } else {
+                decrypted.wipe()
+            }
         }
+    } catch (e: Throwable) {
+        accounts.forEach { it.wipe() }
+        throw e
     }
 
     val allFailedLines = (parsed.invalidLines + failedLines).sorted()
@@ -184,36 +192,40 @@ private suspend fun buildDecryptedAccount(
     privKeyHex: String,
     privKeyBytes: ByteArray,
 ): DecryptedBackupAccount? {
-    val keyPair = try {
-        KeyPair(privKey = privKeyBytes)
-    } catch (_: Exception) {
-        privKeyBytes.fill(0)
-        return null
-    }
-    val npub = keyPair.pubKey.toNpub()
-    val hexKey = keyPair.pubKey.toHexKey()
-    val signer = NostrSignerInternal(keyPair)
-    val seedWords = decryptAndValidateSeedWords(entry?.seedWords, signer, privKeyHex)
-    val rawApps = entry?.applications?.takeIf { it.isNotBlank() }
-    val applications = if (rawApps != null) decryptBackupPayload(rawApps, privKeyBytes) else null
-    val appDecryptFailed = rawApps != null && applications == null
-    val rawPolicy = entry?.signPolicy ?: SIGN_POLICY_MANUAL
-    val signPolicy = if (rawPolicy in 0..SIGN_POLICY_FULL_TRUST) rawPolicy else SIGN_POLICY_MANUAL
-    val metadataMismatch = entry != null && entry.npub.isNotBlank() && entry.npub != npub
+    return try {
+        val keyPair = try {
+            KeyPair(privKey = privKeyBytes)
+        } catch (_: Exception) {
+            privKeyBytes.fill(0)
+            return null
+        }
+        val npub = keyPair.pubKey.toNpub()
+        val hexKey = keyPair.pubKey.toHexKey()
+        val signer = NostrSignerInternal(keyPair)
+        val seedWords = decryptAndValidateSeedWords(entry?.seedWords, signer, privKeyHex)
+        val rawApps = entry?.applications?.takeIf { it.isNotBlank() }
+        val applications = if (rawApps != null) decryptBackupPayload(rawApps, privKeyBytes) else null
+        val appDecryptFailed = rawApps != null && applications == null
+        val signPolicy = normalizeSignPolicy(entry?.signPolicy ?: SIGN_POLICY_MANUAL)
+        val metadataMismatch = entry != null && entry.npub.isNotBlank() && entry.npub != npub
 
-    return DecryptedBackupAccount(
-        npub = npub,
-        hexKey = hexKey,
-        privKey = privKeyBytes,
-        name = entry?.name.orEmpty(),
-        picture = entry?.picture.orEmpty(),
-        signPolicy = signPolicy,
-        didBackup = entry?.didBackup ?: true,
-        seedWords = seedWords,
-        applications = applications,
-        appDecryptFailed = appDecryptFailed,
-        npubMismatchedMetadata = metadataMismatch,
-    )
+        DecryptedBackupAccount(
+            npub = npub,
+            hexKey = hexKey,
+            privKey = privKeyBytes,
+            name = entry?.name.orEmpty(),
+            picture = entry?.picture.orEmpty(),
+            signPolicy = signPolicy,
+            didBackup = entry?.didBackup ?: true,
+            seedWords = seedWords,
+            applications = applications,
+            appDecryptFailed = appDecryptFailed,
+            npubMismatchedMetadata = metadataMismatch,
+        )
+    } catch (e: Throwable) {
+        privKeyBytes.fill(0)
+        throw e
+    }
 }
 
 suspend fun encodeAccountBackupEntry(
@@ -245,7 +257,7 @@ suspend fun encodeAccountBackupEntry(
             name = name,
             nsec = encryptedNsec,
             seedWords = encryptedSeed,
-            signPolicy = signPolicy.coerceIn(0, SIGN_POLICY_FULL_TRUST),
+            signPolicy = normalizeSignPolicy(signPolicy),
             picture = picture,
             didBackup = didBackup,
             applications = encryptedApps,

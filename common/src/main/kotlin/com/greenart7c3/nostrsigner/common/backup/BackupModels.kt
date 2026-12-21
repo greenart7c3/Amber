@@ -17,6 +17,8 @@ const val MIN_BACKUP_PASSWORD_LENGTH = 8
 const val SIGN_POLICY_MANUAL = 1
 const val SIGN_POLICY_FULL_TRUST = 2
 
+fun normalizeSignPolicy(signPolicy: Int): Int = if (signPolicy in 0..SIGN_POLICY_FULL_TRUST) signPolicy else SIGN_POLICY_MANUAL
+
 @Serializable
 data class BackupPermission(
     val type: String,

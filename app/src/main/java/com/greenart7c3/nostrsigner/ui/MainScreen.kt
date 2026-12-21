@@ -172,7 +172,7 @@ private fun NotificationPermissionPrompt() {
 }
 
 class LoginActions(
-    val onOpenFirstAccount: suspend (Boolean) -> Unit,
+    val onOpenFirstAccount: suspend (Set<String>) -> Unit,
     val onCreate: suspend (ConnectionSetup, Set<String>, String) -> Unit,
     val onLogin: suspend (KeyPair, ConnectionSetup) -> Unit,
     val onProxyLogin: suspend (ProxyLoginData) -> Unit,

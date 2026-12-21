@@ -25,6 +25,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -118,6 +119,21 @@ class AccountStateViewModelRestoreTest {
 
         assertNull(viewModel.pendingRoute.value)
         assertSame(stateBefore, viewModel.accountContent.value)
+    }
+
+    @Test
+    fun `openFirstImportedAccount skips relay restore only when that account already restored embedded apps`() = runBlocking {
+        val viewModel = newViewModel()
+        val firstAccount = newTestAccount(callingThreadScope)
+        val otherAccount = newTestAccount(callingThreadScope)
+        coEvery { AccountStorage.all(any()) } returns listOf(firstAccount, otherAccount)
+        coEvery { AccountStorage.load(any(), firstAccount.npub) } returns firstAccount
+
+        viewModel.openFirstImportedAccount(restoredAppsNpubs = setOf(firstAccount.npub))
+        coVerify(exactly = 0) { ApplicationBackup.fetchLatestBackupEvent(firstAccount, any(), any()) }
+
+        viewModel.openFirstImportedAccount(restoredAppsNpubs = setOf(otherAccount.npub))
+        coVerify(exactly = 1) { ApplicationBackup.fetchLatestBackupEvent(firstAccount, any(), any()) }
     }
 
     private fun newViewModel() = AccountStateViewModel(

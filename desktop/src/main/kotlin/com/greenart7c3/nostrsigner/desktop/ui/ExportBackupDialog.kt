@@ -218,6 +218,12 @@ private class ExportOptionsState(accounts: List<AccountRecord>) {
     var working by mutableStateOf(false)
     var progressText by mutableStateOf("")
 
+    fun syncAccounts(npubs: List<String>) {
+        val current = npubs.toSet()
+        checked.keys.toList().filter { it !in current }.forEach { checked.remove(it) }
+        npubs.forEach { npub -> if (npub !in checked) checked[npub] = true }
+    }
+
     fun selectedNpubs(accounts: List<AccountRecord>): List<String> = accounts.map { it.npub }.filter { checked[it] == true }
 
     fun clearSecrets() {
@@ -232,8 +238,10 @@ private fun ExportOptionsDialog(
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val state = remember(accounts) { ExportOptionsState(accounts) }
-    DisposableEffect(state) { onDispose { state.clearSecrets() } }
+    val state = remember { ExportOptionsState(accounts) }
+    val npubs = remember(accounts) { accounts.map { it.npub } }
+    LaunchedEffect(npubs) { state.syncAccounts(npubs) }
+    DisposableEffect(Unit) { onDispose { state.clearSecrets() } }
 
     val selectedNpubs = state.selectedNpubs(accounts)
     AlertDialog(
@@ -403,13 +411,13 @@ private fun performBackupExport(
     onError: (String) -> Unit,
     onSaved: () -> Unit,
 ) {
+    onWorking(true)
+    onError("")
     scope.launch {
-        val suggested = backupFilename(LocalDateTime.now().format(BACKUP_FILE_TIME_FORMAT))
-        val target = FileChooser.pickBackupFileToSave(getString(Res.string.export_encrypted_backup), suggested)
-            ?: return@launch
-        onWorking(true)
-        onError("")
         try {
+            val suggested = backupFilename(LocalDateTime.now().format(BACKUP_FILE_TIME_FORMAT))
+            val target = FileChooser.pickBackupFileToSave(getString(Res.string.export_encrypted_backup), suggested)
+                ?: return@launch
             val content = DesktopAccountBackup.exportAccountsToJsonl(
                 npubs = npubs,
                 password = password,

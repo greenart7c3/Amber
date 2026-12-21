@@ -53,10 +53,10 @@ class ApplicationBackupRestoreTest {
     }
 
     @Test
-    fun `restoreFromPayload skips expired apps`() = runBlocking {
+    fun `restoreFromPayload skips expired and blank-key apps`() = runBlocking {
         val now = TimeUtils.now()
         val payload = BackupPayload(
-            applications = listOf(app("expired", deleteAfter = now - 60), app("pending", deleteAfter = now + 3_600), app("forever")),
+            applications = listOf(app("expired", deleteAfter = now - 60), app("   "), app("pending", deleteAfter = now + 3_600), app("forever")),
         )
         val written = mutableListOf<ApplicationWithPermissions>()
         coEvery { dao.insertApplicationWithPermissions(capture(written)) } returns Unit

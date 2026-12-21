@@ -22,7 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -132,11 +131,10 @@ fun RecoverBackupDialog(
     val partialFailedLines by viewModel.partialFailedLines.collectAsStateWithLifecycle()
     var password by remember { mutableStateOf(TextFieldValue()) }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            password = TextFieldValue()
-            viewModel.reset()
-        }
+    val dismissDialog = {
+        password = TextFieldValue()
+        viewModel.reset()
+        onDismiss()
     }
 
     val selectFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -154,12 +152,13 @@ fun RecoverBackupDialog(
             },
             onPickFile = { selectFileLauncher.launch("*/*") },
             onDecrypt = { viewModel.decrypt(password.text) },
-            onDismiss = onDismiss,
+            onDismiss = dismissDialog,
         )
     } else {
         RecoverSelectAndConfirmDialog(
             items = items,
             partialFailedLines = partialFailedLines,
+            errorMessage = errorMessage,
             isLoading = isLoading,
             onRestore = { selections ->
                 viewModel.restore(selections, accountRepository, relayClient) { hadAccounts, summary ->
@@ -173,7 +172,7 @@ fun RecoverBackupDialog(
                     onComplete(hadAccounts, summary)
                 }
             },
-            onDismiss = onDismiss,
+            onDismiss = dismissDialog,
         )
     }
 }
@@ -248,6 +247,7 @@ private fun RecoverPickAndDecryptDialog(
 private fun RecoverSelectAndConfirmDialog(
     items: List<AndroidAccountRestoreItem>,
     partialFailedLines: List<Int>,
+    errorMessage: BackupUiText?,
     isLoading: Boolean,
     onRestore: (List<AndroidRestoreSelection>) -> Unit,
     onDismiss: () -> Unit,
@@ -263,6 +263,7 @@ private fun RecoverSelectAndConfirmDialog(
             RecoverSelectBody(
                 selection = selection,
                 partialFailedLines = partialFailedLines,
+                errorMessage = errorMessage,
                 sensitiveSelected = sensitiveSelected,
             )
         },
@@ -286,6 +287,7 @@ private fun RecoverSelectAndConfirmDialog(
 private fun RecoverSelectBody(
     selection: RecoverSelectionState,
     partialFailedLines: List<Int>,
+    errorMessage: BackupUiText?,
     sensitiveSelected: Boolean,
 ) {
     Column(
@@ -296,6 +298,13 @@ private fun RecoverSelectBody(
         if (partialFailedLines.isNotEmpty()) {
             Text(
                 stringResource(Res.string.backup_partial_warning, partialFailedLines.joinToString(", ")),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        errorMessage?.let { error ->
+            Text(
+                error.resolve(),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )

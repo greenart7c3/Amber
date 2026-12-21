@@ -358,15 +358,21 @@ private fun RestorePickAndDecryptStep(
 }
 
 private fun chooseAndInspectBackupFile(state: RestoreBackupUiState, scope: CoroutineScope) {
+    if (state.working) return
+    state.working = true
     scope.launch {
-        val title = getString(Res.string.choose_backup_file)
-        val file = FileChooser.pickBackupFileToOpen(title) ?: return@launch
-        state.selectedFile = file
-        state.parsedFile = null
-        state.statusMessage = ""
-        state.errorMessage = ""
-        val inspected = withContext(Dispatchers.IO) { DesktopAccountBackup.inspectFile(file) }
-        applyInspectionResult(state, inspected)
+        try {
+            val title = getString(Res.string.choose_backup_file)
+            val file = FileChooser.pickBackupFileToOpen(title) ?: return@launch
+            state.selectedFile = file
+            state.parsedFile = null
+            state.statusMessage = ""
+            state.errorMessage = ""
+            val inspected = withContext(Dispatchers.IO) { DesktopAccountBackup.inspectFile(file) }
+            applyInspectionResult(state, inspected)
+        } finally {
+            state.working = false
+        }
     }
 }
 

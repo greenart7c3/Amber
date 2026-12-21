@@ -5,6 +5,7 @@ import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip06KeyDerivation.Nip06
 import com.vitorpamplona.quartz.nip19Bech32.toNpub
 import com.vitorpamplona.quartz.nip49PrivKeyEnc.Nip49
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -189,5 +190,48 @@ class BackupFileCodecTest {
         assertEquals(kp.pubKey.toNpub(), result.accounts.single().npub)
         assertNotNull(result.accounts.single().privKeyCopy())
         result.wipeAll()
+    }
+
+    @Test
+    fun mixedVersionJsonlTracksUnsupportedVersionLineAsInvalidAndEncodeFailsClosed() = runBlocking {
+        val kp = KeyPair()
+        val encoded = encodeAccountBackupEntry(
+            privKey = kp.privKey!!,
+            name = "V1",
+            picture = null,
+            signPolicy = 99,
+            didBackup = true,
+            seedWords = null,
+            password = "password123",
+        )
+        assertEquals(SIGN_POLICY_MANUAL, encoded.signPolicy)
+
+        val v2Line = """{"version":"2.0","exportDate":1,"npub":"npub1x","name":"","nsec":"ncryptsec1abc","seedWords":"","signPolicy":1,"picture":null,"didBackup":true}"""
+        val inspected = inspectBackupFile("${AccountExportData.toJson(encoded)}\n$v2Line") as BackupInspectionResult.Ready
+        assertEquals(listOf(2), inspected.parsed.invalidLines)
+
+        val decrypted = decryptBackupFile(inspected.parsed, "password123") as BackupDecryptResult.Success
+        assertEquals(listOf(2), decrypted.failedLines)
+        assertEquals(1, decrypted.accounts.size)
+        decrypted.wipeAll()
+    }
+
+    @Test
+    fun cancellationDuringDecryptRethrowsCleanlyWithoutLeaking() = runBlocking {
+        val kp1 = KeyPair()
+        val kp2 = KeyPair()
+        val line1 = AccountExportData.toJson(encodeAccountBackupEntry(kp1.privKey!!, "One", null, 1, true, null, "password123"))
+        val line2 = AccountExportData.toJson(encodeAccountBackupEntry(kp2.privKey!!, "Two", null, 1, true, null, "password123"))
+        val inspected = inspectBackupFile("$line1\n$line2") as BackupInspectionResult.Ready
+
+        var cancelled = false
+        try {
+            decryptBackupFile(inspected.parsed, "password123") { current, _ ->
+                if (current == 2) throw CancellationException("cancelled mid-decrypt")
+            }
+        } catch (_: CancellationException) {
+            cancelled = true
+        }
+        assertTrue(cancelled)
     }
 }

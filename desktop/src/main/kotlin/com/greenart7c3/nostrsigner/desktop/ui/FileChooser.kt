@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicReference
 import javax.swing.JFileChooser
 import javax.swing.SwingUtilities
 import javax.swing.filechooser.FileNameExtensionFilter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -81,14 +82,13 @@ internal object FileChooser {
         open: Boolean,
         title: String,
         defaultFileName: String,
-    ): File? {
-        val portalResult = withContext(Dispatchers.IO) {
-            runCatching { requestPortalFile(open, title, defaultFileName) }
-        }
-        return portalResult.getOrElse { e ->
-            AmberLogger.d(TAG, "XDG portal file chooser unavailable, falling back to Swing: ${e.message}")
-            pickViaSwingChooser(open, title, defaultFileName)
-        }
+    ): File? = try {
+        withContext(Dispatchers.IO) { requestPortalFile(open, title, defaultFileName) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        AmberLogger.d(TAG, "XDG portal file chooser unavailable, falling back to Swing: ${e.message}")
+        pickViaSwingChooser(open, title, defaultFileName)
     }
 
     private suspend fun requestPortalFile(

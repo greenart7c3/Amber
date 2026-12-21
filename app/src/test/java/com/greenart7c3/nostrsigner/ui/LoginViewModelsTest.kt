@@ -1,9 +1,12 @@
 package com.greenart7c3.nostrsigner.ui
 
+import com.greenart7c3.nostrsigner.AccountStorage
 import com.greenart7c3.nostrsigner.SavedAccounts
+import com.greenart7c3.nostrsigner.common.backup.BackupApplication
 import com.greenart7c3.nostrsigner.common.backup.BackupDecryptResult
 import com.greenart7c3.nostrsigner.common.backup.BackupFileFormat
 import com.greenart7c3.nostrsigner.common.backup.BackupInspectionResult
+import com.greenart7c3.nostrsigner.common.backup.BackupPayload
 import com.greenart7c3.nostrsigner.common.backup.DecryptedBackupAccount
 import com.greenart7c3.nostrsigner.common.backup.ParsedBackupFile
 import com.greenart7c3.nostrsigner.common.backup.ParsedBackupLine
@@ -11,14 +14,18 @@ import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.backup_accounts_found
 import com.greenart7c3.nostrsigner.commonsui.backup_error_empty
 import com.greenart7c3.nostrsigner.commonsui.backup_error_wrong_password
+import com.greenart7c3.nostrsigner.commonsui.restore_failed
 import com.greenart7c3.nostrsigner.models.TorMode
+import com.greenart7c3.nostrsigner.service.AccountExportService
 import com.greenart7c3.nostrsigner.service.AndroidFileInspectResult
+import com.greenart7c3.nostrsigner.service.AndroidRestoreSelection
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip06KeyDerivation.Nip06
 import com.vitorpamplona.quartz.nip19Bech32.toNpub
 import com.vitorpamplona.quartz.nip19Bech32.toNsec
 import com.vitorpamplona.quartz.nip49PrivKeyEnc.Nip49
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -141,5 +148,40 @@ class LoginViewModelsTest {
         viewModel.applyDecryptResult(BackupDecryptResult.WrongPassword)
         assertNull(viewModel.decryptedItems.value)
         assertEquals(BackupUiText(Res.string.backup_error_wrong_password), viewModel.errorMessage.value)
+    }
+
+    @Test
+    fun `restore surfaces failures without wiping keys and filters blank app keys`() {
+        mockkObject(SavedAccounts, AccountStorage, AccountExportService)
+        try {
+            every { SavedAccounts.all(any()) } returns emptyList()
+            coEvery { AccountStorage.all(any()) } returns emptyList()
+            coEvery { AccountExportService.restoreSelectedAccounts(any(), any(), any(), any(), any()) } throws IllegalStateException("disk full")
+
+            val viewModel = importViewModel()
+            val secretCopy = keyPair.privKey!!.copyOf()
+            val payload = BackupPayload(
+                applications = listOf(
+                    BackupApplication(" ", "Blank", emptyList(), "", "", "", pubHex, true, "", false, 1, false, 0L, 0L, "", true, emptyList()),
+                    BackupApplication("valid-app", "Valid", emptyList(), "", "", "", pubHex, true, "", false, 1, false, 0L, 0L, "", true, emptyList()),
+                ),
+            )
+            val decrypted = DecryptedBackupAccount(keyPair.pubKey.toNpub(), pubHex, secretCopy, name = "Alice", applications = payload)
+            viewModel.applyDecryptResult(BackupDecryptResult.Success(listOf(decrypted)))
+            assertEquals(listOf("valid-app"), viewModel.decryptedItems.value!!.single().activeApps.map { it.key })
+
+            viewModel.restore(
+                selections = listOf(AndroidRestoreSelection(decrypted, viewModel.decryptedItems.value!!.single().activeApps)),
+                accountRepository = mockk(relaxed = true),
+                relayClient = mockk(relaxed = true),
+                onComplete = { _, _ -> },
+            )
+
+            assertEquals(BackupUiText(Res.string.restore_failed, listOf("disk full")), viewModel.errorMessage.value)
+            assertTrue(secretCopy.contentEquals(keyPair.privKey))
+            viewModel.reset()
+        } finally {
+            unmockkObject(SavedAccounts, AccountStorage, AccountExportService)
+        }
     }
 }

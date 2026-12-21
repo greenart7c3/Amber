@@ -222,19 +222,15 @@ object DesktopAccountBackup {
 
         selections.forEach { selection ->
             val decrypted = selection.account
-            val restored = try {
-                AccountManager.restoreAccount(
-                    keyPair = KeyPair(privKey = decrypted.privKeyCopy()),
-                    name = decrypted.name,
-                    picture = decrypted.picture,
-                    seedWords = decrypted.seedWords,
-                    signPolicy = decrypted.signPolicy,
-                    didBackup = decrypted.didBackup,
-                    setAsCurrent = setFirstAsCurrent && firstNpub == null,
-                )
-            } finally {
-                decrypted.wipe()
-            }
+            val restored = AccountManager.restoreAccount(
+                keyPair = KeyPair(privKey = decrypted.privKeyCopy()),
+                name = decrypted.name,
+                picture = decrypted.picture,
+                seedWords = decrypted.seedWords,
+                signPolicy = decrypted.signPolicy,
+                didBackup = decrypted.didBackup,
+                setAsCurrent = setFirstAsCurrent && firstNpub == null,
+            )
             if (firstNpub == null) firstNpub = restored.npub
             accountsRestored++
 
@@ -255,6 +251,8 @@ object DesktopAccountBackup {
             }
             if (refreshProfiles) ProfileFetcher.refresh(restored.npub)
         }
+
+        selections.forEach { it.account.wipe() }
 
         if (updateFilters && accountsRestored > 0) {
             AmberDesktop.engine.checkForNewRelaysAndUpdateAllFilters()

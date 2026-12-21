@@ -310,7 +310,7 @@ object ApplicationBackupRestore {
         var apps = 0
         var permissions = 0
         val now = TimeUtils.now()
-        payload.applications.filterNot { isExpired(it, now) }.forEach { rawApp ->
+        payload.applications.filterNot { it.key.isBlank() || isExpired(it, now) }.forEach { rawApp ->
             val backupApp = sanitizeBackupAppForRestore(rawApp, ownerHexKey = rawApp.pubKey)
             val entity = ApplicationEntity(
                 key = backupApp.key,

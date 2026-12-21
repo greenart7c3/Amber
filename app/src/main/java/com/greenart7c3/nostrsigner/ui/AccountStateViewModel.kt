@@ -138,11 +138,11 @@ class AccountStateViewModel(
         tryLoginExistingAccount(route, npub)
     }
 
-    suspend fun openFirstImportedAccount(skipRelayRestore: Boolean = false) {
+    suspend fun openFirstImportedAccount(restoredAppsNpubs: Set<String> = emptySet()) {
         val first = AccountStorage.all(appContext).firstOrNull() ?: return
         val account = AccountStorage.load(appContext, first.npub) ?: return
         startUI(account, null)
-        if (!skipRelayRestore) {
+        if (first.npub !in restoredAppsNpubs) {
             maybeOfferRestore(account)
         }
     }

@@ -111,11 +111,7 @@ object AccountExportService {
         selections.forEach { selection ->
             val decrypted = selection.account
             val privKeyBytes = decrypted.privKeyCopy()
-            val privKeyHex = try {
-                privKeyBytes.toHexKey()
-            } finally {
-                decrypted.wipe()
-            }
+            val privKeyHex = privKeyBytes.toHexKey()
             if (decrypted.npubMismatchedMetadata) {
                 AmberLog.e("Amber", "Backup metadata npub did not match the restored key ${decrypted.npub}; trusting the key")
             }
@@ -132,8 +128,9 @@ object AccountExportService {
             AccountStorage.login(context, account, decrypted.hexKey, privKeyHex, decrypted.seedWords)
             accountsRestored++
 
-            if (selection.applications.isNotEmpty()) {
-                val sanitized = selection.applications.map { sanitizeBackupAppForRestore(it, account.hexKey) }
+            val validApps = selection.applications.filterNot { it.key.isBlank() }
+            if (validApps.isNotEmpty()) {
+                val sanitized = validApps.map { sanitizeBackupAppForRestore(it, account.hexKey) }
                 val restoreResult = ApplicationBackupRestore.restoreFromPayload(
                     npub = account.npub,
                     payload = BackupPayload(applications = sanitized),
@@ -147,6 +144,8 @@ object AccountExportService {
                 }
             }
         }
+
+        selections.forEach { it.account.wipe() }
 
         AndroidRestoreSummary(
             accountsRestored = accountsRestored,

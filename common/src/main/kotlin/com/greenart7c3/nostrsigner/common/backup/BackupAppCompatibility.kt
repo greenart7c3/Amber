@@ -20,8 +20,9 @@ data class DesktopAppPartition(
     val skippedAndroidNip55: List<BackupApplication>,
     val skippedLegacyNip46: List<BackupApplication>,
     val skippedExpired: Int,
+    val skippedInvalid: Int = 0,
 ) {
-    val skippedTotal: Int get() = skippedAndroidNip55.size + skippedLegacyNip46.size + skippedExpired
+    val skippedTotal: Int get() = skippedAndroidNip55.size + skippedLegacyNip46.size + skippedExpired + skippedInvalid
 }
 
 fun isBackupApplicationExpired(app: BackupApplication, now: Long): Boolean = app.deleteAfter in 1..<now
@@ -35,7 +36,7 @@ fun sanitizeBackupAppForRestore(
     relays = normalizedRelays,
     url = sanitizeAppUrl(app.url),
     pubKey = ownerHexKey,
-    signPolicy = app.signPolicy.coerceIn(0, SIGN_POLICY_FULL_TRUST),
+    signPolicy = normalizeSignPolicy(app.signPolicy),
     permissions = app.permissions.filter { it.type.isNotBlank() },
 )
 
@@ -48,8 +49,13 @@ fun partitionDesktopCompatibleApps(
     val skippedAndroidNip55 = mutableListOf<BackupApplication>()
     val skippedLegacyNip46 = mutableListOf<BackupApplication>()
     var skippedExpired = 0
+    var skippedInvalid = 0
 
     apps.forEach { app ->
+        if (app.key.isBlank()) {
+            skippedInvalid++
+            return@forEach
+        }
         if (isBackupApplicationExpired(app, now)) {
             skippedExpired++
             return@forEach
@@ -67,6 +73,7 @@ fun partitionDesktopCompatibleApps(
         skippedAndroidNip55 = skippedAndroidNip55,
         skippedLegacyNip46 = skippedLegacyNip46,
         skippedExpired = skippedExpired,
+        skippedInvalid = skippedInvalid,
     )
 }
 

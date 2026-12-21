@@ -55,9 +55,10 @@ class BackupAppCompatibilityTest {
         val legacyNip46 = sampleApp(key = "b".repeat(64), relays = listOf("wss://relay.example.com/"), localKey = "")
         val badLocalKey = sampleApp(key = "c".repeat(64), relays = listOf("wss://relay.example.com/"), localKey = "not-hex")
         val expired = sampleApp(key = "d".repeat(64), deleteAfter = 1_500L)
+        val blankKey = sampleApp(key = "   ")
 
         val partition = partitionDesktopCompatibleApps(
-            apps = listOf(compatible, androidNip55, legacyNip46, badLocalKey, expired),
+            apps = listOf(compatible, androidNip55, legacyNip46, badLocalKey, expired, blankKey),
             ownerHexKey = ownerHex,
             now = now,
         )
@@ -68,13 +69,24 @@ class BackupAppCompatibilityTest {
         assertEquals("MyApp Name", kept.name)
         assertEquals("https://example.com path", kept.url)
         assertEquals(listOf("wss://relay.example.com/"), kept.relays)
-        assertEquals(SIGN_POLICY_FULL_TRUST, kept.signPolicy)
+        assertEquals(SIGN_POLICY_MANUAL, kept.signPolicy)
         assertEquals(1, kept.permissions.size)
 
         assertEquals(listOf("com.example.androidapp"), partition.skippedAndroidNip55.map { it.key })
         assertEquals(listOf("b".repeat(64), "c".repeat(64)), partition.skippedLegacyNip46.map { it.key })
         assertEquals(1, partition.skippedExpired)
-        assertEquals(4, partition.skippedTotal)
+        assertEquals(1, partition.skippedInvalid)
+        assertEquals(5, partition.skippedTotal)
+    }
+
+    @Test
+    fun normalizeSignPolicyFailsClosedToManualForOutOfRangeValues() {
+        assertEquals(0, normalizeSignPolicy(0))
+        assertEquals(1, normalizeSignPolicy(1))
+        assertEquals(2, normalizeSignPolicy(2))
+        assertEquals(SIGN_POLICY_MANUAL, normalizeSignPolicy(-1))
+        assertEquals(SIGN_POLICY_MANUAL, normalizeSignPolicy(3))
+        assertEquals(SIGN_POLICY_MANUAL, normalizeSignPolicy(99))
     }
 
     @Test

@@ -27,6 +27,7 @@ import com.greenart7c3.nostrsigner.commonsui.backup_error_unsupported_version
 import com.greenart7c3.nostrsigner.commonsui.backup_error_wrong_password
 import com.greenart7c3.nostrsigner.commonsui.backup_partial_warning
 import com.greenart7c3.nostrsigner.commonsui.backup_restoring
+import com.greenart7c3.nostrsigner.commonsui.restore_failed
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.data.RelayClient
 import com.greenart7c3.nostrsigner.service.AccountExportService
@@ -41,6 +42,7 @@ import com.vitorpamplona.quartz.nip19Bech32.bech32.bechToBytes
 import com.vitorpamplona.quartz.nip49PrivKeyEnc.Nip49
 import com.vitorpamplona.quartz.utils.Hex
 import com.vitorpamplona.quartz.utils.TimeUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -243,7 +245,8 @@ class AccountImportViewModel(
                 val now = TimeUtils.now()
                 val existingNpubs = SavedAccounts.all(appContext).mapTo(mutableSetOf()) { it.npub }
                 _decryptedItems.value = result.accounts.map { account ->
-                    val apps = account.applications?.applications.orEmpty().filterNot { isBackupApplicationExpired(it, now) }
+                    val apps = account.applications?.applications.orEmpty()
+                        .filterNot { it.key.isBlank() || isBackupApplicationExpired(it, now) }
                     AndroidAccountRestoreItem(
                         decrypted = account,
                         alreadyExists = account.npub in existingNpubs,
@@ -269,6 +272,7 @@ class AccountImportViewModel(
     ) {
         if (selections.isEmpty()) return
         _isLoading.value = true
+        _errorMessage.value = null
         _progress.value = BackupUiText(Res.string.backup_restoring)
         appScope.launch {
             try {
@@ -284,6 +288,10 @@ class AccountImportViewModel(
                 withContext(Dispatchers.Main) {
                     onComplete(hadAccounts, summary)
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _errorMessage.value = BackupUiText(Res.string.restore_failed, listOf(e.message ?: "Unknown error"))
             } finally {
                 _progress.value = null
                 _isLoading.value = false

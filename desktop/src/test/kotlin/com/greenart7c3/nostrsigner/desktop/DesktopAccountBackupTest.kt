@@ -194,8 +194,12 @@ class DesktopAccountBackupTest {
             val lockedThrown = runCatching {
                 DesktopAccountBackup.restoreSelected(listOf(DesktopRestoreSelection(decrypted, emptyList())), false, refreshProfiles = false, updateFilters = false)
             }.exceptionOrNull() is DesktopKeyStore.LockedException
-            decrypted.wipe()
             assertTrue(lockedThrown)
+            assertTrue(decrypted.privKeyCopy().contentEquals(kp.privKey))
+            PassphraseLock.state.value = previousState
+            val retried = DesktopAccountBackup.restoreSelected(listOf(DesktopRestoreSelection(decrypted, emptyList())), false, refreshProfiles = false, updateFilters = false)
+            assertEquals(1, retried.accountsRestored)
+            assertTrue(decrypted.privKeyCopy().all { it == 0.toByte() })
         } finally {
             PassphraseLock.state.value = previousState
         }

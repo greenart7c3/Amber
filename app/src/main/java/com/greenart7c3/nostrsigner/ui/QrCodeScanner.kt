@@ -91,7 +91,7 @@ private fun qrScanOptions(): ScanOptions = ScanOptions().apply {
     addExtra(Intents.Scan.SCAN_TYPE, Intents.Scan.MIXED_SCAN)
 }
 
-private fun appDetailsSettingsIntent(packageName: String): Intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+internal fun appDetailsSettingsIntent(packageName: String): Intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
     data = Uri.fromParts("package", packageName, null)
     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 }

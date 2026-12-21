@@ -8,6 +8,8 @@ object PrivateAddress {
 
     fun isPrivate(url: String): Boolean = hostOf(url)?.let(PrivateHosts::isLocalOrPrivateHost) == true
 
+    fun isLan(url: String): Boolean = hostOf(url)?.let(PrivateHosts::isLanHost) == true
+
     fun isOnion(url: String): Boolean = hostOf(url)?.let(PrivateHosts::isOnionHost) == true
 
     fun isInsecure(url: String): Boolean = PrivateHosts.isInsecureRelayUrl(url, hostOf(url))

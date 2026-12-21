@@ -43,14 +43,14 @@ class AppRelayClient(
 ) : RelayClient {
     override val factory = OkHttpWebSocket.Builder(
         httpClient = { url ->
-            if (PrivateAddress.isPrivate(url.url)) return@Builder HttpClientManager.getLocalHttpClient()
-            val useProxy = when {
-                !isSettingsLoaded() -> true
-                else -> settingsStore.settings.torMode != TorMode.DISABLED
+            if (PrivateAddress.isPrivate(url.url)) {
+                HttpClientManager.getLocalHttpClient()
+            } else {
+                HttpClientManager.getHttpClient(isRelayProxied(url))
             }
-            HttpClientManager.getHttpClient(useProxy)
         },
         canConnectRelay = ::canDialRelay,
+        isProxied = ::isRelayProxied,
     )
 
     override val client: NostrClient = NostrClient(factory, scope)
@@ -82,6 +82,12 @@ class AppRelayClient(
         subscribedRelaysBySource.update { current ->
             if (relays.isEmpty()) current - source else current + (source to relays)
         }
+    }
+
+    fun isRelayProxied(url: NormalizedRelayUrl): Boolean = when {
+        PrivateAddress.isPrivate(url.url) -> false
+        !isSettingsLoaded() -> true
+        else -> settingsStore.settings.torMode != TorMode.DISABLED
     }
 
     private fun canDialRelay(url: NormalizedRelayUrl): Boolean = when {

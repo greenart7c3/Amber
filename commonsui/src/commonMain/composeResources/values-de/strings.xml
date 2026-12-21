@@ -1277,4 +1277,8 @@ Was du tun kannst:
     <string name="auto_signed_request">Automatisch signiert: %1$s</string>
     <string name="auto_signed_request_count">Automatisch signiert: %1$s (%2$d×)</string>
     <string name="auto_signed_summary">%1$d automatisch signierte Anfragen</string>
+    <string name="local_network_permission_title">Zugriff auf das lokale Netzwerk erlauben?</string>
+    <string name="local_network_permission_message">%1$s befindet sich in deinem lokalen Netzwerk. Android blockiert die Verbindung, bis du Amber erlaubst, Geräte in deinem lokalen Netzwerk zu erreichen.</string>
+    <string name="local_network_permission_required">Zugriff auf das lokale Netzwerk erforderlich</string>
+    <string name="local_network_permission_required_message">Amber benötigt Zugriff auf das lokale Netzwerk, um eine Verbindung zu %1$s herzustellen. Erlaube ihn in den App-Einstellungen unter Berechtigungen.</string>
 </resources>

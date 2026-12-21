@@ -1300,4 +1300,8 @@
     <string name="auto_signed_request">ลงนามอัตโนมัติ: %1$s</string>
     <string name="auto_signed_request_count">ลงนามอัตโนมัติ: %1$s (%2$d ครั้ง)</string>
     <string name="auto_signed_summary">คำขอที่ลงนามอัตโนมัติ %1$d รายการ</string>
+    <string name="local_network_permission_title">อนุญาตการเข้าถึงเครือข่ายท้องถิ่นหรือไม่?</string>
+    <string name="local_network_permission_message">%1$s อยู่ในเครือข่ายท้องถิ่นของคุณ Android จะบล็อกการเชื่อมต่อจนกว่าคุณจะอนุญาตให้ Amber เข้าถึงอุปกรณ์บนเครือข่ายท้องถิ่นของคุณ</string>
+    <string name="local_network_permission_required">ต้องได้รับอนุญาตการเข้าถึงเครือข่ายท้องถิ่น</string>
+    <string name="local_network_permission_required_message">Amber ต้องได้รับสิทธิ์การเข้าถึงเครือข่ายท้องถิ่นเพื่อเชื่อมต่อกับ %1$s โปรดอนุญาตในการตั้งค่าแอปภายใต้สิทธิ์</string>
 </resources>

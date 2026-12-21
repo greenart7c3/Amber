@@ -1300,4 +1300,8 @@ Bạn có thể làm:
     <string name="auto_signed_request">Đã tự động ký: %1$s</string>
     <string name="auto_signed_request_count">Đã tự động ký: %1$s (%2$dx)</string>
     <string name="auto_signed_summary">%1$d yêu cầu đã tự động ký</string>
+    <string name="local_network_permission_title">Cho phép truy cập mạng cục bộ?</string>
+    <string name="local_network_permission_message">%1$s nằm trên mạng cục bộ của bạn. Android sẽ chặn kết nối cho đến khi bạn cho phép Amber truy cập các thiết bị trên mạng cục bộ.</string>
+    <string name="local_network_permission_required">Cần quyền truy cập mạng cục bộ</string>
+    <string name="local_network_permission_required_message">Amber cần quyền truy cập mạng cục bộ để kết nối với %1$s. Hãy cấp quyền trong cài đặt ứng dụng tại mục Quyền.</string>
 </resources>

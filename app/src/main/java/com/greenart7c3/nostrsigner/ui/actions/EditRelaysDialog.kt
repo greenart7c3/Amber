@@ -90,9 +90,13 @@ import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.models.TimeUtils as AmberTimeUtils
 import com.greenart7c3.nostrsigner.models.defaultAppRelays
+import com.greenart7c3.nostrsigner.okhttp.OkHttpWebSocket
 import com.greenart7c3.nostrsigner.relays.AmberListenerSingleton
+import com.greenart7c3.nostrsigner.service.LocalNetworkAccess
 import com.greenart7c3.nostrsigner.service.PrivateAddress
 import com.greenart7c3.nostrsigner.service.TrustScoreService
+import com.greenart7c3.nostrsigner.service.hasLocalNetworkPermission
+import com.greenart7c3.nostrsigner.service.isRelayOnLocalNetwork
 import com.greenart7c3.nostrsigner.ui.ActiveRelayItem
 import com.greenart7c3.nostrsigner.ui.ActiveRelayOwner
 import com.greenart7c3.nostrsigner.ui.ActiveRelaysViewModel
@@ -429,32 +433,73 @@ fun onAddRelay(
             add()
             textFieldRelay.value = TextFieldValue("")
         } else {
+            var preserveInput = false
             try {
-                if (addedWSS in savedRelays()) add() else probeBunkerRelay(addedWSS, factory, context, add)
+                if (addedWSS in savedRelays()) {
+                    add()
+                } else {
+                    val outcome = probeBunkerRelay(
+                        addedWSS,
+                        factory,
+                        context,
+                        add,
+                        localNetwork = defaultLocalNetworkProbePolicy(context, factory, addedWSS),
+                    )
+                    preserveInput = outcome == RelayProbeOutcome.PERMISSION_DENIED
+                }
             } finally {
-                textFieldRelay.value = TextFieldValue("")
+                if (!preserveInput) {
+                    textFieldRelay.value = TextFieldValue("")
+                }
                 isLoading.value = false
             }
         }
     }
 }
 
-internal suspend fun probeBunkerRelay(
+internal enum class RelayProbeOutcome {
+    COMPLETED,
+    PERMISSION_DENIED,
+}
+
+internal data class LocalNetworkProbePolicy(
+    val isProxied: Boolean = false,
+    val isPermissionMissing: () -> Boolean = { false },
+    val isRelayOnLocalNetwork: suspend (NormalizedRelayUrl, Boolean) -> Boolean = { _, _ -> false },
+    val requestPermission: suspend (String) -> Boolean = { false },
+)
+
+internal fun defaultLocalNetworkProbePolicy(
+    context: Context,
+    factory: WebsocketBuilder,
+    relay: NormalizedRelayUrl,
+): LocalNetworkProbePolicy {
+    val proxied = (factory as? OkHttpWebSocket.Builder)?.isProxied?.invoke(relay) == true
+    return LocalNetworkProbePolicy(
+        isProxied = proxied,
+        isPermissionMissing = { !hasLocalNetworkPermission(context) },
+        isRelayOnLocalNetwork = { target, isProxied -> isRelayOnLocalNetwork(target, isProxied) },
+        requestPermission = LocalNetworkAccess::requestInteractive,
+    )
+}
+
+private data class SingleProbeResult(
+    val connected: Boolean,
+    val published: Boolean,
+    val noFilterProblem: Boolean,
+)
+
+private suspend fun runSingleRelayProbe(
     relay: NormalizedRelayUrl,
     factory: WebsocketBuilder,
     context: Context,
-    add: () -> Unit,
-    connectionTimeout: Duration = 30.seconds,
-    onOfferToAdd: (StringResource, () -> Unit) -> Unit = ::offerToAdd,
-) {
+    connectionTimeout: Duration,
+): SingleProbeResult {
     val probe = BunkerRelayProbe(NostrClient(factory), relay, connectionTimeout)
-    val connected: Boolean
-    val published: Boolean
-    val noFilterProblem: Boolean
-    try {
-        connected = probe.awaitConnection()
-        published = connected && probe.publish()
-        noFilterProblem = when {
+    return try {
+        val connected = probe.awaitConnection()
+        val published = connected && probe.publish()
+        val noFilterProblem = when {
             !connected -> true
             published -> {
                 AmberListenerSingleton.clearErrorMessages()
@@ -465,15 +510,55 @@ internal suspend fun probeBunkerRelay(
                 true
             }
         }
+        SingleProbeResult(connected, published, noFilterProblem)
     } finally {
         probe.close()
     }
-    when {
-        !connected -> onOfferToAdd(Res.string.could_not_connect_to_relay, add)
-        published && noFilterProblem -> add()
-        !noFilterProblem -> onOfferToAdd(Res.string.relay_filter_failed, add)
-    }
 }
+
+internal suspend fun probeBunkerRelay(
+    relay: NormalizedRelayUrl,
+    factory: WebsocketBuilder,
+    context: Context,
+    add: () -> Unit,
+    connectionTimeout: Duration = 30.seconds,
+    onOfferToAdd: (StringResource, () -> Unit) -> Unit = ::offerToAdd,
+    localNetwork: LocalNetworkProbePolicy = defaultLocalNetworkProbePolicy(context, factory, relay),
+): RelayProbeOutcome {
+    val host = PrivateAddress.hostOf(relay.url) ?: relay.url
+    var permissionRequested = false
+    if (needsUpFrontLocalNetworkPermission(relay, localNetwork)) {
+        permissionRequested = true
+        if (!localNetwork.requestPermission(host)) return RelayProbeOutcome.PERMISSION_DENIED
+    }
+
+    var result = runSingleRelayProbe(relay, factory, context, connectionTimeout)
+    if (!result.connected && !permissionRequested && needsPostFailureLocalNetworkPermission(relay, localNetwork)) {
+        if (!localNetwork.requestPermission(host)) return RelayProbeOutcome.PERMISSION_DENIED
+        result = runSingleRelayProbe(relay, factory, context, connectionTimeout)
+    }
+
+    when {
+        !result.connected -> onOfferToAdd(Res.string.could_not_connect_to_relay, add)
+        result.published && result.noFilterProblem -> add()
+        !result.noFilterProblem -> onOfferToAdd(Res.string.relay_filter_failed, add)
+    }
+    return RelayProbeOutcome.COMPLETED
+}
+
+private fun needsUpFrontLocalNetworkPermission(
+    relay: NormalizedRelayUrl,
+    localNetwork: LocalNetworkProbePolicy,
+): Boolean = !localNetwork.isProxied &&
+    PrivateAddress.isLan(relay.url) &&
+    localNetwork.isPermissionMissing()
+
+private suspend fun needsPostFailureLocalNetworkPermission(
+    relay: NormalizedRelayUrl,
+    localNetwork: LocalNetworkProbePolicy,
+): Boolean = !localNetwork.isProxied &&
+    localNetwork.isPermissionMissing() &&
+    localNetwork.isRelayOnLocalNetwork(relay, localNetwork.isProxied)
 
 private fun offerToAdd(
     message: StringResource,

@@ -27,6 +27,21 @@ object PrivateHosts {
         return ipv6 != null && isPrivateIpv6(ipv6)
     }
 
+    fun isLanHost(host: String): Boolean {
+        val normalized = normalizeHost(host) ?: return false
+        if (hasDomainSuffix(normalized, ".local")) return true
+        val ipv4 = parseIpv4Bytes(normalized)
+        if (ipv4 != null) return isLanIpv4(ipv4)
+        val ipv6 = parseIpv6Bytes(normalized)
+        return ipv6 != null && isLanIpv6(ipv6)
+    }
+
+    fun isLanIpBytes(bytes: ByteArray): Boolean = when (bytes.size) {
+        4 -> isLanIpv4(bytes)
+        16 -> isLanIpv6(bytes)
+        else -> false
+    }
+
     fun isOnionHost(host: String): Boolean {
         val normalized = normalizeHost(host) ?: return false
         return hasDomainSuffix(normalized, ".onion")
@@ -88,15 +103,12 @@ object PrivateHosts {
         return value.takeIf { it in 0..255 }
     }
 
-    private fun isPrivateIpv4(bytes: ByteArray): Boolean {
+    private fun isPrivateIpv4(bytes: ByteArray): Boolean = isLoopbackOrAnyIpv4(bytes) || isLanIpv4(bytes)
+
+    private fun isLanIpv4(bytes: ByteArray): Boolean {
         val a = bytes[0].toInt() and 0xFF
         val b = bytes[1].toInt() and 0xFF
-        return when {
-            isLoopbackOrAnyIpv4(bytes) -> true
-            isRfc1918Ipv4(a, b) -> true
-            isCarrierGradeNatIpv4(a, b) -> true
-            else -> isLinkLocalIpv4(a, b)
-        }
+        return isRfc1918Ipv4(a, b) || isCarrierGradeNatIpv4(a, b) || isLinkLocalIpv4(a, b)
     }
 
     private fun isLoopbackOrAnyIpv4(bytes: ByteArray): Boolean {
@@ -174,7 +186,13 @@ object PrivateHosts {
         isLoopbackOrAnyIpv6(bytes) -> true
         isUniqueLocalIpv6(bytes) -> true
         isLinkOrSiteLocalIpv6(bytes) -> true
-        else -> isIpv4MappedPrivateIpv6(bytes)
+        else -> isIpv4MappedIpv6(bytes, ::isPrivateIpv4)
+    }
+
+    private fun isLanIpv6(bytes: ByteArray): Boolean = when {
+        isUniqueLocalIpv6(bytes) -> true
+        isLinkOrSiteLocalIpv6(bytes) -> true
+        else -> isIpv4MappedIpv6(bytes, ::isLanIpv4)
     }
 
     private fun isLoopbackOrAnyIpv6(bytes: ByteArray): Boolean {
@@ -190,10 +208,13 @@ object PrivateHosts {
         return masked == 0x80 || masked == 0xC0
     }
 
-    private fun isIpv4MappedPrivateIpv6(bytes: ByteArray): Boolean {
+    private fun isIpv4MappedIpv6(
+        bytes: ByteArray,
+        matchesIpv4: (ByteArray) -> Boolean,
+    ): Boolean {
         val isMappedPrefix = (0..9).all { bytes[it] == 0.toByte() } &&
             bytes[10] == 0xFF.toByte() &&
             bytes[11] == 0xFF.toByte()
-        return isMappedPrefix && isPrivateIpv4(bytes.copyOfRange(12, 16))
+        return isMappedPrefix && matchesIpv4(bytes.copyOfRange(12, 16))
     }
 }

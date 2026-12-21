@@ -1276,4 +1276,8 @@ Yang dapat Anda lakukan:
     <string name="auto_signed_request">Ditandatangani otomatis: %1$s</string>
     <string name="auto_signed_request_count">Ditandatangani otomatis: %1$s (%2$dx)</string>
     <string name="auto_signed_summary">%1$d permintaan ditandatangani otomatis</string>
+    <string name="local_network_permission_title">Izinkan akses jaringan lokal?</string>
+    <string name="local_network_permission_message">%1$s berada di jaringan lokal Anda. Android memblokir koneksi hingga Anda mengizinkan Amber menjangkau perangkat di jaringan lokal Anda.</string>
+    <string name="local_network_permission_required">Akses jaringan lokal diperlukan</string>
+    <string name="local_network_permission_required_message">Amber memerlukan akses jaringan lokal untuk terhubung ke %1$s. Izinkan di pengaturan aplikasi pada bagian Izin.</string>
 </resources>

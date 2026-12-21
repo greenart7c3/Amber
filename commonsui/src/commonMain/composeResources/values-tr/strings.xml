@@ -1277,4 +1277,8 @@ Yapabilecekleriniz:
     <string name="auto_signed_request">Otomatik imzalandı: %1$s</string>
     <string name="auto_signed_request_count">Otomatik imzalandı: %1$s (%2$dx)</string>
     <string name="auto_signed_summary">%1$d otomatik imzalanan istek</string>
+    <string name="local_network_permission_title">Yerel ağ erişimine izin verilsin mi?</string>
+    <string name="local_network_permission_message">%1$s yerel ağınızda bulunuyor. Amber'in yerel ağınızdaki cihazlara ulaşmasına izin verene kadar Android bağlantıyı engeller.</string>
+    <string name="local_network_permission_required">Yerel ağ erişimi gerekli</string>
+    <string name="local_network_permission_required_message">Amber'in %1$s adresine bağlanması için yerel ağ erişimine ihtiyacı var. Uygulama ayarlarındaki İzinler bölümünden izin verin.</string>
 </resources>

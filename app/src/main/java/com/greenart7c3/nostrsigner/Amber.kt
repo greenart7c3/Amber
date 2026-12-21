@@ -32,6 +32,7 @@ import com.greenart7c3.nostrsigner.service.IntentRateLimiter
 import com.greenart7c3.nostrsigner.service.IntentUtils
 import com.greenart7c3.nostrsigner.service.KillSwitchActions
 import com.greenart7c3.nostrsigner.service.LocalBunkerRelayServer
+import com.greenart7c3.nostrsigner.service.LocalNetworkRelayWatcher
 import com.greenart7c3.nostrsigner.service.NetworkState
 import com.greenart7c3.nostrsigner.service.NotificationSubscription
 import com.greenart7c3.nostrsigner.service.ProfileSubscription
@@ -167,6 +168,15 @@ class Amber :
                     onRelayMarkedDead = { notificationSubscription.updateFilter() },
                 ),
             )
+            if (!BuildFlavorChecker.isOfflineFlavor()) {
+                created.client.addConnectionListener(
+                    LocalNetworkRelayWatcher(
+                        appContext = this,
+                        scope = applicationIOScope,
+                        isProxied = created::isRelayProxied,
+                    ),
+                )
+            }
         }
     }
 

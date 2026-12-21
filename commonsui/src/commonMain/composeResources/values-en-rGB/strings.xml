@@ -86,4 +86,8 @@
     <string name="auto_signed_request">Auto-signed: %1$s</string>
     <string name="auto_signed_request_count">Auto-signed: %1$s (%2$dx)</string>
     <string name="auto_signed_summary">%1$d auto-signed requests</string>
+    <string name="local_network_permission_title">Allow local network access?</string>
+    <string name="local_network_permission_message">%1$s is on your local network. Android blocks the connection until you allow Amber to reach devices on your local network.</string>
+    <string name="local_network_permission_required">Local network access required</string>
+    <string name="local_network_permission_required_message">Amber needs local network access to connect to %1$s. Allow it in the app settings under Permissions.</string>
 </resources>

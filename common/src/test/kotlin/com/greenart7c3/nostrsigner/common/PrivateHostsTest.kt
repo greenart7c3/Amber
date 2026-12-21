@@ -214,4 +214,65 @@ class PrivateHostsTest {
         assertNull(PrivateHosts.normalizeUserRelayUrl("https://10.0.0.1", hostOf))
         assertNull(PrivateHosts.normalizeUserRelayUrl("http://10.0.0.1:7777", hostOf))
     }
+
+    @Test
+    fun `isLanHost and isLanIpBytes include LAN ranges and mdns local while excluding loopback and public`() {
+        listOf(
+            "umbrel.local",
+            "umbrel.local.",
+            "my-node.local",
+            "10.0.0.5",
+            "100.64.0.1",
+            "100.127.255.254",
+            "169.254.1.1",
+            "172.16.0.1",
+            "172.31.255.255",
+            "192.168.1.5",
+            "fc00::1",
+            "fd12:3456::1",
+            "fe80::1",
+            "fec0::1",
+            "::ffff:10.0.0.1",
+            "::ffff:100.64.0.1",
+            "::ffff:169.254.1.1",
+            "::ffff:192.168.1.5",
+        ).forEach { host ->
+            assertTrue(host, PrivateHosts.isLanHost(host))
+        }
+
+        listOf(
+            "",
+            ".local",
+            "..local",
+            "a..local",
+            "localhost",
+            "localhost.",
+            "relay.localhost",
+            "0.0.0.0",
+            "127.0.0.1",
+            "127.255.255.254",
+            "::",
+            "::1",
+            "::ffff:127.0.0.1",
+            "::ffff:0.0.0.0",
+            "::ffff:8.8.8.8",
+            "8.8.8.8",
+            "2001:db8::1",
+            "abcdef.onion",
+            "relay.damus.io",
+            "nas.lan",
+        ).forEach { host ->
+            assertFalse(host, PrivateHosts.isLanHost(host))
+        }
+
+        assertTrue(PrivateHosts.isLanIpBytes(byteArrayOf(192.toByte(), 168.toByte(), 1, 5)))
+        assertTrue(PrivateHosts.isLanIpBytes(PrivateHosts.parseIpv6Bytes("fd12:3456::1")!!))
+        assertTrue(PrivateHosts.isLanIpBytes(PrivateHosts.parseIpv6Bytes("::ffff:10.0.0.1")!!))
+        assertFalse(PrivateHosts.isLanIpBytes(byteArrayOf(127, 0, 0, 1)))
+        assertFalse(PrivateHosts.isLanIpBytes(byteArrayOf(0, 0, 0, 0)))
+        assertFalse(PrivateHosts.isLanIpBytes(byteArrayOf(8, 8, 8, 8)))
+        assertFalse(PrivateHosts.isLanIpBytes(PrivateHosts.parseIpv6Bytes("::1")!!))
+        assertFalse(PrivateHosts.isLanIpBytes(PrivateHosts.parseIpv6Bytes("::ffff:127.0.0.1")!!))
+        assertFalse(PrivateHosts.isLanIpBytes(byteArrayOf(10, 0, 0)))
+    }
 }

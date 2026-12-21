@@ -67,6 +67,10 @@ import com.greenart7c3.nostrsigner.commonsui.invalid_request
 import com.greenart7c3.nostrsigner.commonsui.kill_switch_tile_label
 import com.greenart7c3.nostrsigner.commonsui.kill_switch_tile_off
 import com.greenart7c3.nostrsigner.commonsui.kill_switch_tile_on
+import com.greenart7c3.nostrsigner.commonsui.local_network_permission_message
+import com.greenart7c3.nostrsigner.commonsui.local_network_permission_required
+import com.greenart7c3.nostrsigner.commonsui.local_network_permission_required_message
+import com.greenart7c3.nostrsigner.commonsui.local_network_permission_title
 import com.greenart7c3.nostrsigner.commonsui.localizedBlocking
 import com.greenart7c3.nostrsigner.commonsui.nip44_v3_binary_payload
 import com.greenart7c3.nostrsigner.commonsui.nip44v3PayloadText
@@ -331,6 +335,23 @@ class StringsTest {
             assertEquals("Event kind 99999", autoSignKindDisplayLabel(99999))
             assertEquals("Auto-signed: Event kind 99999", formatAutoSignSummary("SIGN_EVENT", 99999))
             assertEquals("Encrypt data using NIP-44 v3", autoSignNonEventLabel("NIP44_V3_ENCRYPT"))
+        }
+    }
+
+    @Test
+    fun localNetworkPermissionStringsAreTranslatedAndSubstituteHost() {
+        listOf(
+            Res.string.local_network_permission_title,
+            Res.string.local_network_permission_message,
+            Res.string.local_network_permission_required,
+            Res.string.local_network_permission_required_message,
+        ).forEach(::assertTranslatedEverywhere)
+
+        Strings.supportedLanguages.forEach { (tag, _) ->
+            val rationale = string(tag, Res.string.local_network_permission_message, "umbrel.local")
+            val required = string(tag, Res.string.local_network_permission_required_message, "umbrel.local")
+            assertTrue("local_network_permission_message missing host for $tag", rationale.contains("umbrel.local"))
+            assertTrue("local_network_permission_required_message missing host for $tag", required.contains("umbrel.local"))
         }
     }
 }

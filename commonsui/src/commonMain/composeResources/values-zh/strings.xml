@@ -1293,4 +1293,8 @@
     <string name="auto_signed_request">已自动签名：%1$s</string>
     <string name="auto_signed_request_count">已自动签名：%1$s（%2$d 次）</string>
     <string name="auto_signed_summary">%1$d 个自动签名请求</string>
+    <string name="local_network_permission_title">允许访问本地网络？</string>
+    <string name="local_network_permission_message">%1$s 位于你的本地网络中。在你允许 Amber 访问本地网络上的设备之前，Android 会阻止此连接。</string>
+    <string name="local_network_permission_required">需要本地网络访问权限</string>
+    <string name="local_network_permission_required_message">Amber 需要本地网络访问权限才能连接到 %1$s。请在应用设置的“权限”中允许。</string>
 </resources>

@@ -179,6 +179,7 @@ class OkHttpWebSocket(
     class Builder(
         val httpClient: (NormalizedRelayUrl) -> OkHttpClient,
         val canConnectRelay: (NormalizedRelayUrl) -> Boolean = { true },
+        val isProxied: (NormalizedRelayUrl) -> Boolean = { false },
     ) : WebsocketBuilder {
         override fun build(
             url: NormalizedRelayUrl,

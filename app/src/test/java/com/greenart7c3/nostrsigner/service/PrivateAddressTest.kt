@@ -100,4 +100,35 @@ class PrivateAddressTest {
         assertFalse(PrivateAddress.isInsecure("ws://[fd12:3456::1]:7777"))
         assertFalse(PrivateAddress.isInsecure("relay.example.com"))
     }
+
+    @Test
+    fun `isLan matches LAN addresses and excludes loopback, onion, and public hosts`() {
+        for (url in listOf(
+            "ws://umbrel.local:4848/",
+            "ws://10.0.0.5:7777/",
+            "ws://100.64.0.10:4848/",
+            "ws://169.254.10.10:7777/",
+            "wss://192.168.1.5/",
+            "ws://172.16.0.1:7777/",
+            "ws://[fd12:3456::1]:7777/",
+            "ws://[fe80::1]/",
+            "ws://[::ffff:192.168.1.5]/",
+        )) {
+            assertTrue(url, PrivateAddress.isLan(url))
+        }
+
+        for (url in listOf(
+            "ws://127.0.0.1:4869/",
+            "ws://localhost:7777/",
+            "ws://relay.localhost:7777/",
+            "ws://0.0.0.0:7777/",
+            "ws://[::1]:7777/",
+            "ws://[::ffff:127.0.0.1]/",
+            "ws://abcdef.onion:8080/",
+            "wss://relay.damus.io/",
+            "",
+        )) {
+            assertFalse(url, PrivateAddress.isLan(url))
+        }
+    }
 }

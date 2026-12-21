@@ -1279,4 +1279,8 @@
     <string name="auto_signed_request">Автоподпись: %1$s</string>
     <string name="auto_signed_request_count">Автоподпись: %1$s (%2$d×)</string>
     <string name="auto_signed_summary">Автоматически подписано запросов: %1$d</string>
+    <string name="local_network_permission_title">Разрешить доступ к локальной сети?</string>
+    <string name="local_network_permission_message">%1$s находится в вашей локальной сети. Android блокирует подключение, пока вы не разрешите Amber доступ к устройствам в локальной сети.</string>
+    <string name="local_network_permission_required">Требуется доступ к локальной сети</string>
+    <string name="local_network_permission_required_message">Для подключения к %1$s Amber требуется доступ к локальной сети. Разрешите его в настройках приложения в разделе Разрешения.</string>
 </resources>

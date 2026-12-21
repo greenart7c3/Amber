@@ -48,7 +48,7 @@ jobs:
               exit 1
             fi
             echo "Checking ($FLAVOR): $MANIFEST"
-            for PERMISSION in android.permission.INTERNET android.permission.CHANGE_NETWORK_STATE android.permission.ACCESS_NETWORK_STATE; do
+            for PERMISSION in android.permission.INTERNET android.permission.CHANGE_NETWORK_STATE android.permission.ACCESS_NETWORK_STATE android.permission.ACCESS_LOCAL_NETWORK; do
               if grep -q "$PERMISSION" "$MANIFEST"; then
                 echo ""
                 echo "ERROR: $PERMISSION found in the $FLAVOR build manifest!"

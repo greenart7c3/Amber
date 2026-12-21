@@ -73,6 +73,7 @@ fun AccountScreen(
     val actions = remember(accountStateViewModel) { accountActions(accountStateViewModel) }
 
     KeystoreFailureWarning()
+    LocalNetworkPermissionPrompt()
 
     Column(modifier) {
         when (val state = accountState) {

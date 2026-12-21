@@ -1278,4 +1278,8 @@ Cosa puoi fare:
     <string name="auto_signed_request">Firmato automaticamente: %1$s</string>
     <string name="auto_signed_request_count">Firmato automaticamente: %1$s (%2$dx)</string>
     <string name="auto_signed_summary">%1$d richieste firmate automaticamente</string>
+    <string name="local_network_permission_title">Consentire l'accesso alla rete locale?</string>
+    <string name="local_network_permission_message">%1$s si trova sulla tua rete locale. Android blocca la connessione finché non consenti ad Amber di raggiungere i dispositivi sulla tua rete locale.</string>
+    <string name="local_network_permission_required">Accesso alla rete locale richiesto</string>
+    <string name="local_network_permission_required_message">Amber ha bisogno dell'accesso alla rete locale per connettersi a %1$s. Consentilo nelle impostazioni dell'app alla voce Autorizzazioni.</string>
 </resources>

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -33,8 +34,12 @@ import com.greenart7c3.nostrsigner.commonsui.do_not_leave_the_app_until_the_key_
 import com.greenart7c3.nostrsigner.commonsui.export_all_accounts_title
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.password_is_required
+import com.greenart7c3.nostrsigner.commonsui.recover_from_backup
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.ui.CenterCircularProgressIndicator
+import com.greenart7c3.nostrsigner.ui.LocalAppScope
+import com.greenart7c3.nostrsigner.ui.LocalNotificationSubscription
+import com.greenart7c3.nostrsigner.ui.RecoverBackupDialog
 import com.greenart7c3.nostrsigner.ui.components.IconRow
 import com.greenart7c3.nostrsigner.ui.navigation.Route
 import kotlinx.coroutines.Dispatchers
@@ -47,12 +52,22 @@ fun AccountBackupScreen(
     onShowQrCode: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val appContext = LocalContext.current.applicationContext
+    val appScope = LocalAppScope.current
+    val notificationSubscription = LocalNotificationSubscription.current
     var isLoading by remember { mutableStateOf(false) }
+    var showRecoverDialog by remember { mutableStateOf(false) }
 
-    Surface(
-        modifier = modifier.fillMaxSize(),
-    ) {
+    if (showRecoverDialog) {
+        RecoverBackupDialog(
+            onDismiss = { showRecoverDialog = false },
+            onComplete = { _, _ ->
+                showRecoverDialog = false
+                appScope.launch { notificationSubscription.updateFilter() }
+            },
+        )
+    }
+
+    Surface(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .background(MaterialTheme.colorScheme.background)
@@ -61,49 +76,62 @@ fun AccountBackupScreen(
             if (isLoading) {
                 CenterCircularProgressIndicator(Modifier, text = stringResource(Res.string.do_not_leave_the_app_until_the_key_is_generated))
             } else {
-                var tipsExpanded by remember { mutableStateOf(false) }
-                TipsCard(expanded = tipsExpanded, onToggle = { tipsExpanded = !tipsExpanded })
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                val password = remember { mutableStateOf(TextFieldValue("")) }
-                var errorMessage by remember { mutableStateOf("") }
-                var showCharsPassword by remember { mutableStateOf(false) }
-                val keyboardController = LocalSoftwareKeyboardController.current
-
-                PasswordCard(
-                    password = password.value,
-                    errorMessage = errorMessage,
-                    showCharsPassword = showCharsPassword,
-                    onPasswordChange = {
-                        password.value = it
-                        if (errorMessage.isNotEmpty()) errorMessage = ""
-                    },
-                    onToggleVisibility = { showCharsPassword = !showCharsPassword },
-                    onDone = {
-                        if (password.value.text.isBlank()) {
-                            errorMessage = getStringBlocking(Res.string.password_is_required)
-                        }
-                        keyboardController?.hide()
-                    },
+                AccountBackupBody(
+                    navController = navController,
+                    onLoading = { isLoading = it },
+                    onShowQrCode = onShowQrCode,
+                    onRecover = { showRecoverDialog = true },
                 )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                SavedAccounts.all(appContext).forEach { accountInfo ->
-                    SavedAccountBackupCard(
-                        npub = accountInfo.npub,
-                        password = password.value.text,
-                        onLoading = { isLoading = it },
-                        onShowQrCode = onShowQrCode,
-                    )
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                OtherBackupOptions(navController)
-                Spacer(modifier = Modifier.height(8.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun AccountBackupBody(
+    navController: NavController,
+    onLoading: (Boolean) -> Unit,
+    onShowQrCode: (String) -> Unit,
+    onRecover: () -> Unit,
+) {
+    val appContext = LocalContext.current.applicationContext
+    var tipsExpanded by remember { mutableStateOf(false) }
+    val password = remember { mutableStateOf(TextFieldValue("")) }
+    var errorMessage by remember { mutableStateOf("") }
+    var showCharsPassword by remember { mutableStateOf(false) }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    Column {
+        TipsCard(expanded = tipsExpanded, onToggle = { tipsExpanded = !tipsExpanded })
+        Spacer(modifier = Modifier.height(16.dp))
+        PasswordCard(
+            password = password.value,
+            errorMessage = errorMessage,
+            showCharsPassword = showCharsPassword,
+            onPasswordChange = {
+                password.value = it
+                if (errorMessage.isNotEmpty()) errorMessage = ""
+            },
+            onToggleVisibility = { showCharsPassword = !showCharsPassword },
+            onDone = {
+                if (password.value.text.isBlank()) {
+                    errorMessage = getStringBlocking(Res.string.password_is_required)
+                }
+                keyboardController?.hide()
+            },
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        SavedAccounts.all(appContext).forEach { accountInfo ->
+            SavedAccountBackupCard(
+                npub = accountInfo.npub,
+                password = password.value.text,
+                onLoading = onLoading,
+                onShowQrCode = onShowQrCode,
+            )
+        }
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+        OtherBackupOptions(navController, onRecover = onRecover)
+        Spacer(modifier = Modifier.height(8.dp))
     }
 }
 
@@ -139,21 +167,34 @@ private fun SavedAccountBackupCard(
 }
 
 @Composable
-private fun OtherBackupOptions(navController: NavController) {
-    IconRow(
-        title = stringResource(Res.string.export_all_accounts_title),
-        icon = Icons.Filled.SaveAlt,
-        tint = MaterialTheme.colorScheme.onBackground,
-        onClick = { navController.navigate(Route.ExportAllAccounts.route) },
-    )
+private fun OtherBackupOptions(
+    navController: NavController,
+    onRecover: () -> Unit,
+) {
+    Column {
+        IconRow(
+            title = stringResource(Res.string.export_all_accounts_title),
+            icon = Icons.Filled.SaveAlt,
+            tint = MaterialTheme.colorScheme.onBackground,
+            onClick = { navController.navigate(Route.ExportAllAccounts.route) },
+        )
 
-    if (!BuildFlavorChecker.isOfflineFlavor()) {
         Spacer(modifier = Modifier.height(4.dp))
         IconRow(
-            title = stringResource(Res.string.cloud_backup_title),
-            icon = Icons.Filled.CloudUpload,
+            title = stringResource(Res.string.recover_from_backup),
+            icon = Icons.Filled.Restore,
             tint = MaterialTheme.colorScheme.onBackground,
-            onClick = { navController.navigate(Route.CloudBackup.route) },
+            onClick = onRecover,
         )
+
+        if (!BuildFlavorChecker.isOfflineFlavor()) {
+            Spacer(modifier = Modifier.height(4.dp))
+            IconRow(
+                title = stringResource(Res.string.cloud_backup_title),
+                icon = Icons.Filled.CloudUpload,
+                tint = MaterialTheme.colorScheme.onBackground,
+                onClick = { navController.navigate(Route.CloudBackup.route) },
+            )
+        }
     }
 }

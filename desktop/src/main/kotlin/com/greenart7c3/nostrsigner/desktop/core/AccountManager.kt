@@ -77,21 +77,54 @@ object AccountManager {
         seedWords: String = "",
         signPolicy: Int = 1,
         didBackup: Boolean = true,
+    ): DesktopAccount = restoreAccount(
+        keyPair = keyPair,
+        name = name,
+        seedWords = seedWords.takeIf { it.isNotBlank() },
+        signPolicy = signPolicy,
+        didBackup = didBackup,
+        setAsCurrent = true,
+    )
+
+    suspend fun restoreAccount(
+        keyPair: KeyPair,
+        name: String = "",
+        picture: String = "",
+        seedWords: String? = null,
+        signPolicy: Int = 1,
+        didBackup: Boolean = true,
+        setAsCurrent: Boolean = false,
     ): DesktopAccount {
-        val npub = keyPair.pubKey.toNpub()
-        AccountsStore.upsert(
-            AccountRecord(
-                npub = npub,
-                name = name,
+        try {
+            val npub = keyPair.pubKey.toNpub()
+            val existing = AccountsStore.get(npub)
+            val resolvedName = name.ifBlank { existing?.name.orEmpty() }
+            val resolvedPicture = picture.ifBlank { existing?.picture.orEmpty() }
+            val resolvedSeed = when {
+                !seedWords.isNullOrBlank() -> DesktopKeyStore.encrypt(seedWords, seedContext(npub))
+                else -> existing?.encryptedSeedWords.orEmpty()
+            }
+            val merged = (existing ?: AccountRecord(npub = npub)).copy(
+                name = resolvedName,
+                picture = resolvedPicture,
                 encryptedPrivKey = encryptPrivKey(keyPair.privKey!!, npub),
-                encryptedSeedWords = if (seedWords.isBlank()) "" else DesktopKeyStore.encrypt(seedWords, seedContext(npub)),
+                encryptedSeedWords = resolvedSeed,
                 signPolicy = signPolicy,
                 didBackup = didBackup,
-            ),
-        )
-        keyPair.privKey?.fill(0)
-        SettingsStore.update { it.copy(currentAccount = npub) }
-        return AmberDesktop.account(npub)!!
+            )
+            AccountsStore.upsert(merged)
+            AmberDesktop.loadedAccount(npub)?.let { cached ->
+                cached.name.value = resolvedName
+                cached.signPolicy = signPolicy
+                cached.didBackup = didBackup
+            }
+            if (setAsCurrent) {
+                SettingsStore.update { it.copy(currentAccount = npub) }
+            }
+            return AmberDesktop.account(npub)!!
+        } finally {
+            keyPair.privKey?.fill(0)
+        }
     }
 
     suspend fun loadAccount(npub: String): DesktopAccount? {

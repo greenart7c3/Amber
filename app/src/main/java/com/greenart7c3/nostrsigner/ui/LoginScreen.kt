@@ -3,8 +3,6 @@ package com.greenart7c3.nostrsigner.ui
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -27,26 +25,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.BottomAppBar
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -87,7 +79,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -106,12 +97,9 @@ import com.greenart7c3.nostrsigner.commonsui.bunker_proxy_login_button
 import com.greenart7c3.nostrsigner.commonsui.check_the_code
 import com.greenart7c3.nostrsigner.commonsui.continue_button
 import com.greenart7c3.nostrsigner.commonsui.do_not_leave_the_app_until_the_key_is_generated
-import com.greenart7c3.nostrsigner.commonsui.encryption_password
 import com.greenart7c3.nostrsigner.commonsui.enter_recovery_phrase_description
-import com.greenart7c3.nostrsigner.commonsui.enter_strong_password
 import com.greenart7c3.nostrsigner.commonsui.generate_a_new_key
 import com.greenart7c3.nostrsigner.commonsui.go_back
-import com.greenart7c3.nostrsigner.commonsui.import_failed_for_accounts
 import com.greenart7c3.nostrsigner.commonsui.key_is_required
 import com.greenart7c3.nostrsigner.commonsui.login_mode_private_key
 import com.greenart7c3.nostrsigner.commonsui.login_mode_recovery_phrase
@@ -124,7 +112,6 @@ import com.greenart7c3.nostrsigner.commonsui.nsec
 import com.greenart7c3.nostrsigner.commonsui.offline_previous_install_body
 import com.greenart7c3.nostrsigner.commonsui.offline_previous_install_open
 import com.greenart7c3.nostrsigner.commonsui.offline_previous_install_title
-import com.greenart7c3.nostrsigner.commonsui.ok
 import com.greenart7c3.nostrsigner.commonsui.password_is_required
 import com.greenart7c3.nostrsigner.commonsui.permissions_and_connection
 import com.greenart7c3.nostrsigner.commonsui.please_add_a_nickname_later_you_will_able_to_personalise_your_full_profile_bio_pic_etc_using_your_preferred_nostr_client
@@ -138,10 +125,7 @@ import com.greenart7c3.nostrsigner.ui.components.AmberElevatedButton
 import com.greenart7c3.nostrsigner.ui.components.IconRow
 import com.greenart7c3.nostrsigner.ui.components.MnemonicLoginInput
 import com.greenart7c3.nostrsigner.ui.components.PasswordTextField
-import com.greenart7c3.nostrsigner.ui.components.rememberFullyExpandedSheetState
 import com.greenart7c3.nostrsigner.ui.navigation.Route
-import com.greenart7c3.nostrsigner.ui.theme.amoledBorder
-import com.greenart7c3.nostrsigner.ui.theme.outlineIfAny
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip19Bech32.toNpub
 import kotlin.time.Duration.Companion.milliseconds
@@ -157,91 +141,41 @@ private fun loginPadding(): Dp = with(LocalDensity.current) { LocalWindowInfo.cu
 @Composable
 fun MainPage(
     navHostControllerWrapper: NavHostControllerWrapper,
-    onOpenFirstAccount: suspend () -> Unit,
+    onOpenFirstAccount: suspend (skipRelayRestore: Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: AccountImportViewModel = viewModel(factory = AccountImportViewModel.factory(LocalContext.current.applicationContext, LocalAppScope.current)),
 ) {
     val appScope = LocalAppScope.current
     val notificationSubscription = LocalNotificationSubscription.current
-    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
-    val progress by viewModel.progress.collectAsStateWithLifecycle()
-    val failedLines by viewModel.failedLines.collectAsStateWithLifecycle()
-    var password by remember { mutableStateOf(TextFieldValue()) }
-    var showImportSheet by remember { mutableStateOf(false) }
+    var showImportDialog by remember { mutableStateOf(false) }
     val padding = loginPadding()
 
-    val finishImport: (Boolean) -> Unit = { hadAccounts ->
-        appScope.launch {
-            if (hadAccounts) {
-                withContext(Dispatchers.Main) { navHostControllerWrapper.navController.navigate(Route.Applications.route) { popUpTo(0) } }
-            } else {
-                onOpenFirstAccount()
-            }
-            notificationSubscription.updateFilter()
-        }
-    }
-    val selectFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        showImportSheet = false
-        uri?.let { viewModel.import(it, password.text, finishImport) }
-    }
-
-    if (failedLines.isNotEmpty()) ImportErrorDialog(failedLines, onDismiss = viewModel::dismissImportError)
-    if (showImportSheet) {
-        ImportSheet(password, onPassword = { password = it }, onPickFile = { selectFileLauncher.launch("*/*") }, onDismiss = { showImportSheet = false })
+    if (showImportDialog) {
+        RecoverBackupDialog(
+            onDismiss = { showImportDialog = false },
+            onComplete = { hadAccounts, summary ->
+                showImportDialog = false
+                appScope.launch {
+                    if (hadAccounts) {
+                        withContext(Dispatchers.Main) {
+                            navHostControllerWrapper.navController.navigate(Route.Applications.route) { popUpTo(0) }
+                        }
+                    } else {
+                        onOpenFirstAccount(summary.restoredAppsNpubs.isNotEmpty())
+                    }
+                    notificationSubscription.updateFilter()
+                }
+            },
+        )
     }
 
     Scaffold(modifier) {
         Column(Modifier.fillMaxSize().padding(it).padding(horizontal = padding).padding(top = padding * 1.5f)) {
-            if (isLoading) {
-                CenterCircularProgressIndicator(modifier = Modifier.fillMaxSize(), text = progress)
-            } else {
-                MainPageContent(
-                    onAddKey = { navHostControllerWrapper.navController.navigate("loginPage") },
-                    onGenerateKey = { navHostControllerWrapper.navController.navigate("create") },
-                    onRecover = { showImportSheet = true },
-                    onBunkerProxy = { navHostControllerWrapper.navController.navigate("bunkerProxyLogin") },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ImportErrorDialog(failedLines: List<Int>, onDismiss: () -> Unit) {
-    AlertDialog(
-        modifier = Modifier.outlineIfAny(amoledBorder(), AlertDialogDefaults.shape),
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.recover_from_backup)) },
-        text = { Text(stringResource(Res.string.import_failed_for_accounts, failedLines.joinToString(", "))) },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.ok)) } },
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ImportSheet(
-    password: TextFieldValue,
-    onPassword: (TextFieldValue) -> Unit,
-    onPickFile: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    ModalBottomSheet(
-        modifier = Modifier.outlineIfAny(amoledBorder(), BottomSheetDefaults.ExpandedShape),
-        sheetState = rememberFullyExpandedSheetState(confirmValueChange = { it != SheetValue.PartiallyExpanded }),
-        onDismissRequest = onDismiss,
-    ) {
-        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1f)) {
-            Column(Modifier.padding(8.dp)) {
-                SecretField(
-                    value = password,
-                    onValueChange = onPassword,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = stringResource(Res.string.encryption_password),
-                    placeholder = stringResource(Res.string.enter_strong_password),
-                    imeAction = ImeAction.Next,
-                )
-                AmberButton(onClick = onPickFile, text = stringResource(Res.string.recover_from_backup))
-            }
+            MainPageContent(
+                onAddKey = { navHostControllerWrapper.navController.navigate("loginPage") },
+                onGenerateKey = { navHostControllerWrapper.navController.navigate("create") },
+                onRecover = { showImportDialog = true },
+                onBunkerProxy = { navHostControllerWrapper.navController.navigate("bunkerProxyLogin") },
+            )
         }
     }
 }

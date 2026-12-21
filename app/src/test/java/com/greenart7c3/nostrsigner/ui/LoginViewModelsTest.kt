@@ -1,17 +1,33 @@
 package com.greenart7c3.nostrsigner.ui
 
+import com.greenart7c3.nostrsigner.SavedAccounts
+import com.greenart7c3.nostrsigner.common.backup.BackupDecryptResult
+import com.greenart7c3.nostrsigner.common.backup.BackupFileFormat
+import com.greenart7c3.nostrsigner.common.backup.BackupInspectionResult
+import com.greenart7c3.nostrsigner.common.backup.DecryptedBackupAccount
+import com.greenart7c3.nostrsigner.common.backup.ParsedBackupFile
+import com.greenart7c3.nostrsigner.common.backup.ParsedBackupLine
+import com.greenart7c3.nostrsigner.commonsui.Res
+import com.greenart7c3.nostrsigner.commonsui.backup_accounts_found
+import com.greenart7c3.nostrsigner.commonsui.backup_error_empty
+import com.greenart7c3.nostrsigner.commonsui.backup_error_wrong_password
 import com.greenart7c3.nostrsigner.models.TorMode
+import com.greenart7c3.nostrsigner.service.AndroidFileInspectResult
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip06KeyDerivation.Nip06
+import com.vitorpamplona.quartz.nip19Bech32.toNpub
 import com.vitorpamplona.quartz.nip19Bech32.toNsec
 import com.vitorpamplona.quartz.nip49PrivKeyEnc.Nip49
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -69,31 +85,61 @@ class LoginViewModelsTest {
     private fun importViewModel() = AccountImportViewModel(mockk(relaxed = true), CoroutineScope(Dispatchers.Unconfined))
 
     @Test
-    fun `a clean import finishes at once`() {
-        var finished = false
-        importViewModel().onImportFinished(2, emptyList()) { finished = true }
-        assertTrue(finished)
+    fun `inspection populates parsed file on ready and reports errors cleanly`() {
+        val viewModel = importViewModel()
+        val parsed = ParsedBackupFile(BackupFileFormat.NCRYPTSEC, listOf(ParsedBackupLine(1, ncryptsec = "ncryptsec1abc")))
+
+        viewModel.applyInspection(AndroidFileInspectResult.Inspected("backup.jsonl", BackupInspectionResult.Ready(parsed)))
+        assertEquals(parsed, viewModel.parsedFile.value)
+        assertEquals(BackupUiText(Res.string.backup_accounts_found, listOf(1, "backup.jsonl")), viewModel.statusMessage.value)
+        assertNull(viewModel.errorMessage.value)
+
+        viewModel.reset()
+        viewModel.applyInspection(AndroidFileInspectResult.Inspected("empty.jsonl", BackupInspectionResult.Empty))
+        assertNull(viewModel.parsedFile.value)
+        assertEquals(BackupUiText(Res.string.backup_error_empty), viewModel.errorMessage.value)
     }
 
     @Test
-    fun `a partial import finishes once its error is dismissed`() {
-        val viewModel = importViewModel()
-        var finished = false
-        viewModel.onImportFinished(1, listOf(3)) { finished = true }
-        assertFalse(finished)
-        assertEquals(listOf(3), viewModel.failedLines.value)
+    fun `decrypt result exposes accounts for selective restore and wipes keys on reset`() {
+        mockkObject(SavedAccounts)
+        try {
+            every { SavedAccounts.all(any()) } returns emptyList()
+            val viewModel = importViewModel()
+            val secretCopy = keyPair.privKey!!.copyOf()
+            val decrypted = DecryptedBackupAccount(
+                npub = keyPair.pubKey.toNpub(),
+                hexKey = pubHex,
+                privKey = secretCopy,
+                name = "Alice",
+                picture = "",
+                signPolicy = 1,
+                didBackup = true,
+                seedWords = null,
+                applications = null,
+                appDecryptFailed = false,
+            )
 
-        viewModel.dismissImportError()
-        assertTrue(finished)
-        assertTrue(viewModel.failedLines.value.isEmpty())
+            viewModel.applyDecryptResult(BackupDecryptResult.Success(listOf(decrypted), failedLines = listOf(3)))
+
+            val items = viewModel.decryptedItems.value
+            assertNotNull(items)
+            assertEquals(1, items!!.size)
+            assertEquals(listOf(3), viewModel.partialFailedLines.value)
+
+            viewModel.reset()
+            assertNull(viewModel.decryptedItems.value)
+            assertTrue(secretCopy.all { it == 0.toByte() })
+        } finally {
+            unmockkObject(SavedAccounts)
+        }
     }
 
     @Test
-    fun `an import that restored nothing never finishes, so the user can retry from the first page`() {
+    fun `wrong password surfaces an error without populating accounts`() {
         val viewModel = importViewModel()
-        var finished = false
-        viewModel.onImportFinished(0, listOf(1, 2)) { finished = true }
-        viewModel.dismissImportError()
-        assertFalse(finished)
+        viewModel.applyDecryptResult(BackupDecryptResult.WrongPassword)
+        assertNull(viewModel.decryptedItems.value)
+        assertEquals(BackupUiText(Res.string.backup_error_wrong_password), viewModel.errorMessage.value)
     }
 }

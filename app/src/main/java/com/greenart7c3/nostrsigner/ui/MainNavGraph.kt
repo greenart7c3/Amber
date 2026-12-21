@@ -93,7 +93,7 @@ class IncomingRequests(
 
 internal fun NavGraphBuilder.loginDestinations(
     navController: NavHostControllerWrapper,
-    onOpenFirstAccount: suspend () -> Unit,
+    onOpenFirstAccount: suspend (Boolean) -> Unit,
     onCreate: suspend (ConnectionSetup, Set<String>, String) -> Unit,
     onLogin: suspend (KeyPair, ConnectionSetup) -> Unit,
     onProxyLogin: suspend (ProxyLoginData) -> Unit,

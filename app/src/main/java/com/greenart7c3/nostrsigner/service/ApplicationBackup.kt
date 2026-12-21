@@ -3,7 +3,16 @@ package com.greenart7c3.nostrsigner.service
 import com.greenart7c3.nostrsigner.Amber
 import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.BuildFlavorChecker
-import com.greenart7c3.nostrsigner.common.AmberJson
+import com.greenart7c3.nostrsigner.common.backup.BACKUP_D_TAG
+import com.greenart7c3.nostrsigner.common.backup.BACKUP_KIND
+import com.greenart7c3.nostrsigner.common.backup.BackupApplication
+import com.greenart7c3.nostrsigner.common.backup.BackupPayload
+import com.greenart7c3.nostrsigner.common.backup.BackupPermission
+import com.greenart7c3.nostrsigner.common.backup.backupKeyPair
+import com.greenart7c3.nostrsigner.common.backup.decryptBackupContent
+import com.greenart7c3.nostrsigner.common.backup.encryptBackupPayload
+import com.greenart7c3.nostrsigner.common.backup.isBackupApplicationExpired
+import com.greenart7c3.nostrsigner.common.backup.sanitizeBackupAppForRestore
 import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.data.RelayClient
@@ -13,10 +22,7 @@ import com.greenart7c3.nostrsigner.database.ApplicationEntity
 import com.greenart7c3.nostrsigner.database.ApplicationPermissionsEntity
 import com.greenart7c3.nostrsigner.database.ApplicationWithPermissions
 import com.greenart7c3.nostrsigner.models.Account
-import com.vitorpamplona.crypto.kdf.Hkdf
 import com.vitorpamplona.quartz.nip01Core.core.Event
-import com.vitorpamplona.quartz.nip01Core.core.toHexKey
-import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip01Core.crypto.verify
 import com.vitorpamplona.quartz.nip01Core.relay.client.NostrClient
 import com.vitorpamplona.quartz.nip01Core.relay.client.accessories.publishAndConfirm
@@ -28,68 +34,19 @@ import com.vitorpamplona.quartz.nip01Core.relay.filters.Filter
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.RelayUrlNormalizer
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
-import com.vitorpamplona.quartz.utils.Secp256k1Instance
 import com.vitorpamplona.quartz.utils.TimeUtils
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 
-private const val BACKUP_KIND = 30078
-private const val BACKUP_D_TAG = "amber-app-backup"
 private const val INBOX_KIND = 10002
 private val INBOX_FETCH_TIMEOUT = 10.seconds
 private val BACKUP_FETCH_TIMEOUT = 15.seconds
-private const val PAYLOAD_VERSION = 1
 
 private val AGGREGATOR_RELAY = RelayUrlNormalizer.normalizeOrNull("wss://aggr.nostr.land/")
 private val INBOX_FALLBACK_RELAYS = listOfNotNull(
     RelayUrlNormalizer.normalizeOrNull("wss://nos.lol/"),
-)
-
-private val BACKUP_KEY_SALT = "amber-app-backup-salt-v1".encodeToByteArray()
-private val BACKUP_KEY_INFO = "amber-app-backup-key".encodeToByteArray()
-private val backupHkdf = Hkdf()
-
-@Serializable
-data class BackupPermission(
-    val type: String,
-    val kind: Int?,
-    val acceptable: Boolean,
-    val rememberType: Int,
-    val acceptUntil: Long,
-    val rejectUntil: Long,
-    val relay: String = "",
-)
-
-@Serializable
-data class BackupApplication(
-    val key: String,
-    val name: String,
-    val relays: List<String>,
-    val url: String,
-    val icon: String,
-    val description: String,
-    val pubKey: String,
-    val isConnected: Boolean,
-    val secret: String,
-    val useSecret: Boolean,
-    val signPolicy: Int,
-    val closeApplication: Boolean,
-    val deleteAfter: Long,
-    val lastUsed: Long,
-    val localKey: String = "",
-    val notifyOnAutoSign: Boolean = true,
-    val permissions: List<BackupPermission>,
-)
-
-@Serializable
-data class BackupPayload(
-    @SerialName("v") val version: Int = PAYLOAD_VERSION,
-    @SerialName("ts") val timestamp: Long = TimeUtils.now(),
-    val applications: List<BackupApplication>,
 )
 
 sealed interface BackupFetchResult {
@@ -102,17 +59,6 @@ sealed interface RestoreResult {
     data class Success(val apps: Int, val permissions: Int) : RestoreResult
     data object NoBackupFound : RestoreResult
     data class Failed(val message: String) : RestoreResult
-}
-
-internal fun backupKeyPair(identityPrivKey: ByteArray): KeyPair {
-    val prk = backupHkdf.extract(identityPrivKey, BACKUP_KEY_SALT)
-    var counter = 1
-    while (true) {
-        val okm = backupHkdf.expand(prk, BACKUP_KEY_INFO + byteArrayOf(counter.toByte()), 32)
-        if (Secp256k1Instance.isPrivateKeyValid(okm)) return KeyPair(privKey = okm)
-        counter++
-        check(counter < 256) { "ApplicationBackup: could not derive a valid backup key" }
-    }
 }
 
 internal fun backupSigner(account: Account): NostrSignerInternal {
@@ -163,18 +109,24 @@ object ApplicationBackupPayloads {
         return BackupPayload(applications = backupApps)
     }
 
-    fun toJson(payload: BackupPayload): String = AmberJson.encode(payload)
+    fun toJson(payload: BackupPayload): String = BackupPayload.toJson(payload)
 
-    fun fromJson(json: String): BackupPayload = AmberJson.decode(json)
+    fun fromJson(json: String): BackupPayload = BackupPayload.fromJson(json)
 
-    internal suspend fun decryptContent(content: String, account: Account): String? = try {
-        val backupSigner = backupSigner(account)
-        backupSigner.nip44Decrypt(content, backupSigner.keyPair.pubKey.toHexKey())
-    } catch (e: Exception) {
-        if (e is CancellationException) throw e
-        if (e is SecurityException || e is IllegalStateException) throw e
-        AmberLog.e(Amber.TAG, "ApplicationBackup: failed to decrypt backup payload", e)
-        null
+    internal suspend fun encryptPayload(payload: BackupPayload, account: Account): String {
+        account.requirePrivateKeyAccess()
+        val identityPrivKey = checkNotNull(account.signer.keyPair.privKey) {
+            "ApplicationBackup: account has no private key"
+        }
+        return encryptBackupPayload(payload, identityPrivKey)
+    }
+
+    internal suspend fun decryptContent(content: String, account: Account): String? {
+        account.requirePrivateKeyAccess()
+        val identityPrivKey = checkNotNull(account.signer.keyPair.privKey) {
+            "ApplicationBackup: account has no private key"
+        }
+        return decryptBackupContent(content, identityPrivKey)
     }
 
     suspend fun decryptPayload(event: Event, account: Account): BackupPayload? {
@@ -280,9 +232,7 @@ object ApplicationBackup {
             AmberLog.d(Amber.TAG, "ApplicationBackup: no applications to backup for $npub, skipping")
             return true
         }
-        val json = ApplicationBackupPayloads.toJson(payload)
-        val backupSigner = backupSigner(account)
-        val encrypted = backupSigner.nip44Encrypt(json, backupSigner.keyPair.pubKey.toHexKey())
+        val encrypted = ApplicationBackupPayloads.encryptPayload(payload, account)
         val event = account.signSync<Event>(
             TimeUtils.now(),
             BACKUP_KIND,
@@ -353,14 +303,15 @@ object ApplicationBackup {
 }
 
 object ApplicationBackupRestore {
-    internal fun isExpired(app: BackupApplication, now: Long): Boolean = app.deleteAfter in 1..<now
+    internal fun isExpired(app: BackupApplication, now: Long): Boolean = isBackupApplicationExpired(app, now)
 
     suspend fun restoreFromPayload(npub: String, payload: BackupPayload, accountRepository: AccountRepository, relayClient: RelayClient): RestoreResult = try {
         val dao = accountRepository.daos(npub).permissionWriteDao
         var apps = 0
         var permissions = 0
         val now = TimeUtils.now()
-        payload.applications.filterNot { isExpired(it, now) }.forEach { backupApp ->
+        payload.applications.filterNot { isExpired(it, now) }.forEach { rawApp ->
+            val backupApp = sanitizeBackupAppForRestore(rawApp, ownerHexKey = rawApp.pubKey)
             val entity = ApplicationEntity(
                 key = backupApp.key,
                 name = backupApp.name,

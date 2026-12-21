@@ -47,6 +47,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.greenart7c3.nostrsigner.BuildFlavorChecker
 import com.greenart7c3.nostrsigner.DevicePreferences
+import com.greenart7c3.nostrsigner.common.backup.BackupApplication
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.allow
 import com.greenart7c3.nostrsigner.commonsui.deny
@@ -56,7 +57,6 @@ import com.greenart7c3.nostrsigner.data.RelayClient
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.models.IntentData
 import com.greenart7c3.nostrsigner.models.IntentResultType
-import com.greenart7c3.nostrsigner.service.BackupApplication
 import com.greenart7c3.nostrsigner.service.RestoreResult
 import com.greenart7c3.nostrsigner.service.crashreports.DisplayCrashMessages
 import com.greenart7c3.nostrsigner.ui.actions.AccountsBottomSheet
@@ -172,7 +172,7 @@ private fun NotificationPermissionPrompt() {
 }
 
 class LoginActions(
-    val onOpenFirstAccount: suspend () -> Unit,
+    val onOpenFirstAccount: suspend (Boolean) -> Unit,
     val onCreate: suspend (ConnectionSetup, Set<String>, String) -> Unit,
     val onLogin: suspend (KeyPair, ConnectionSetup) -> Unit,
     val onProxyLogin: suspend (ProxyLoginData) -> Unit,

@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.greenart7c3.nostrsigner.commonsui.Res
+import com.greenart7c3.nostrsigner.commonsui.applications_backup
 import com.greenart7c3.nostrsigner.commonsui.backup_keys
 import com.greenart7c3.nostrsigner.commonsui.cancel
 import com.greenart7c3.nostrsigner.commonsui.d_active
@@ -50,8 +51,10 @@ import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_failed
 import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_prompt_logout
 import com.greenart7c3.nostrsigner.commonsui.d_working
 import com.greenart7c3.nostrsigner.commonsui.d_wrong_passphrase
+import com.greenart7c3.nostrsigner.commonsui.export_encrypted_backup
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.name
+import com.greenart7c3.nostrsigner.commonsui.restore_from_backup
 import com.greenart7c3.nostrsigner.commonsui.save
 import com.greenart7c3.nostrsigner.desktop.Session
 import com.greenart7c3.nostrsigner.desktop.core.AccountRecord
@@ -139,6 +142,22 @@ internal fun ColumnScope.AccountsSection(
     }
     Spacer(Modifier.height(8.dp))
     AmberOutlinedButton(text = stringResource(Res.string.d_add_an_account), onClick = { Session.addingAccount.value = true })
+}
+
+@Composable
+internal fun BackupAndMigrationSection(
+    onExportBackup: () -> Unit,
+    onRestoreBackup: () -> Unit,
+    onApplicationsBackup: () -> Unit,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        AmberButton(text = stringResource(Res.string.export_encrypted_backup), onClick = onExportBackup)
+        AmberOutlinedButton(text = stringResource(Res.string.restore_from_backup), onClick = onRestoreBackup)
+        AmberOutlinedButton(text = stringResource(Res.string.applications_backup), onClick = onApplicationsBackup)
+    }
 }
 
 @Composable

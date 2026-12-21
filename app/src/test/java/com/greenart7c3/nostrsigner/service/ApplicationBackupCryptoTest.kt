@@ -1,6 +1,7 @@
 package com.greenart7c3.nostrsigner.service
 
 import com.greenart7c3.nostrsigner.AmberLog
+import com.greenart7c3.nostrsigner.common.backup.backupKeyPair
 import com.greenart7c3.nostrsigner.models.Account
 import com.vitorpamplona.quartz.experimental.decoupling.EncryptionKeyDerivation
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey

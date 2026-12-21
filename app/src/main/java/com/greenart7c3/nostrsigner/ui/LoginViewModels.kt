@@ -8,7 +8,31 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.greenart7c3.nostrsigner.AccountStorage
+import com.greenart7c3.nostrsigner.SavedAccounts
+import com.greenart7c3.nostrsigner.common.backup.BackupApplication
+import com.greenart7c3.nostrsigner.common.backup.BackupDecryptResult
+import com.greenart7c3.nostrsigner.common.backup.BackupInspectionResult
+import com.greenart7c3.nostrsigner.common.backup.DecryptedBackupAccount
+import com.greenart7c3.nostrsigner.common.backup.ParsedBackupFile
+import com.greenart7c3.nostrsigner.common.backup.decryptBackupFile
+import com.greenart7c3.nostrsigner.common.backup.isBackupApplicationExpired
+import com.greenart7c3.nostrsigner.commonsui.Res
+import com.greenart7c3.nostrsigner.commonsui.backup_accounts_found
+import com.greenart7c3.nostrsigner.commonsui.backup_decrypting
+import com.greenart7c3.nostrsigner.commonsui.backup_error_empty
+import com.greenart7c3.nostrsigner.commonsui.backup_error_invalid_format
+import com.greenart7c3.nostrsigner.commonsui.backup_error_read_failed
+import com.greenart7c3.nostrsigner.commonsui.backup_error_too_large
+import com.greenart7c3.nostrsigner.commonsui.backup_error_unsupported_version
+import com.greenart7c3.nostrsigner.commonsui.backup_error_wrong_password
+import com.greenart7c3.nostrsigner.commonsui.backup_partial_warning
+import com.greenart7c3.nostrsigner.commonsui.backup_restoring
+import com.greenart7c3.nostrsigner.data.AccountRepository
+import com.greenart7c3.nostrsigner.data.RelayClient
 import com.greenart7c3.nostrsigner.service.AccountExportService
+import com.greenart7c3.nostrsigner.service.AndroidFileInspectResult
+import com.greenart7c3.nostrsigner.service.AndroidRestoreSelection
+import com.greenart7c3.nostrsigner.service.AndroidRestoreSummary
 import com.vitorpamplona.crypto.random.RandomInstance
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip06KeyDerivation.Bip39Mnemonics
@@ -16,6 +40,7 @@ import com.vitorpamplona.quartz.nip06KeyDerivation.Nip06
 import com.vitorpamplona.quartz.nip19Bech32.bech32.bechToBytes
 import com.vitorpamplona.quartz.nip49PrivKeyEnc.Nip49
 import com.vitorpamplona.quartz.utils.Hex
+import com.vitorpamplona.quartz.utils.TimeUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +48,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.StringResource
 
 fun parseLoginKey(key: String, password: String, accountIndex: Long = 0): Pair<KeyPair?, String> = try {
     val keyPair = when {
@@ -125,6 +151,17 @@ class SignUpViewModel(
     }
 }
 
+data class BackupUiText(
+    val resource: StringResource,
+    val args: List<Any> = emptyList(),
+)
+
+data class AndroidAccountRestoreItem(
+    val decrypted: DecryptedBackupAccount,
+    val alreadyExists: Boolean,
+    val activeApps: List<BackupApplication>,
+)
+
 class AccountImportViewModel(
     private val appContext: Context,
     private val appScope: CoroutineScope,
@@ -132,43 +169,148 @@ class AccountImportViewModel(
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
-    private val _progress = MutableStateFlow("")
-    val progress: StateFlow<String> = _progress.asStateFlow()
+    private val _progress = MutableStateFlow<BackupUiText?>(null)
+    val progress: StateFlow<BackupUiText?> = _progress.asStateFlow()
 
-    private val _failedLines = MutableStateFlow<List<Int>>(emptyList())
-    val failedLines: StateFlow<List<Int>> = _failedLines.asStateFlow()
+    private val _statusMessage = MutableStateFlow<BackupUiText?>(null)
+    val statusMessage: StateFlow<BackupUiText?> = _statusMessage.asStateFlow()
 
-    private var finishAfterError: (() -> Unit)? = null
+    private val _errorMessage = MutableStateFlow<BackupUiText?>(null)
+    val errorMessage: StateFlow<BackupUiText?> = _errorMessage.asStateFlow()
 
-    fun import(uri: Uri, password: String, onImported: (hadAccounts: Boolean) -> Unit) {
+    private val _parsedFile = MutableStateFlow<ParsedBackupFile?>(null)
+    val parsedFile: StateFlow<ParsedBackupFile?> = _parsedFile.asStateFlow()
+
+    private val _decryptedItems = MutableStateFlow<List<AndroidAccountRestoreItem>?>(null)
+    val decryptedItems: StateFlow<List<AndroidAccountRestoreItem>?> = _decryptedItems.asStateFlow()
+
+    private val _partialFailedLines = MutableStateFlow<List<Int>>(emptyList())
+    val partialFailedLines: StateFlow<List<Int>> = _partialFailedLines.asStateFlow()
+
+    fun inspectUri(uri: Uri) {
+        clearDecrypted()
+        _parsedFile.value = null
+        _statusMessage.value = null
+        _errorMessage.value = null
+        _isLoading.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val inspected = AccountExportService.inspectBackupUri(appContext, uri)
+            applyInspection(inspected)
+            _isLoading.value = false
+        }
+    }
+
+    internal fun applyInspection(inspected: AndroidFileInspectResult) {
+        when (inspected) {
+            is AndroidFileInspectResult.ReadFailed -> {
+                _errorMessage.value = BackupUiText(Res.string.backup_error_read_failed, listOf(inspected.message))
+            }
+            is AndroidFileInspectResult.Inspected -> when (val result = inspected.result) {
+                is BackupInspectionResult.Ready -> {
+                    _parsedFile.value = result.parsed
+                    _statusMessage.value = BackupUiText(Res.string.backup_accounts_found, listOf(result.parsed.lines.size, inspected.displayName))
+                }
+                BackupInspectionResult.Empty -> _errorMessage.value = BackupUiText(Res.string.backup_error_empty)
+                is BackupInspectionResult.TooLarge -> _errorMessage.value = BackupUiText(Res.string.backup_error_too_large)
+                is BackupInspectionResult.UnsupportedVersion ->
+                    _errorMessage.value = BackupUiText(Res.string.backup_error_unsupported_version, listOf(result.version))
+                BackupInspectionResult.UnsupportedFormat -> _errorMessage.value = BackupUiText(Res.string.backup_error_invalid_format)
+            }
+        }
+    }
+
+    fun decrypt(password: String) {
+        val parsed = _parsedFile.value ?: return
+        _isLoading.value = true
+        _errorMessage.value = null
+        viewModelScope.launch(Dispatchers.Default) {
+            try {
+                val result = decryptBackupFile(parsed, password) { current, total ->
+                    _progress.value = BackupUiText(Res.string.backup_decrypting, listOf(current, total))
+                }
+                applyDecryptResult(result)
+            } finally {
+                _progress.value = null
+                _isLoading.value = false
+            }
+        }
+    }
+
+    internal fun applyDecryptResult(result: BackupDecryptResult) {
+        when (result) {
+            is BackupDecryptResult.Success -> {
+                clearDecrypted()
+                val now = TimeUtils.now()
+                val existingNpubs = SavedAccounts.all(appContext).mapTo(mutableSetOf()) { it.npub }
+                _decryptedItems.value = result.accounts.map { account ->
+                    val apps = account.applications?.applications.orEmpty().filterNot { isBackupApplicationExpired(it, now) }
+                    AndroidAccountRestoreItem(
+                        decrypted = account,
+                        alreadyExists = account.npub in existingNpubs,
+                        activeApps = apps,
+                    )
+                }
+                _partialFailedLines.value = result.failedLines
+            }
+            BackupDecryptResult.WrongPassword -> {
+                _errorMessage.value = BackupUiText(Res.string.backup_error_wrong_password)
+            }
+            is BackupDecryptResult.Failed -> {
+                _errorMessage.value = BackupUiText(Res.string.backup_partial_warning, listOf(result.failedLines.joinToString(", ")))
+            }
+        }
+    }
+
+    fun restore(
+        selections: List<AndroidRestoreSelection>,
+        accountRepository: AccountRepository,
+        relayClient: RelayClient,
+        onComplete: (hadAccounts: Boolean, summary: AndroidRestoreSummary) -> Unit,
+    ) {
+        if (selections.isEmpty()) return
+        _isLoading.value = true
+        _progress.value = BackupUiText(Res.string.backup_restoring)
         appScope.launch {
-            val hadAccounts = AccountStorage.all(appContext).isNotEmpty()
-            AccountExportService.importAccounts(
-                context = appContext,
-                scope = appScope,
-                uri = uri,
-                password = password,
-                onLoading = { _isLoading.value = it },
-                onText = { _progress.value = it },
-                onFinish = { importedCount, failedLines -> onImportFinished(importedCount, failedLines) { onImported(hadAccounts) } },
-            )
+            try {
+                val hadAccounts = AccountStorage.all(appContext).isNotEmpty()
+                val summary = AccountExportService.restoreSelectedAccounts(
+                    context = appContext,
+                    scope = appScope,
+                    selections = selections,
+                    accountRepository = accountRepository,
+                    relayClient = relayClient,
+                )
+                reset()
+                withContext(Dispatchers.Main) {
+                    onComplete(hadAccounts, summary)
+                }
+            } finally {
+                _progress.value = null
+                _isLoading.value = false
+            }
         }
     }
 
-    internal fun onImportFinished(importedCount: Int, failedLines: List<Int>, finish: () -> Unit) {
-        if (failedLines.isEmpty()) {
-            finish()
-        } else {
-            val someAccountsRestored = importedCount > 0
-            finishAfterError = finish.takeIf { someAccountsRestored }
-            _failedLines.value = failedLines
-        }
+    fun clearError() {
+        _errorMessage.value = null
     }
 
-    fun dismissImportError() {
-        _failedLines.value = emptyList()
-        finishAfterError?.invoke()
-        finishAfterError = null
+    fun clearDecrypted() {
+        _decryptedItems.value.orEmpty().forEach { it.decrypted.wipe() }
+        _decryptedItems.value = null
+        _partialFailedLines.value = emptyList()
+    }
+
+    fun reset() {
+        clearDecrypted()
+        _parsedFile.value = null
+        _statusMessage.value = null
+        _errorMessage.value = null
+        _progress.value = null
+    }
+
+    override fun onCleared() {
+        clearDecrypted()
     }
 
     companion object {

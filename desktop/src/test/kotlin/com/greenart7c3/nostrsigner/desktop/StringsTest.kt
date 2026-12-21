@@ -29,6 +29,38 @@ import com.greenart7c3.nostrsigner.commonsui.auto_signed_event_kind_count
 import com.greenart7c3.nostrsigner.commonsui.auto_signed_request
 import com.greenart7c3.nostrsigner.commonsui.auto_signed_request_count
 import com.greenart7c3.nostrsigner.commonsui.auto_signed_summary
+import com.greenart7c3.nostrsigner.commonsui.backup_account_already_exists
+import com.greenart7c3.nostrsigner.commonsui.backup_accounts_found
+import com.greenart7c3.nostrsigner.commonsui.backup_and_migration
+import com.greenart7c3.nostrsigner.commonsui.backup_app_already_exists
+import com.greenart7c3.nostrsigner.commonsui.backup_apps_decrypt_failed
+import com.greenart7c3.nostrsigner.commonsui.backup_check_relays_hint
+import com.greenart7c3.nostrsigner.commonsui.backup_checking_relays
+import com.greenart7c3.nostrsigner.commonsui.backup_confirm_sensitive_checkbox
+import com.greenart7c3.nostrsigner.commonsui.backup_decrypt_button
+import com.greenart7c3.nostrsigner.commonsui.backup_decrypting
+import com.greenart7c3.nostrsigner.commonsui.backup_error_empty
+import com.greenart7c3.nostrsigner.commonsui.backup_error_invalid_format
+import com.greenart7c3.nostrsigner.commonsui.backup_error_read_failed
+import com.greenart7c3.nostrsigner.commonsui.backup_error_too_large
+import com.greenart7c3.nostrsigner.commonsui.backup_error_unsupported_version
+import com.greenart7c3.nostrsigner.commonsui.backup_error_wrong_password
+import com.greenart7c3.nostrsigner.commonsui.backup_export_saved
+import com.greenart7c3.nostrsigner.commonsui.backup_export_verify_passphrase
+import com.greenart7c3.nostrsigner.commonsui.backup_has_recovery_phrase
+import com.greenart7c3.nostrsigner.commonsui.backup_include_applications
+import com.greenart7c3.nostrsigner.commonsui.backup_include_applications_desktop_note
+import com.greenart7c3.nostrsigner.commonsui.backup_partial_warning
+import com.greenart7c3.nostrsigner.commonsui.backup_restore_summary
+import com.greenart7c3.nostrsigner.commonsui.backup_restoring
+import com.greenart7c3.nostrsigner.commonsui.backup_select_accounts_and_apps
+import com.greenart7c3.nostrsigner.commonsui.backup_select_accounts_to_export
+import com.greenart7c3.nostrsigner.commonsui.backup_select_all
+import com.greenart7c3.nostrsigner.commonsui.backup_select_none
+import com.greenart7c3.nostrsigner.commonsui.backup_sensitive_permissions_warning
+import com.greenart7c3.nostrsigner.commonsui.backup_skipped_incompatible_apps
+import com.greenart7c3.nostrsigner.commonsui.backup_windows_hello_prompt_export
+import com.greenart7c3.nostrsigner.commonsui.choose_backup_file
 import com.greenart7c3.nostrsigner.commonsui.crash_report_send_prompt
 import com.greenart7c3.nostrsigner.commonsui.d_approve
 import com.greenart7c3.nostrsigner.commonsui.d_change_passphrase_disables_hello
@@ -60,6 +92,7 @@ import com.greenart7c3.nostrsigner.commonsui.event_kind_10008
 import com.greenart7c3.nostrsigner.commonsui.event_kind_10012
 import com.greenart7c3.nostrsigner.commonsui.event_kind_30443
 import com.greenart7c3.nostrsigner.commonsui.event_kind_5000_5999
+import com.greenart7c3.nostrsigner.commonsui.export_encrypted_backup
 import com.greenart7c3.nostrsigner.commonsui.export_failed
 import com.greenart7c3.nostrsigner.commonsui.formatAutoSignSummary
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
@@ -78,6 +111,7 @@ import com.greenart7c3.nostrsigner.commonsui.notify_on_auto_sign
 import com.greenart7c3.nostrsigner.commonsui.notify_on_auto_sign_description
 import com.greenart7c3.nostrsigner.commonsui.open_notification_settings
 import com.greenart7c3.nostrsigner.commonsui.read_your_public_key
+import com.greenart7c3.nostrsigner.commonsui.restore_from_backup
 import com.greenart7c3.nostrsigner.commonsui.switch_relays
 import com.greenart7c3.nostrsigner.commonsui.tor_connecting
 import com.greenart7c3.nostrsigner.commonsui.tor_starting
@@ -352,6 +386,49 @@ class StringsTest {
             val required = string(tag, Res.string.local_network_permission_required_message, "umbrel.local")
             assertTrue("local_network_permission_message missing host for $tag", rationale.contains("umbrel.local"))
             assertTrue("local_network_permission_required_message missing host for $tag", required.contains("umbrel.local"))
+        }
+    }
+
+    @Test
+    fun encryptedBackupAndMigrationStringsAreTranslatedInEveryLanguage() {
+        listOf(
+            Res.string.restore_from_backup,
+            Res.string.export_encrypted_backup,
+            Res.string.backup_and_migration,
+            Res.string.choose_backup_file,
+            Res.string.backup_decrypt_button,
+            Res.string.backup_include_applications,
+            Res.string.backup_include_applications_desktop_note,
+            Res.string.backup_select_accounts_to_export,
+            Res.string.backup_select_accounts_and_apps,
+            Res.string.backup_select_all,
+            Res.string.backup_select_none,
+            Res.string.backup_error_empty,
+            Res.string.backup_error_too_large,
+            Res.string.backup_error_invalid_format,
+            Res.string.backup_error_wrong_password,
+            Res.string.backup_apps_decrypt_failed,
+            Res.string.backup_account_already_exists,
+            Res.string.backup_app_already_exists,
+            Res.string.backup_has_recovery_phrase,
+            Res.string.backup_sensitive_permissions_warning,
+            Res.string.backup_confirm_sensitive_checkbox,
+            Res.string.backup_export_verify_passphrase,
+            Res.string.backup_windows_hello_prompt_export,
+            Res.string.backup_check_relays_hint,
+            Res.string.backup_restoring,
+            Res.string.backup_checking_relays,
+        ).forEach(::assertTranslatedEverywhere)
+
+        Strings.supportedLanguages.forEach { (tag, _) ->
+            assertTrue(string(tag, Res.string.backup_decrypting, 1, 3).contains("1"))
+            assertTrue(string(tag, Res.string.backup_accounts_found, 2, "backup.jsonl").contains("backup.jsonl"))
+            assertTrue(string(tag, Res.string.backup_error_unsupported_version, "2.0").contains("2.0"))
+            assertTrue(string(tag, Res.string.backup_error_read_failed, "IO").contains("IO"))
+            assertTrue(string(tag, Res.string.backup_partial_warning, "2, 4").contains("2, 4"))
+            assertTrue(string(tag, Res.string.backup_skipped_incompatible_apps, 3).contains("3"))
+            assertTrue(string(tag, Res.string.backup_restore_summary, 1, 2, 5).contains("5"))
+            assertTrue(string(tag, Res.string.backup_export_saved, 2).contains("2"))
         }
     }
 }

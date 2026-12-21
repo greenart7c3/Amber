@@ -12,6 +12,8 @@ import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.BuildFlavorChecker
 import com.greenart7c3.nostrsigner.LocalPreferences
 import com.greenart7c3.nostrsigner.SavedAccounts
+import com.greenart7c3.nostrsigner.common.backup.BackupApplication
+import com.greenart7c3.nostrsigner.common.backup.BackupPayload
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.data.RelayClient
 import com.greenart7c3.nostrsigner.data.SettingsStore
@@ -21,8 +23,6 @@ import com.greenart7c3.nostrsigner.models.TorMode
 import com.greenart7c3.nostrsigner.service.ApplicationBackup
 import com.greenart7c3.nostrsigner.service.ApplicationBackupPayloads
 import com.greenart7c3.nostrsigner.service.ApplicationBackupRestore
-import com.greenart7c3.nostrsigner.service.BackupApplication
-import com.greenart7c3.nostrsigner.service.BackupPayload
 import com.greenart7c3.nostrsigner.service.RestoreResult
 import com.greenart7c3.nostrsigner.service.TorManager
 import com.vitorpamplona.quartz.nip01Core.core.hexToByteArray
@@ -138,11 +138,13 @@ class AccountStateViewModel(
         tryLoginExistingAccount(route, npub)
     }
 
-    suspend fun openFirstImportedAccount() {
+    suspend fun openFirstImportedAccount(skipRelayRestore: Boolean = false) {
         val first = AccountStorage.all(appContext).firstOrNull() ?: return
         val account = AccountStorage.load(appContext, first.npub) ?: return
         startUI(account, null)
-        maybeOfferRestore(account)
+        if (!skipRelayRestore) {
+            maybeOfferRestore(account)
+        }
     }
 
     suspend fun startUI(

@@ -58,6 +58,7 @@ import com.greenart7c3.nostrsigner.commonsui.d_seed_words_desc
 import com.greenart7c3.nostrsigner.commonsui.d_tagline
 import com.greenart7c3.nostrsigner.commonsui.d_your_seed_words
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
+import com.greenart7c3.nostrsigner.commonsui.restore_from_backup
 import com.greenart7c3.nostrsigner.commonsui.show_seed_words
 import com.greenart7c3.nostrsigner.commonsui.warning
 import com.greenart7c3.nostrsigner.desktop.Session
@@ -107,15 +108,19 @@ fun LoginScreen(
 
                 AmberTabRow(
                     selectedTabIndex = tab,
-                    titles = listOf(stringResource(Res.string.d_add_a_key), stringResource(Res.string.d_create_a_new_key)),
+                    titles = listOf(
+                        stringResource(Res.string.d_add_a_key),
+                        stringResource(Res.string.d_create_a_new_key),
+                        stringResource(Res.string.restore_from_backup),
+                    ),
                     onSelect = { tab = it },
                 )
                 Spacer(Modifier.height(24.dp))
 
-                if (tab == 0) {
-                    ImportKeyPane(scope)
-                } else {
-                    NewKeyPane(scope)
+                when (tab) {
+                    0 -> ImportKeyPane(scope)
+                    1 -> NewKeyPane(scope)
+                    else -> RestoreBackupPane(setFirstAsCurrent = true)
                 }
 
                 if (hasAccounts) {

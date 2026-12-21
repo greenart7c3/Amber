@@ -13,13 +13,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,13 +40,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.greenart7c3.nostrsigner.AccountStorage
 import com.greenart7c3.nostrsigner.SavedAccounts
+import com.greenart7c3.nostrsigner.common.backup.BackupPasswordError
+import com.greenart7c3.nostrsigner.common.backup.backupFilename
+import com.greenart7c3.nostrsigner.common.backup.validateBackupPassword
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.accounts_to_export
+import com.greenart7c3.nostrsigner.commonsui.backup_include_applications
 import com.greenart7c3.nostrsigner.commonsui.cancel
 import com.greenart7c3.nostrsigner.commonsui.confirm_export_message
 import com.greenart7c3.nostrsigner.commonsui.confirm_export_title
@@ -62,9 +71,11 @@ import com.greenart7c3.nostrsigner.commonsui.password_is_required
 import com.greenart7c3.nostrsigner.commonsui.password_too_short
 import com.greenart7c3.nostrsigner.commonsui.passwords_do_not_match
 import com.greenart7c3.nostrsigner.commonsui.preparing_export
+import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.service.AccountExportService
 import com.greenart7c3.nostrsigner.service.Biometrics.authenticate
 import com.greenart7c3.nostrsigner.ui.CenterCircularProgressIndicator
+import com.greenart7c3.nostrsigner.ui.LocalAccountRepository
 import com.greenart7c3.nostrsigner.ui.LocalAppScope
 import com.greenart7c3.nostrsigner.ui.components.AmberButton
 import com.greenart7c3.nostrsigner.ui.components.MarkdownText
@@ -86,6 +97,7 @@ fun ExportAllAccountsScreen(
 ) {
     val context = LocalContext.current
     val appScope = LocalAppScope.current
+    val accountRepository = LocalAccountRepository.current
     val state = remember { ExportAllAccountsState() }
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -98,7 +110,7 @@ fun ExportAllAccountsScreen(
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream"),
     ) { uri ->
-        uri?.let { state.export(appScope, context, it) }
+        uri?.let { state.export(appScope, context, it, accountRepository) }
     }
 
     val keyguardLauncher =
@@ -135,7 +147,7 @@ fun ExportAllAccountsScreen(
             onConfirm = {
                 state.showConfirmationDialog = false
                 val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                exportLauncher.launch("amber_backup_$timestamp.jsonl")
+                exportLauncher.launch(backupFilename(timestamp))
             },
             onDismiss = { state.showConfirmationDialog = false },
         )
@@ -167,6 +179,7 @@ private class ExportAllAccountsState {
     var isLoading by mutableStateOf(false)
     var exportProgress by mutableStateOf("")
     var accountCount by mutableIntStateOf(0)
+    var includeApplications by mutableStateOf(true)
     var showConfirmationDialog by mutableStateOf(false)
     var password by mutableStateOf(TextFieldValue(""))
         private set
@@ -195,12 +208,20 @@ private class ExportAllAccountsState {
         scope: CoroutineScope,
         context: Context,
         uri: Uri,
+        accountRepository: AccountRepository,
     ) {
         scope.launch {
             isLoading = true
             exportProgress = getStringBlocking(Res.string.preparing_export)
 
-            val message = exportAccounts(context, uri, password.text, accountCount) { current, total ->
+            val message = exportAccounts(
+                context = context,
+                uri = uri,
+                password = password.text,
+                accountCount = accountCount,
+                accountRepository = accountRepository,
+                includeApplications = includeApplications,
+            ) { current, total ->
                 exportProgress = getStringBlocking(Res.string.exporting_accounts_progress, current, total)
             }
 
@@ -216,11 +237,11 @@ private class ExportAllAccountsState {
 internal fun exportPasswordError(
     password: String,
     confirmation: String,
-): StringResource? = when {
-    password.isBlank() -> Res.string.password_is_required
-    password.length < 8 -> Res.string.password_too_short
-    password != confirmation -> Res.string.passwords_do_not_match
-    else -> null
+): StringResource? = when (validateBackupPassword(password, confirmation)) {
+    BackupPasswordError.REQUIRED -> Res.string.password_is_required
+    BackupPasswordError.TOO_SHORT -> Res.string.password_too_short
+    BackupPasswordError.MISMATCH -> Res.string.passwords_do_not_match
+    null -> null
 }
 
 private suspend fun exportAccounts(
@@ -228,11 +249,15 @@ private suspend fun exportAccounts(
     uri: Uri,
     password: String,
     accountCount: Int,
+    accountRepository: AccountRepository,
+    includeApplications: Boolean,
     onProgress: (current: Int, total: Int) -> Unit,
 ): String {
     val result = AccountExportService.exportAllAccountsEncrypted(
         context = context,
         password = password,
+        accountRepository = accountRepository,
+        includeApplications = includeApplications,
         onProgress = onProgress,
     )
     val encryptedData = result.getOrElse { e ->
@@ -281,6 +306,23 @@ private fun ColumnScope.ExportForm(
         errorMessage = state.errorMessage,
         onDone = onDone,
     )
+
+    Spacer(modifier = Modifier.height(16.dp))
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(
+                value = state.includeApplications,
+                role = Role.Checkbox,
+                onValueChange = { state.includeApplications = it },
+            ),
+    ) {
+        Checkbox(checked = state.includeApplications, onCheckedChange = null)
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(text = stringResource(Res.string.backup_include_applications))
+    }
 
     Spacer(modifier = Modifier.weight(1f))
 

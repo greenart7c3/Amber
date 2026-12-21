@@ -2,104 +2,158 @@ package com.greenart7c3.nostrsigner.service
 
 import android.content.Context
 import android.net.Uri
-import android.widget.Toast
-import com.anggrayudi.storage.extension.toDocumentFile
-import com.anggrayudi.storage.file.openInputStream
+import android.provider.OpenableColumns
 import com.greenart7c3.nostrsigner.AccountStorage
 import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.SavedAccounts
+import com.greenart7c3.nostrsigner.common.backup.AccountExportData
+import com.greenart7c3.nostrsigner.common.backup.BackupApplication
+import com.greenart7c3.nostrsigner.common.backup.BackupInspectionResult
+import com.greenart7c3.nostrsigner.common.backup.BackupPayload
+import com.greenart7c3.nostrsigner.common.backup.DecryptedBackupAccount
+import com.greenart7c3.nostrsigner.common.backup.MAX_BACKUP_FILE_BYTES
+import com.greenart7c3.nostrsigner.common.backup.inspectBackupFile
+import com.greenart7c3.nostrsigner.common.backup.isBackupApplicationExpired
+import com.greenart7c3.nostrsigner.common.backup.isValidRecoveryPhrase
+import com.greenart7c3.nostrsigner.common.backup.recoveryPhraseMatchesKey
+import com.greenart7c3.nostrsigner.common.backup.sanitizeBackupAppForRestore
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.importing_account
+import com.greenart7c3.nostrsigner.data.AccountRepository
+import com.greenart7c3.nostrsigner.data.RelayClient
 import com.greenart7c3.nostrsigner.models.Account
-import com.greenart7c3.nostrsigner.models.AccountExportData
 import com.vitorpamplona.quartz.nip01Core.core.hexToByteArray
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip01Core.crypto.Nip01Crypto
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
-import com.vitorpamplona.quartz.nip06KeyDerivation.Nip06
 import com.vitorpamplona.quartz.nip19Bech32.toNpub
 import com.vitorpamplona.quartz.nip49PrivKeyEnc.Nip49
 import com.vitorpamplona.quartz.utils.Hex
+import com.vitorpamplona.quartz.utils.TimeUtils
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+sealed interface AndroidFileInspectResult {
+    data class Inspected(val displayName: String, val result: BackupInspectionResult) : AndroidFileInspectResult
+    data class ReadFailed(val message: String) : AndroidFileInspectResult
+}
+
+data class AndroidRestoreSelection(
+    val account: DecryptedBackupAccount,
+    val applications: List<BackupApplication>,
+)
+
+data class AndroidRestoreSummary(
+    val accountsRestored: Int,
+    val applicationsRestored: Int,
+    val permissionsRestored: Int,
+    val restoredAppsNpubs: Set<String>,
+)
+
 object AccountExportService {
-    suspend fun importAccounts(
-        context: Context,
-        scope: CoroutineScope,
-        uri: Uri,
-        password: String,
-        onLoading: (isLoading: Boolean) -> Unit,
-        onText: (text: String) -> Unit,
-        onFinish: (importedCount: Int, failedLines: List<Int>) -> Unit,
-    ) {
-        onLoading(true)
-        try {
-            val file = uri.toDocumentFile(context) ?: return
-            val name = file.name
-            if (name?.endsWith(".jsonl") == false) {
-                scope.launch(Dispatchers.Main) {
-                    Toast.makeText(context, "File is not a Amber backup", Toast.LENGTH_LONG).show()
-                }
-                return
-            }
-
-            if (file.isFile) {
-                file.openInputStream(context).use { oi ->
-                    oi?.bufferedReader().use { reader ->
-                        var importedCount = 0
-                        val failedLines = mutableListOf<Int>()
-                        reader?.readLines()?.forEachIndexed { index, line ->
-                            try {
-                                onText(getStringBlocking(Res.string.importing_account, index + 1))
-
-                                val accountData = AccountExportData.fromJson(line)
-                                val privKey = Nip49().decrypt(accountData.nsec, password)
-                                val hexKey = Nip01Crypto.pubKeyCreate(Hex.decode(privKey))
-                                val account = Account(
-                                    name = MutableStateFlow(accountData.name),
-                                    picture = MutableStateFlow(accountData.picture ?: ""),
-                                    signPolicy = accountData.signPolicy,
-                                    didBackup = accountData.didBackup,
-                                    signer = NostrSignerInternal(KeyPair(privKey.hexToByteArray())),
-                                    scope = scope,
-                                    appContext = context,
-                                )
-                                logStaleBackupNpubButTrustTheDecryptedKey(accountData, account)
-                                val seedWords = decryptExportedSeedWords(account, accountData.seedWords, privKey)
-                                SavedAccounts.switchTo(context, account.npub)
-                                AccountStorage.login(context, account, hexKey.toHexKey(), privKey, seedWords)
-                                importedCount++
-                            } catch (e: Exception) {
-                                if (e is CancellationException) throw e
-
-                                AmberLog.e("Amber", "Error importing account", e)
-                                failedLines.add(index + 1)
-                            }
-                        }
-                        onFinish(importedCount, failedLines)
+    fun inspectBackupUri(context: Context, uri: Uri): AndroidFileInspectResult {
+        val displayName = resolveDisplayName(context, uri)
+        return try {
+            val stream = context.contentResolver.openInputStream(uri)
+                ?: return AndroidFileInspectResult.ReadFailed("Could not open file")
+            stream.use { input ->
+                val out = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > MAX_BACKUP_FILE_BYTES) {
+                        return AndroidFileInspectResult.Inspected(
+                            displayName,
+                            BackupInspectionResult.TooLarge(total, MAX_BACKUP_FILE_BYTES),
+                        )
                     }
+                    out.write(buffer, 0, read)
                 }
+                val content = out.toString(Charsets.UTF_8.name())
+                AndroidFileInspectResult.Inspected(displayName, inspectBackupFile(content, total))
             }
-        } finally {
-            onText("")
-            onLoading(false)
+        } catch (e: Exception) {
+            AmberLog.e("Amber", "Failed to inspect backup file", e)
+            AndroidFileInspectResult.ReadFailed(e.message ?: "Unknown error")
         }
     }
 
-    private fun logStaleBackupNpubButTrustTheDecryptedKey(accountData: AccountExportData, account: Account) {
-        if (accountData.npub != account.npub) {
-            AmberLog.e(
-                "Amber",
-                "Backup metadata npub ${accountData.npub} does not match the restored key ${account.npub}; trusting the key",
+    private fun resolveDisplayName(context: Context, uri: Uri): String {
+        val queried = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull()
+        return queried?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment.orEmpty().ifBlank { "backup" }
+    }
+
+    suspend fun restoreSelectedAccounts(
+        context: Context,
+        scope: CoroutineScope,
+        selections: List<AndroidRestoreSelection>,
+        accountRepository: AccountRepository,
+        relayClient: RelayClient,
+    ): AndroidRestoreSummary = withContext(Dispatchers.IO) {
+        var accountsRestored = 0
+        var appsRestored = 0
+        var permissionsRestored = 0
+        val restoredAppsNpubs = mutableSetOf<String>()
+
+        selections.forEach { selection ->
+            val decrypted = selection.account
+            val privKeyBytes = decrypted.privKeyCopy()
+            val privKeyHex = try {
+                privKeyBytes.toHexKey()
+            } finally {
+                decrypted.wipe()
+            }
+            if (decrypted.npubMismatchedMetadata) {
+                AmberLog.e("Amber", "Backup metadata npub did not match the restored key ${decrypted.npub}; trusting the key")
+            }
+            val account = Account(
+                name = MutableStateFlow(decrypted.name),
+                picture = MutableStateFlow(decrypted.picture),
+                signPolicy = decrypted.signPolicy,
+                didBackup = decrypted.didBackup,
+                signer = NostrSignerInternal(KeyPair(privKeyBytes)),
+                scope = scope,
+                appContext = context,
             )
+            SavedAccounts.switchTo(context, account.npub)
+            AccountStorage.login(context, account, decrypted.hexKey, privKeyHex, decrypted.seedWords)
+            accountsRestored++
+
+            if (selection.applications.isNotEmpty()) {
+                val sanitized = selection.applications.map { sanitizeBackupAppForRestore(it, account.hexKey) }
+                val restoreResult = ApplicationBackupRestore.restoreFromPayload(
+                    npub = account.npub,
+                    payload = BackupPayload(applications = sanitized),
+                    accountRepository = accountRepository,
+                    relayClient = relayClient,
+                )
+                if (restoreResult is RestoreResult.Success) {
+                    appsRestored += restoreResult.apps
+                    permissionsRestored += restoreResult.permissions
+                    restoredAppsNpubs.add(account.npub)
+                }
+            }
         }
+
+        AndroidRestoreSummary(
+            accountsRestored = accountsRestored,
+            applicationsRestored = appsRestored,
+            permissionsRestored = permissionsRestored,
+            restoredAppsNpubs = restoredAppsNpubs,
+        )
     }
 
     internal suspend fun decryptExportedSeedWords(
@@ -116,20 +170,16 @@ object AccountExportService {
             AmberLog.e("Amber", "Backup seed words could not be decrypted; importing the account without them", e)
             return null
         }
-        if (!isRecoveryPhraseNotLegacyCiphertext(seedWords)) {
+        if (!isValidRecoveryPhrase(seedWords)) {
             AmberLog.e("Amber", "Backup seed words are not a valid mnemonic; importing the account without them")
             return null
         }
-        if (expectedPrivKeyHex != null && !recoversThisAccountsKey(seedWords, expectedPrivKeyHex)) {
+        if (expectedPrivKeyHex != null && !recoveryPhraseMatchesKey(seedWords, expectedPrivKeyHex)) {
             AmberLog.e("Amber", "Backup seed words derive a different key; importing the account without them")
             return null
         }
         return seedWords
     }
-
-    private fun isRecoveryPhraseNotLegacyCiphertext(seedWords: String): Boolean = Nip06().isValidMnemonic(seedWords)
-
-    private fun recoversThisAccountsKey(seedWords: String, expectedPrivKeyHex: String): Boolean = Nip06().privateKeyFromMnemonic(seedWords).toHexKey().equals(expectedPrivKeyHex, ignoreCase = true)
 
     suspend fun exportPerAccountNcryptsec(
         context: Context,
@@ -197,6 +247,8 @@ object AccountExportService {
     suspend fun exportAllAccountsEncrypted(
         context: Context,
         password: String,
+        accountRepository: AccountRepository? = null,
+        includeApplications: Boolean = false,
         onProgress: (current: Int, total: Int) -> Unit = { _, _ -> },
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
@@ -207,28 +259,46 @@ object AccountExportService {
                 return@withContext Result.failure(Exception("No accounts to export"))
             }
 
-            var data = ""
+            val data = StringBuilder()
             accountInfos.forEachIndexed { index, accountInfo ->
                 onProgress(index + 1, totalAccounts)
 
                 val account = AccountStorage.load(context, accountInfo.npub)
                 if (account != null && !account.isProxy) {
-                    val exportData = accountToExportData(account, password)
-                    data += "${AccountExportData.toJson(exportData)}\n"
+                    val exportData = accountToExportData(account, password, accountRepository, includeApplications)
+                    data.append(AccountExportData.toJson(exportData)).append('\n')
                 }
             }
 
-            Result.success(data)
+            Result.success(data.toString())
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             Result.failure(e)
         }
     }
 
-    private suspend fun accountToExportData(account: Account, password: String): AccountExportData {
+    private suspend fun accountToExportData(
+        account: Account,
+        password: String,
+        accountRepository: AccountRepository?,
+        includeApplications: Boolean,
+    ): AccountExportData {
         val storedSeedWords = account.keyExport.seedWords()
-        val seedWords = if (storedSeedWords.isNotBlank() && isRecoveryPhraseNotLegacyCiphertext(storedSeedWords)) storedSeedWords else ""
-        val encrypedSeedWords = if (seedWords.isNotBlank()) account.crypto.nip44Encrypt(seedWords, account.hexKey) else ""
+        val seedWords = if (storedSeedWords.isNotBlank() && isValidRecoveryPhrase(storedSeedWords)) storedSeedWords else ""
+        val encryptedSeedWords = if (seedWords.isNotBlank()) account.crypto.nip44Encrypt(seedWords, account.hexKey) else ""
         val encryptedNsec = account.keyExport.nip49Encrypt(password)
+        val encryptedApplications = if (includeApplications && accountRepository != null) {
+            val now = TimeUtils.now()
+            val payload = ApplicationBackupPayloads.buildPayload(account, accountRepository.daos(account.npub))
+            val activeApps = payload.applications.filterNot { isBackupApplicationExpired(it, now) }
+            if (activeApps.isNotEmpty()) {
+                ApplicationBackupPayloads.encryptPayload(payload.copy(applications = activeApps), account)
+            } else {
+                null
+            }
+        } else {
+            null
+        }
 
         return AccountExportData(
             npub = account.npub,
@@ -237,7 +307,8 @@ object AccountExportService {
             signPolicy = account.signPolicy,
             picture = account.picture.value,
             didBackup = account.didBackup,
-            seedWords = encrypedSeedWords,
+            seedWords = encryptedSeedWords,
+            applications = encryptedApplications,
         )
     }
 }

@@ -1,13 +1,13 @@
 package com.greenart7c3.nostrsigner
 
 import com.greenart7c3.nostrsigner.common.AmberJson
+import com.greenart7c3.nostrsigner.common.backup.AccountExportData
+import com.greenart7c3.nostrsigner.common.backup.BackupApplication
+import com.greenart7c3.nostrsigner.common.backup.BackupPayload
+import com.greenart7c3.nostrsigner.common.backup.BackupPermission
 import com.greenart7c3.nostrsigner.commonsui.Permission
-import com.greenart7c3.nostrsigner.models.AccountExportData
 import com.greenart7c3.nostrsigner.models.Result
 import com.greenart7c3.nostrsigner.service.ApplicationBackupPayloads
-import com.greenart7c3.nostrsigner.service.BackupApplication
-import com.greenart7c3.nostrsigner.service.BackupPayload
-import com.greenart7c3.nostrsigner.service.BackupPermission
 import com.greenart7c3.nostrsigner.service.model.AmberEvent
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -69,6 +69,14 @@ class JsonFormatCompatibilityTest {
     fun anExportWithoutAPictureFieldStillReads() {
         val withoutPicture = exportJson.replace(""""picture":null,""", "")
         assertEquals(export, AccountExportData.fromJson(withoutPicture))
+    }
+
+    @Test
+    fun anExportWithEmbeddedApplicationsWritesAndReadsBackwardsCompatibly() {
+        val withApps = export.copy(applications = "encrypted-apps-payload")
+        val expectedWithApps = exportJson.removeSuffix("}") + ""","applications":"encrypted-apps-payload"}"""
+        assertEquals(expectedWithApps, AccountExportData.toJson(withApps))
+        assertEquals(withApps, AccountExportData.fromJson(expectedWithApps))
     }
 
     @Test

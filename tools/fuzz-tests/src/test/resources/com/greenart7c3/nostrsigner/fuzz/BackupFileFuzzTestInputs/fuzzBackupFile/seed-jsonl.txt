@@ -1,0 +1,1 @@
+{"version":"1.0","exportDate":1700000000,"npub":"npub1x","name":"Alice","nsec":"ncryptsec1example","seedWords":"","signPolicy":1,"picture":null,"didBackup":true}

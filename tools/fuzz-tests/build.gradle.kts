@@ -61,6 +61,7 @@ val fuzzTargets = listOf(
     "CliConnectionStore" to "com.greenart7c3.nostrsigner.fuzz.CliInputFuzzTest.fuzzConnectionStore",
     "CliArgs" to "com.greenart7c3.nostrsigner.fuzz.CliArgsAndPermissionFuzzTest.fuzzCliArgs",
     "PermissionJson" to "com.greenart7c3.nostrsigner.fuzz.CliArgsAndPermissionFuzzTest.fuzzPermissionJson",
+    "BackupFile" to "com.greenart7c3.nostrsigner.fuzz.BackupFileFuzzTest.fuzzBackupFile",
 )
 
 fun Test.configureIsolatedTestHome(dirName: String) {

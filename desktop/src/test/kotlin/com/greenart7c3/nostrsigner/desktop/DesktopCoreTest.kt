@@ -11,6 +11,7 @@ import com.greenart7c3.nostrsigner.desktop.core.AppPermissionRecord
 import com.greenart7c3.nostrsigner.desktop.core.AppRecord
 import com.greenart7c3.nostrsigner.desktop.core.AppWithPermissions
 import com.greenart7c3.nostrsigner.desktop.core.BunkerRelays
+import com.greenart7c3.nostrsigner.desktop.core.CrashReporter
 import com.greenart7c3.nostrsigner.desktop.core.DesktopAccount
 import com.greenart7c3.nostrsigner.desktop.core.DesktopKeyStore
 import com.greenart7c3.nostrsigner.desktop.core.DesktopSettings
@@ -77,14 +78,38 @@ class DesktopCoreTest {
         assertEquals(
             "must match defaultAppRelays in the Android AmberSettings.kt",
             listOf(
-                "wss://auth.nostr1.com/",
                 "wss://bucket.coracle.social/",
                 "wss://nrs.primal.net/",
                 "wss://relay.nip46.com/",
             ),
             DesktopSettings().defaultRelays,
         )
-        assertEquals(4, DesktopSettings().normalizedDefaultRelays().size)
+        assertEquals(3, DesktopSettings().normalizedDefaultRelays().size)
+    }
+
+    @Test
+    fun crashReporterFiltersPrivateAndDisallowedOnionRelays() {
+        assertTrue(CrashReporter.isAllowedDeveloperRelay(NormalizedRelayUrl("wss://inbox.example.com/"), allowOnion = false))
+        assertFalse(CrashReporter.isAllowedDeveloperRelay(NormalizedRelayUrl("ws://127.0.0.1:7777/"), allowOnion = true))
+        assertFalse(CrashReporter.isAllowedDeveloperRelay(NormalizedRelayUrl("ws://192.168.1.5:7777/"), allowOnion = true))
+        assertFalse(CrashReporter.isAllowedDeveloperRelay(NormalizedRelayUrl("ws://example.onion/"), allowOnion = false))
+        assertTrue(CrashReporter.isAllowedDeveloperRelay(NormalizedRelayUrl("ws://example.onion/"), allowOnion = true))
+
+        val local = NormalizedRelayUrl("ws://127.0.0.1:4869/")
+        val onion = NormalizedRelayUrl("ws://indexer.onion/")
+        val clearnet = NormalizedRelayUrl("wss://purplepag.es/")
+        assertEquals(
+            setOf(local, clearnet),
+            CrashReporter.discoveryRelaysFor(listOf(local, onion, clearnet), allowOnion = false),
+        )
+        assertEquals(
+            setOf(local, onion, clearnet),
+            CrashReporter.discoveryRelaysFor(listOf(local, onion, clearnet), allowOnion = true),
+        )
+        assertEquals(
+            DesktopSettings().normalizedProfileRelays().toSet(),
+            CrashReporter.discoveryRelaysFor(listOf(onion), allowOnion = false),
+        )
     }
 
     @Test

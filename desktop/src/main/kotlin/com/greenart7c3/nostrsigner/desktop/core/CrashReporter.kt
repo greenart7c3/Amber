@@ -1,8 +1,15 @@
 package com.greenart7c3.nostrsigner.desktop.core
 
 import com.greenart7c3.nostrsigner.common.CrashReports
+import com.greenart7c3.nostrsigner.common.PrivateHosts
+import com.greenart7c3.nostrsigner.common.resolveDmInboxRelays
+import com.greenart7c3.nostrsigner.common.wrapsForRecipient
+import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
+import com.vitorpamplona.quartz.nip01Core.relay.client.NostrClient
+import com.vitorpamplona.quartz.nip01Core.relay.client.accessories.fetchAll
 import com.vitorpamplona.quartz.nip01Core.relay.client.accessories.publishAndConfirm
+import com.vitorpamplona.quartz.nip01Core.relay.filters.Filter
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.nip01Core.tags.people.PTag
@@ -13,15 +20,23 @@ import com.vitorpamplona.quartz.utils.TimeUtils
 import java.io.File
 import java.util.Collections
 import java.util.IdentityHashMap
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 
 object CrashReporter {
     const val DEVELOPER_HEX_KEY = "7579076d9aff0a4cfdefa7e2045f2486c7e5d8bc63bfc6b45397233e1bbfcb19"
-    private val REPORT_RELAYS = setOf(
-        NormalizedRelayUrl(url = "wss://inbox.nostr.wine"),
-        NormalizedRelayUrl(url = "wss://nostr.land"),
-    )
     private const val THIRTY_DAYS_SECONDS = 30L * 86_400
+    private const val FETCH_TIMEOUT_MS = 10_000L
+    private const val TOR_FETCH_TIMEOUT_MS = 30_000L
+    private const val PUBLISH_TIMEOUT_SECONDS = 15L
+    private const val TOR_PUBLISH_TIMEOUT_SECONDS = 60L
 
     private val file: File get() = File(AppDirs.dataDir, "crash.trace")
 
@@ -75,20 +90,96 @@ object CrashReporter {
             expiration(TimeUtils.now() + THIRTY_DAYS_SECONDS)
         }
         val signer = if (anonymous) NostrSignerInternal(KeyPair()) else account.signer
-        val wraps = NIP17Factory().createMessageNIP17(template, signer).wraps
-            .filter { !anonymous || it.recipientPubKey() == DEVELOPER_HEX_KEY }
-        val client = AmberDesktop.newClient()
+        val wraps = wrapsForRecipient(
+            NIP17Factory().createMessageNIP17(template, signer).wraps,
+            DEVELOPER_HEX_KEY,
+        )
+        val clientScope = CoroutineScope(
+            AmberDesktop.applicationIOScope.coroutineContext +
+                SupervisorJob(AmberDesktop.applicationIOScope.coroutineContext[Job]),
+        )
+        val client = AmberDesktop.newClient(clientScope)
         return try {
             client.connect()
-            val accepted = wraps.map { client.publishAndConfirm(it, REPORT_RELAYS, untilFirstAccept = true) }.any { it }
+            val relays = resolveDeveloperRelays(client)
+            if (relays.isEmpty()) {
+                AmberLogger.e("CrashReporter", "Could not resolve developer DM inbox relays")
+                return false
+            }
+            val publishTimeoutSeconds =
+                if (SettingsStore.settings.value.torMode != TorMode.DISABLED) {
+                    TOR_PUBLISH_TIMEOUT_SECONDS
+                } else {
+                    PUBLISH_TIMEOUT_SECONDS
+                }
+            val accepted = wraps
+                .map {
+                    client.publishAndConfirm(
+                        event = it,
+                        relayList = relays,
+                        timeoutInSeconds = publishTimeoutSeconds,
+                        untilFirstAccept = true,
+                    )
+                }
+                .any { it }
             if (accepted) dismiss()
             accepted
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AmberLogger.e("CrashReporter", "Failed to send the crash report", e)
             false
         } finally {
             client.close()
+            clientScope.cancel()
         }
+    }
+
+    internal fun isAllowedDeveloperRelay(url: NormalizedRelayUrl, allowOnion: Boolean): Boolean {
+        val host = LocalRelays.hostOf(url.url) ?: return false
+        if (PrivateHosts.isLocalOrPrivateHost(host)) return false
+        if (!allowOnion && PrivateHosts.isOnionHost(host)) return false
+        return true
+    }
+
+    internal fun discoveryRelaysFor(
+        configured: List<NormalizedRelayUrl>,
+        allowOnion: Boolean,
+    ): Set<NormalizedRelayUrl> = configured
+        .filter { allowOnion || !LocalRelays.isOnion(it.url) }
+        .ifEmpty { DesktopSettings().normalizedProfileRelays() }
+        .toSet()
+
+    private suspend fun resolveDeveloperRelays(client: NostrClient): Set<NormalizedRelayUrl> {
+        val settings = SettingsStore.settings.value
+        val allowOnion = settings.torMode != TorMode.DISABLED
+        val discoveryRelays = discoveryRelaysFor(settings.normalizedProfileRelays(), allowOnion)
+        val timeoutMs = if (allowOnion) TOR_FETCH_TIMEOUT_MS else FETCH_TIMEOUT_MS
+        return resolveDmInboxRelays(
+            pubKey = DEVELOPER_HEX_KEY,
+            discoveryRelays = discoveryRelays,
+            isAllowedUrl = { isAllowedDeveloperRelay(it, allowOnion) },
+            fetch = { relays, filter -> fetchEventsFromRelays(client, relays, filter, timeoutMs) },
+        )
+    }
+
+    private suspend fun fetchEventsFromRelays(
+        client: NostrClient,
+        relays: Set<NormalizedRelayUrl>,
+        filter: Filter,
+        timeoutMs: Long,
+    ): List<Event> = coroutineScope {
+        relays.map { relay ->
+            async {
+                try {
+                    client.fetchAll(relay, listOf(filter), timeoutMs)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }
+        }.awaitAll().flatten()
     }
 }
 

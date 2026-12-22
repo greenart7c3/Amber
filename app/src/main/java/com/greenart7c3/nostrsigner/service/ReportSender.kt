@@ -22,13 +22,23 @@ package com.greenart7c3.nostrsigner.service
 
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import androidx.core.net.toUri
 import com.greenart7c3.nostrsigner.Amber
 import com.greenart7c3.nostrsigner.BuildFlavorChecker
+import com.greenart7c3.nostrsigner.common.PrivateHosts
+import com.greenart7c3.nostrsigner.common.resolveDmInboxRelays
+import com.greenart7c3.nostrsigner.common.wrapsForRecipient
 import com.greenart7c3.nostrsigner.data.RelayClient
+import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.models.Account
+import com.greenart7c3.nostrsigner.models.defaultIndexerRelays
+import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip01Core.relay.client.NostrClient
+import com.vitorpamplona.quartz.nip01Core.relay.client.accessories.fetchAll
+import com.vitorpamplona.quartz.nip01Core.relay.client.accessories.publishAndConfirm
+import com.vitorpamplona.quartz.nip01Core.relay.filters.Filter
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.nip01Core.signers.EventTemplate
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
@@ -39,15 +49,27 @@ import com.vitorpamplona.quartz.nip19Bech32.toNpub
 import com.vitorpamplona.quartz.nip40Expiration.expiration
 import com.vitorpamplona.quartz.utils.Hex
 import com.vitorpamplona.quartz.utils.TimeUtils
-import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+
+private const val THIRTY_DAYS_SECONDS = 30L * 86_400
+private const val FETCH_TIMEOUT_MS = 10_000L
+private const val TOR_FETCH_TIMEOUT_MS = 30_000L
+private const val PUBLISH_TIMEOUT_SECONDS = 15L
+private const val TOR_PUBLISH_TIMEOUT_SECONDS = 60L
 
 class ReportSender(
     private val appContext: Context,
     private val relayClient: RelayClient,
+    private val settingsStore: SettingsStore,
     private val scope: CoroutineScope,
 ) {
     fun send(
@@ -63,10 +85,10 @@ class ReportSender(
         }
         when {
             BuildFlavorChecker.isOfflineFlavor() -> sendOffline(report, copyToClipboard, onDone)
-            anonymous -> sendOnline(report, onlyToDeveloper = true, onDone) {
+            anonymous -> sendOnline(report, onDone) {
                 NIP17Factory().createMessageNIP17(it, NostrSignerInternal(KeyPair()))
             }
-            account != null -> sendOnline(report, onlyToDeveloper = false, onDone, account::createMessageNIP17)
+            account != null -> sendOnline(report, onDone, account::createMessageNIP17)
             else -> sendOffline(report, copyToClipboard, onDone)
         }
     }
@@ -93,38 +115,121 @@ class ReportSender(
 
     private fun sendOnline(
         report: String,
-        onlyToDeveloper: Boolean,
         onDone: () -> Unit,
         createMessage: suspend (EventTemplate<ChatMessageEvent>) -> NIP17Factory.Result,
     ) {
         scope.launch {
-            val client = NostrClient(relayClient.factory, scope)
             try {
-                client.connect()
-
-                val template = ChatMessageEvent.build(
-                    msg = report,
-                    to = listOf(PTag(Amber.DEVELOPER_HEX_KEY)),
-                    createdAt = System.currentTimeMillis() / 1000,
-                ) {
-                    val thirtyDaysInSeconds = 30L * 86_400
-                    expiration(TimeUtils.now() + thirtyDaysInSeconds)
-                }
-                val signedEvents = createMessage(template)
-                signedEvents.wraps.filter { !onlyToDeveloper || it.recipientPubKey() == Amber.DEVELOPER_HEX_KEY }.forEach { wrap ->
-                    client.publish(
-                        event = wrap,
-                        relayList = setOf(
-                            NormalizedRelayUrl(url = "wss://inbox.nostr.wine"),
-                            NormalizedRelayUrl(url = "wss://nostr.land"),
-                        ),
-                    )
-                }
-                onDone()
-                delay(10.seconds)
+                sendDeveloperDm(
+                    relayClient = relayClient,
+                    settingsStore = settingsStore,
+                    parentScope = scope,
+                    report = report,
+                    expirationSeconds = THIRTY_DAYS_SECONDS,
+                    createMessage = createMessage,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(Amber.TAG, "Failed to send report DM", e)
             } finally {
-                client.close()
+                onDone()
             }
         }
     }
+}
+
+internal suspend fun sendDeveloperDm(
+    relayClient: RelayClient,
+    settingsStore: SettingsStore,
+    parentScope: CoroutineScope,
+    report: String,
+    expirationSeconds: Long,
+    createMessage: suspend (EventTemplate<ChatMessageEvent>) -> NIP17Factory.Result,
+) {
+    val clientScope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
+    val client = NostrClient(relayClient.factory, clientScope)
+    try {
+        client.connect()
+        val relays = resolveDeveloperDmRelays(client, settingsStore)
+        if (relays.isEmpty()) {
+            Log.w(Amber.TAG, "Could not resolve developer DM inbox relays")
+            return
+        }
+        val publishTimeoutSeconds =
+            if (settingsStore.settings.useProxy) TOR_PUBLISH_TIMEOUT_SECONDS else PUBLISH_TIMEOUT_SECONDS
+        val template = ChatMessageEvent.build(
+            msg = report,
+            to = listOf(PTag(Amber.DEVELOPER_HEX_KEY)),
+            createdAt = System.currentTimeMillis() / 1000,
+        ) {
+            expiration(TimeUtils.now() + expirationSeconds)
+        }
+        val signedEvents = createMessage(template)
+        wrapsForRecipient(signedEvents.wraps, Amber.DEVELOPER_HEX_KEY)
+            .forEach { wrap ->
+                client.publishAndConfirm(
+                    event = wrap,
+                    relayList = relays,
+                    timeoutInSeconds = publishTimeoutSeconds,
+                    untilFirstAccept = true,
+                )
+            }
+    } finally {
+        client.close()
+        clientScope.cancel()
+    }
+}
+
+internal suspend fun resolveDeveloperDmRelays(
+    client: NostrClient,
+    settingsStore: SettingsStore,
+): Set<NormalizedRelayUrl> {
+    val settings = settingsStore.settings
+    val allowOnion = settings.useProxy
+    val discoveryRelays = discoveryRelaysFor(settings.defaultProfileRelays, allowOnion)
+    val timeoutMs = if (allowOnion) TOR_FETCH_TIMEOUT_MS else FETCH_TIMEOUT_MS
+    return resolveDmInboxRelays(
+        pubKey = Amber.DEVELOPER_HEX_KEY,
+        discoveryRelays = discoveryRelays,
+        isAllowedUrl = { isAllowedDeveloperRelay(it, allowOnion) },
+        fetch = { relays, filter -> fetchEventsFromRelays(client, relays, filter, timeoutMs) },
+    )
+}
+
+internal fun discoveryRelaysFor(
+    configured: List<NormalizedRelayUrl>,
+    allowOnion: Boolean,
+): Set<NormalizedRelayUrl> = configured
+    .filter { allowOnion || !PrivateAddress.isOnion(it.url) }
+    .ifEmpty { defaultIndexerRelays }
+    .toSet()
+
+internal fun isAllowedDeveloperRelay(
+    url: NormalizedRelayUrl,
+    allowOnion: Boolean,
+): Boolean {
+    val host = PrivateAddress.hostOf(url.url) ?: return false
+    if (PrivateHosts.isLocalOrPrivateHost(host)) return false
+    if (!allowOnion && PrivateHosts.isOnionHost(host)) return false
+    return true
+}
+
+private suspend fun fetchEventsFromRelays(
+    client: NostrClient,
+    relays: Set<NormalizedRelayUrl>,
+    filter: Filter,
+    timeoutMs: Long,
+): List<Event> = coroutineScope {
+    relays.map { relay ->
+        async {
+            try {
+                client.fetchAll(relay, listOf(filter), timeoutMs)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+    }.awaitAll().flatten()
 }

@@ -71,6 +71,7 @@ fun CrashReportScreen(
     val pendingReports = LocalPendingReports.current
     val appContext = LocalContext.current.applicationContext
     val relayClient = LocalRelayClient.current
+    val settingsStore = LocalSettingsStore.current
     val appScope = LocalAppScope.current
     val initialStack = remember { pendingReports.pendingCrashReport ?: "" }
     var editedStack by remember { mutableStateOf(initialStack) }
@@ -93,7 +94,7 @@ fun CrashReportScreen(
         val send = { anonymous: Boolean ->
             if (editedStack.isNotBlank()) {
                 onLoading(true)
-                ReportSender(appContext, relayClient, appScope).send(
+                ReportSender(appContext, relayClient, settingsStore, appScope).send(
                     account = account,
                     report = editedStack,
                     copyToClipboard = { clipboardManager.setClipEntry(ClipEntry(ClipData.newPlainText("", it))) },

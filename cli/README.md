@@ -189,8 +189,8 @@ its unlock prompt) is waited on for `--timeout` seconds, then the command exits
 with code 5 instead of hanging; it never switches to the key file on its own.
 
 Relays for `connect` default to the same list Amber itself uses
-(`wss://auth.nostr1.com/`, `wss://bucket.coracle.social/`,
-`wss://nrs.primal.net/`, `wss://relay.nip46.com/`), plus the local relay of a
+(`wss://bucket.coracle.social/`, `wss://nrs.primal.net/`,
+`wss://relay.nip46.com/`), plus the local relay of a
 running Amber (`ws://127.0.0.1:7777`, or `:7778` for a debug build) when that
 port answers, so pairing and signing work with no public relay at all.
 

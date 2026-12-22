@@ -46,7 +46,7 @@ object AmberDesktop {
 
     val client: NostrClient by lazy { NostrClient(socketBuilder, applicationIOScope) }
 
-    fun newClient(): NostrClient = NostrClient(socketBuilder, applicationIOScope)
+    fun newClient(scope: CoroutineScope = applicationIOScope): NostrClient = NostrClient(socketBuilder, scope)
 
     private val authCoordinator by lazy {
         RelayAuthenticator(client, applicationIOScope) { _, event, _ ->

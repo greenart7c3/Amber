@@ -23,6 +23,7 @@ package com.greenart7c3.nostrsigner.ui
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -61,21 +62,18 @@ import com.greenart7c3.nostrsigner.commonsui.copy_translation_report_to_clipboar
 import com.greenart7c3.nostrsigner.commonsui.translation_report_send
 import com.greenart7c3.nostrsigner.commonsui.would_you_like_to_send_the_translation_report_to_amber_in_a_dm
 import com.greenart7c3.nostrsigner.data.RelayClient
+import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.models.Account
-import com.vitorpamplona.quartz.nip01Core.relay.client.NostrClient
-import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
-import com.vitorpamplona.quartz.nip01Core.tags.people.PTag
-import com.vitorpamplona.quartz.nip17Dm.messages.ChatMessageEvent
+import com.greenart7c3.nostrsigner.service.sendDeveloperDm
 import com.vitorpamplona.quartz.nip19Bech32.toNpub
-import com.vitorpamplona.quartz.nip40Expiration.expiration
 import com.vitorpamplona.quartz.utils.Hex
-import com.vitorpamplona.quartz.utils.TimeUtils
-import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+
+private const val TEN_DAYS_SECONDS = 10L * 86_400
 
 @Composable
 fun TranslationReportScreen(
@@ -87,6 +85,7 @@ fun TranslationReportScreen(
     val pendingReports = LocalPendingReports.current
     val appContext = LocalContext.current.applicationContext
     val relayClient = LocalRelayClient.current
+    val settingsStore = LocalSettingsStore.current
     val appScope = LocalAppScope.current
     val initialMessage = remember { pendingReports.pendingTranslationReport.value ?: "" }
     var editedMessage by remember { mutableStateOf(initialMessage) }
@@ -123,7 +122,7 @@ fun TranslationReportScreen(
                     }
                 } else {
                     appScope.launch {
-                        sendReportAsDm(report, account, relayClient, appScope, finish)
+                        sendReportAsDm(report, account, relayClient, settingsStore, appScope, finish)
                     }
                 }
             },
@@ -226,34 +225,24 @@ private suspend fun sendReportAsDm(
     report: String,
     account: Account,
     relayClient: RelayClient,
+    settingsStore: SettingsStore,
     appScope: CoroutineScope,
     onFinish: () -> Unit,
 ) {
-    val client = NostrClient(relayClient.factory, appScope)
     try {
-        client.connect()
-
-        val template = ChatMessageEvent.build(
-            msg = report,
-            to = listOf(PTag(Amber.DEVELOPER_HEX_KEY)),
-            createdAt = System.currentTimeMillis() / 1000,
-        ) {
-            val tenDaysInSeconds = 10L * 86_400
-            expiration(TimeUtils.now() + tenDaysInSeconds)
-        }
-        val signedEvents = account.createMessageNIP17(template)
-        signedEvents.wraps.forEach { wrap ->
-            client.publish(
-                event = wrap,
-                relayList = setOf(
-                    NormalizedRelayUrl(url = "wss://inbox.nostr.wine"),
-                    NormalizedRelayUrl(url = "wss://nostr.land"),
-                ),
-            )
-        }
-        onFinish()
-        delay(10.seconds)
+        sendDeveloperDm(
+            relayClient = relayClient,
+            settingsStore = settingsStore,
+            parentScope = appScope,
+            report = report,
+            expirationSeconds = TEN_DAYS_SECONDS,
+            createMessage = account::createMessageNIP17,
+        )
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e(Amber.TAG, "Failed to send translation report DM", e)
     } finally {
-        client.close()
+        onFinish()
     }
 }

@@ -1,6 +1,7 @@
 package com.greenart7c3.nostrsigner.cli
 
 import com.greenart7c3.nostrsigner.common.AmberJson
+import com.greenart7c3.nostrsigner.common.DEFAULT_APP_RELAY_URLS
 import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.greenart7c3.nostrsigner.common.relays.LocalRelayServer
 import com.vitorpamplona.quartz.nip01Core.core.hexToByteArray
@@ -27,13 +28,6 @@ class CliEnvironment(
     val secretStore: SecretStore = SecretStore.default(stateDir, env),
     val openUri: (String) -> Unit = ::openInBrowser,
     val onPairingUri: (String) -> Unit = {},
-)
-
-private val AMBER_APPS_DEFAULT_RELAYS = listOf(
-    "wss://auth.nostr1.com/",
-    "wss://bucket.coracle.social/",
-    "wss://nrs.primal.net/",
-    "wss://relay.nip46.com/",
 )
 
 private val RELEASE_AND_DEBUG_LOCAL_RELAY_PORTS = listOf(LocalRelayServer.DEFAULT_PORT, LocalRelayServer.DEBUG_PORT)
@@ -530,7 +524,7 @@ internal class Session(
 
     private fun runningLocalAmberAndDefaultRelays(): List<NormalizedRelayUrl> {
         val local = RELEASE_AND_DEBUG_LOCAL_RELAY_PORTS.filter { isListening(it) }.map { "ws://127.0.0.1:$it/" }
-        return normalizeRelays(local + AMBER_APPS_DEFAULT_RELAYS)
+        return normalizeRelays(local + DEFAULT_APP_RELAY_URLS)
     }
 
     private fun isListening(port: Int): Boolean = runCatching {

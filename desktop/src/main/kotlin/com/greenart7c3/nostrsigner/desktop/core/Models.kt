@@ -2,6 +2,7 @@ package com.greenart7c3.nostrsigner.desktop.core
 
 import com.greenart7c3.nostrsigner.common.AmberJson
 import com.greenart7c3.nostrsigner.common.AutoSignNotificationConfig
+import com.greenart7c3.nostrsigner.common.DEFAULT_APP_RELAY_URLS
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.activeDecision
 import com.greenart7c3.nostrsigner.common.asJsonArrayOrNull
@@ -219,12 +220,7 @@ data class LogRecord(
 
 @Serializable
 data class DesktopSettings(
-    val defaultRelays: List<String> = listOf(
-        "wss://auth.nostr1.com/",
-        "wss://bucket.coracle.social/",
-        "wss://nrs.primal.net/",
-        "wss://relay.nip46.com/",
-    ),
+    val defaultRelays: List<String> = DEFAULT_APP_RELAY_URLS,
     val currentAccount: String = "",
     val darkTheme: Boolean? = null,
     val autoLockMinutes: Int = 60,

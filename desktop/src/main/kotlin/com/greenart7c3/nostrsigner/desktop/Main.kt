@@ -2,6 +2,8 @@ package com.greenart7c3.nostrsigner.desktop
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -14,6 +16,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.Tray
@@ -24,11 +29,16 @@ import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.rememberTrayState
+import com.greenart7c3.nostrsigner.common.relays.RelayHealthTracker
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.d_approve
+import com.greenart7c3.nostrsigner.commonsui.d_auto_locked_body
+import com.greenart7c3.nostrsigner.commonsui.d_auto_locked_title
 import com.greenart7c3.nostrsigner.commonsui.d_hidden_no_tray
 import com.greenart7c3.nostrsigner.commonsui.d_lock_now
+import com.greenart7c3.nostrsigner.commonsui.d_locked
 import com.greenart7c3.nostrsigner.commonsui.d_tray_hide
+import com.greenart7c3.nostrsigner.commonsui.d_tray_locked
 import com.greenart7c3.nostrsigner.commonsui.d_tray_open
 import com.greenart7c3.nostrsigner.commonsui.d_tray_pending
 import com.greenart7c3.nostrsigner.commonsui.d_tray_quit
@@ -48,6 +58,7 @@ import com.greenart7c3.nostrsigner.desktop.core.CrashReporter
 import com.greenart7c3.nostrsigner.desktop.core.DesktopAccount
 import com.greenart7c3.nostrsigner.desktop.core.LocalBunkerRelay
 import com.greenart7c3.nostrsigner.desktop.core.LocalSigner
+import com.greenart7c3.nostrsigner.desktop.core.LockedConnectionIndex
 import com.greenart7c3.nostrsigner.desktop.core.NetworkConnectivity
 import com.greenart7c3.nostrsigner.desktop.core.Notifier
 import com.greenart7c3.nostrsigner.desktop.core.PassphraseLock
@@ -56,6 +67,7 @@ import com.greenart7c3.nostrsigner.desktop.core.PendingErrors
 import com.greenart7c3.nostrsigner.desktop.core.RelayConnections
 import com.greenart7c3.nostrsigner.desktop.core.SettingsStore
 import com.greenart7c3.nostrsigner.desktop.core.Strings
+import com.greenart7c3.nostrsigner.desktop.core.SystemdCredentialUnlock
 import com.greenart7c3.nostrsigner.desktop.core.UriLaunch
 import com.greenart7c3.nostrsigner.desktop.core.WindowsHello
 import com.greenart7c3.nostrsigner.desktop.core.allowsQuickApprove
@@ -64,6 +76,7 @@ import com.greenart7c3.nostrsigner.desktop.core.notificationMessage
 import com.greenart7c3.nostrsigner.desktop.core.notificationTitle
 import com.greenart7c3.nostrsigner.desktop.core.pruneExpired
 import com.greenart7c3.nostrsigner.desktop.core.pruneExpiredApplications
+import com.greenart7c3.nostrsigner.desktop.core.recordActivity
 import com.greenart7c3.nostrsigner.desktop.ui.App
 import com.greenart7c3.nostrsigner.desktop.ui.MIN_WINDOW_SIZE
 import com.greenart7c3.nostrsigner.desktop.ui.NostrSignerTheme
@@ -100,6 +113,9 @@ object Session {
         NetworkConnectivity.start(AmberDesktop.applicationIOScope)
         RelayConnections.startTor()
         AmberDesktop.applicationIOScope.launch {
+            if (PassphraseLock.isLocked()) {
+                SystemdCredentialUnlock.tryUnlockAtStartup()
+            }
             var engineStarted = false
             PassphraseLock.state.collect { status ->
                 when (status) {
@@ -118,8 +134,11 @@ object Session {
                         }
                         ready.value = true
                         loading.value = false
+                        RelayHealthTracker.reset()
+                        AmberDesktop.client.resetBackoff()
+                        LocalBunkerRelay.invalidateApprovedSenders()
                         if (engineStarted) {
-                            AmberDesktop.engine.checkForNewRelaysAndUpdateAllFilters()
+                            AmberDesktop.engine.checkForNewRelaysAndUpdateAllFilters(shouldReconnect = true)
                         } else {
                             AmberDesktop.engine.start()
                             engineStarted = true
@@ -149,6 +168,11 @@ object Session {
         AmberDesktop.store(npub).deleteAllFiles()
         AccountsStore.delete(npub)
         AmberDesktop.evictAccount(npub)
+        if (AccountsStore.accounts.value.isEmpty()) {
+            LockedConnectionIndex.clear()
+        } else {
+            LockedConnectionIndex.syncFromUnlockedStores()
+        }
         val next = AccountsStore.accounts.value.firstOrNull()?.npub ?: ""
         SettingsStore.update { it.copy(currentAccount = next) }
         account.value = if (next.isBlank()) null else AmberDesktop.account(next)
@@ -228,7 +252,7 @@ private fun startLinuxNativeTray() {
     if (System.getenv("AMBER_DISABLE_TRAY") != null) return
     NativeTray.createBounded(
         iconStream = { NativeTray::class.java.getResourceAsStream("/icon.png") },
-        tooltip = getStringBlocking(Res.string.d_tray_tooltip),
+        tooltip = getStringBlocking(if (PassphraseLock.isLocked()) Res.string.d_tray_locked else Res.string.d_tray_tooltip),
         openLabel = getStringBlocking(Res.string.d_tray_open),
         lockLabel = getStringBlocking(Res.string.d_lock_now),
         quitLabel = getStringBlocking(Res.string.d_tray_quit),
@@ -258,6 +282,7 @@ private fun runDesktopApplication() {
             pendingCount = pending.size,
             windowVisible = windowVisible,
             lockStatus = lockStatus,
+            showNotifications = settings.showNotifications,
             language = language,
             nativeTray = nativeTray,
         )
@@ -279,6 +304,7 @@ private fun runDesktopApplication() {
             windowState = windowState,
             windowVisible = windowVisible,
             pendingCount = pending.size,
+            lockStatus = lockStatus,
             language = language,
             onCloseRequest = closeWindow,
         )
@@ -345,6 +371,7 @@ private fun ApplicationScope.DesktopLifecycleEffects(
     pendingCount: Int,
     windowVisible: Boolean,
     lockStatus: PassphraseLock.Status,
+    showNotifications: Boolean,
     language: String,
     nativeTray: NativeTray?,
 ) {
@@ -368,15 +395,41 @@ private fun ApplicationScope.DesktopLifecycleEffects(
             windowState.isMinimized = false
         }
     }
+    LaunchedEffect(showNotifications) {
+        PassphraseLock.autoLocked.collect { minutes ->
+            if (showNotifications) {
+                val title = getString(Res.string.d_auto_locked_title)
+                val body = getString(Res.string.d_auto_locked_body, minutes)
+                withContext(Dispatchers.IO) {
+                    Notifier.notify(
+                        title = title,
+                        message = body,
+                        actions = emptyList(),
+                        tracked = false,
+                        onActivate = {
+                            DesktopTray.windowVisible.value = true
+                            SwingUtilities.invokeLater { windowState.isMinimized = false }
+                        },
+                    )
+                }
+            }
+        }
+    }
     DisposableEffect(Unit) { onDispose { DesktopTray.instance.value?.shutdown() } }
     LaunchedEffect(nativeTray, pendingCount, windowVisible, lockStatus, language) {
         nativeTray?.update(
-            tooltip = if (pendingCount == 0) getString(Res.string.d_tray_tooltip) else getString(Res.string.d_tray_pending, pendingCount),
+            tooltip = trayTooltip(lockStatus, pendingCount),
             openLabel = if (windowVisible) getString(Res.string.d_tray_hide) else getString(Res.string.d_tray_open),
             lockLabel = getString(Res.string.d_lock_now),
             showLock = lockStatus == PassphraseLock.Status.UNLOCKED,
         )
     }
+}
+
+private suspend fun trayTooltip(lockStatus: PassphraseLock.Status, pendingCount: Int): String = when {
+    lockStatus == PassphraseLock.Status.LOCKED -> getString(Res.string.d_tray_locked)
+    pendingCount == 0 -> getString(Res.string.d_tray_tooltip)
+    else -> getString(Res.string.d_tray_pending, pendingCount)
 }
 
 @Composable
@@ -505,10 +558,15 @@ private fun ApplicationScope.DesktopAwtTray(
 ) {
     val trayState = rememberTrayState()
     key(language) {
+        val tooltip = when {
+            lockStatus == PassphraseLock.Status.LOCKED -> getStringBlocking(Res.string.d_tray_locked)
+            pendingCount == 0 -> getStringBlocking(Res.string.d_tray_tooltip)
+            else -> getStringBlocking(Res.string.d_tray_pending, pendingCount)
+        }
         Tray(
             icon = amberIconPainter(),
             state = trayState,
-            tooltip = if (pendingCount == 0) getStringBlocking(Res.string.d_tray_tooltip) else getStringBlocking(Res.string.d_tray_pending, pendingCount),
+            tooltip = tooltip,
             onAction = { DesktopTray.windowVisible.value = true },
             menu = {
                 Item(
@@ -530,16 +588,23 @@ private fun ApplicationScope.AmberMainWindow(
     windowState: WindowState,
     windowVisible: Boolean,
     pendingCount: Int,
+    lockStatus: PassphraseLock.Status,
     language: String,
     onCloseRequest: () -> Unit,
 ) {
+    val windowTitle = when {
+        lockStatus == PassphraseLock.Status.LOCKED -> "${BuildVariant.appName} — ${stringResource(Res.string.d_locked)}"
+        pendingCount == 0 -> BuildVariant.appName
+        else -> "${BuildVariant.appName} ($pendingCount)"
+    }
     Window(
         onCloseRequest = onCloseRequest,
         state = windowState,
         visible = windowVisible,
-        title = if (pendingCount == 0) BuildVariant.appName else "${BuildVariant.appName} ($pendingCount)",
+        title = windowTitle,
         icon = amberIconPainter(),
         onPreviewKeyEvent = { event ->
+            PassphraseLock.recordActivity()
             handleShortcut(
                 event,
                 hideWindow = onCloseRequest,
@@ -557,10 +622,24 @@ private fun ApplicationScope.AmberMainWindow(
             }
         }
         val focused = LocalWindowInfo.current.isWindowFocused
-        LaunchedEffect(focused) { DesktopTray.windowFocused.value = focused }
+        LaunchedEffect(focused) {
+            DesktopTray.windowFocused.value = focused
+            if (focused) PassphraseLock.recordActivity()
+        }
         key(language) {
-            NostrSignerTheme {
-                App()
+            Box(
+                Modifier.fillMaxSize().pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial)
+                            PassphraseLock.recordActivity()
+                        }
+                    }
+                },
+            ) {
+                NostrSignerTheme {
+                    App()
+                }
             }
         }
     }

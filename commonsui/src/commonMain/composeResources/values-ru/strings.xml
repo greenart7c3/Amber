@@ -1072,6 +1072,10 @@
     <string name="d_lock_5min">5 мин</string>
     <string name="d_lock_15min">15 мин</string>
     <string name="d_lock_1hour">1 час</string>
+    <string name="d_lock_after_hint">Блокировка приостанавливает фоновую подпись, пока вы не разблокируете Amber. Выберите «Никогда», чтобы авторизованные приложения продолжали подписывать, пока Amber запущен.</string>
+    <string name="d_lock_never_confirm_title">Отключить автоматическую блокировку?</string>
+    <string name="d_lock_never_warning">Отключение автоматической блокировки небезопасно: ваши расшифрованные ключи остаются в памяти, пока Amber запущен, и доступны любому, кто имеет доступ к вашей разблокированной сессии или устройству.</string>
+    <string name="d_lock_never_confirm_button">Отключить автоблокировку</string>
     <string name="d_change_the_passphrase">Изменить пароль-фразу</string>
     <string name="d_passphrase_never_stored">Пароль-фраза нигде не хранится. Если вы её забудете, единственный способ вернуться — восстановить ключи из резервной копии (nsec или сид-слова).</string>
     <string name="d_current_passphrase">Текущая пароль-фраза</string>
@@ -1115,6 +1119,9 @@
     <string name="d_create_account">Создать аккаунт</string>
     <string name="d_failed_create_key">Не удалось создать ключ</string>
     <string name="d_locked">Заблокировано</string>
+    <string name="d_locked_signing_paused">Заблокировано — фоновая подпись приостановлена, пока вы не разблокируете Amber.</string>
+    <string name="d_auto_locked_title">Amber заблокирован автоматически</string>
+    <string name="d_auto_locked_body">Заблокировано после %1$d минут бездействия. Фоновая подпись приостановлена, пока вы не разблокируете Amber.</string>
     <string name="d_passphrase">Пароль-фраза</string>
     <string name="d_wrong_passphrase">Неверная пароль-фраза</string>
     <string name="d_os_secret_unavailable">Amber не удалось прочитать секрет разблокировки из %1$s. Разблокируйте связку ключей или убедитесь, что она запущена, и повторите попытку.</string>
@@ -1173,6 +1180,7 @@
     <string name="d_remember_1d">1 день</string>
     <string name="d_remember_1w">1 неделя</string>
     <string name="d_tray_tooltip">Amber — подписыватель Nostr</string>
+    <string name="d_tray_locked">Amber — Заблокировано (подпись приостановлена)</string>
     <string name="d_tray_pending">Amber — %1$s ожидающих запрос(ов)</string>
     <string name="d_tray_hide">Скрыть Amber</string>
     <string name="d_tray_open">Открыть Amber</string>

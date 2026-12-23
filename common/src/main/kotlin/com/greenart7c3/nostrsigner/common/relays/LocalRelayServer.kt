@@ -19,6 +19,7 @@ open class LocalRelayServer(
     private val tagThread: () -> Unit = {},
     private val isAllowed: () -> Boolean = { true },
     private val storesEphemeral: Boolean = true,
+    private val eventRejectionReason: () -> String? = { null },
 ) {
     enum class Status { STOPPED, RUNNING, IN_USE, FAILED }
 
@@ -48,9 +49,15 @@ open class LocalRelayServer(
         private set
 
     private var server: ServerSocket? = null
+
+    @Volatile
     private var core: RelayCore? = null
 
     fun relayUrl(): NormalizedRelayUrl? = if (status.value == Status.RUNNING) RelayUrlNormalizer.normalizeOrNull("ws://127.0.0.1:$boundPort/") else null
+
+    fun invalidateApprovedSenders() {
+        core?.invalidateApprovedSenders()
+    }
 
     @Synchronized
     fun start(requestedPort: Int): Status {
@@ -61,7 +68,7 @@ open class LocalRelayServer(
             val socket = ServerSocket(requestedPort, RelayCore.MAX_CLIENTS, IPV4_LOOPBACK)
             boundPort = socket.localPort
             server = socket
-            core = RelayCore(socket, logger, approvedSenders, tagThread, storesEphemeral, onAcceptFailure = ::stop)
+            core = RelayCore(socket, logger, approvedSenders, tagThread, storesEphemeral, eventRejectionReason, onAcceptFailure = ::stop)
             logger.i("Listening on ws://127.0.0.1:${socket.localPort}/")
             Status.RUNNING
         } catch (_: BindException) {
@@ -93,6 +100,7 @@ private class RelayCore(
     private val approvedSenderSource: () -> Set<String>,
     private val tagThread: () -> Unit,
     private val storesEphemeral: Boolean,
+    private val eventRejectionReason: () -> String?,
     private val onAcceptFailure: () -> Unit,
 ) {
     companion object {
@@ -113,7 +121,14 @@ private class RelayCore(
 
     @Volatile
     private var approvedSenderCache: Set<String> = emptySet()
+
+    @Volatile
     private var approvedRefreshedAtMs = 0L
+
+    fun invalidateApprovedSenders() {
+        approvedSenderCache = emptySet()
+        approvedRefreshedAtMs = 0L
+    }
 
     private fun approvedSenders(): Set<String> {
         val now = System.currentTimeMillis()
@@ -200,6 +215,7 @@ private class RelayCore(
             close = ::close,
             onNewEvent = { stored -> connections.values.forEach { it.maybeDeliver(stored) } },
             recordUnstoredEphemeral = if (storesEphemeral) null else ::recordUnstoredEphemeral,
+            eventRejectionReason = eventRejectionReason,
         )
 
         fun serve() {

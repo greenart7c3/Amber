@@ -1071,6 +1071,10 @@ Ce que vous pouvez faire :
     <string name="d_lock_5min">5 min</string>
     <string name="d_lock_15min">15 min</string>
     <string name="d_lock_1hour">1 heure</string>
+    <string name="d_lock_after_hint">Le verrouillage met en pause la signature en arrière-plan jusqu'au déverrouillage d'Amber. Choisissez Jamais pour laisser les applications autorisées signer tant qu'Amber fonctionne.</string>
+    <string name="d_lock_never_confirm_title">Désactiver le verrouillage automatique ?</string>
+    <string name="d_lock_never_warning">Désactiver le verrouillage automatique n'est pas sûr : vos clés déchiffrées restent en mémoire tant qu'Amber fonctionne, les rendant accessibles à toute personne ayant accès à votre session ou appareil déverrouillé.</string>
+    <string name="d_lock_never_confirm_button">Désactiver le verrouillage auto</string>
     <string name="d_change_the_passphrase">Changer la phrase secrète</string>
     <string name="d_passphrase_never_stored">La phrase secrète n'est jamais stockée où que ce soit. Si vous l'oubliez, le seul moyen de récupérer l'accès est de restaurer vos clés depuis une sauvegarde (nsec ou mots de récupération).</string>
     <string name="d_current_passphrase">Phrase secrète actuelle</string>
@@ -1114,6 +1118,9 @@ Ce que vous pouvez faire :
     <string name="d_create_account">Créer un compte</string>
     <string name="d_failed_create_key">Échec de la création de la clé</string>
     <string name="d_locked">Verrouillé</string>
+    <string name="d_locked_signing_paused">Verrouillé — la signature en arrière-plan est en pause jusqu'au déverrouillage d'Amber.</string>
+    <string name="d_auto_locked_title">Amber s'est verrouillé automatiquement</string>
+    <string name="d_auto_locked_body">Verrouillé après %1$d minutes d'inactivité. La signature en arrière-plan est en pause jusqu'au déverrouillage d'Amber.</string>
     <string name="d_passphrase">Phrase secrète</string>
     <string name="d_wrong_passphrase">Phrase secrète incorrecte</string>
     <string name="d_os_secret_unavailable">Amber n'a pas pu lire son secret de déverrouillage depuis %1$s. Déverrouillez votre trousseau ou vérifiez qu'il est en cours d'exécution, puis réessayez.</string>
@@ -1172,6 +1179,7 @@ Ce que vous pouvez faire :
     <string name="d_remember_1d">1 jour</string>
     <string name="d_remember_1w">1 semaine</string>
     <string name="d_tray_tooltip">Amber — Signataire Nostr</string>
+    <string name="d_tray_locked">Amber — Verrouillé (signature en pause)</string>
     <string name="d_tray_pending">Amber — %1$s requête(s) en attente</string>
     <string name="d_tray_hide">Masquer Amber</string>
     <string name="d_tray_open">Ouvrir Amber</string>

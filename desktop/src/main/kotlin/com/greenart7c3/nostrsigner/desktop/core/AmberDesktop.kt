@@ -50,6 +50,7 @@ object AmberDesktop {
 
     private val authCoordinator by lazy {
         RelayAuthenticator(client, applicationIOScope) { _, event, _ ->
+            if (PassphraseLock.isLocked()) return@RelayAuthenticator emptyList()
             accounts().mapNotNull { account ->
                 runCatching { account.signer.sign(event) }.onFailure { e ->
                     AmberLogger.e("AmberDesktop", "NIP-42 auth signing failed for ${account.npub}", e)
@@ -66,7 +67,28 @@ object AmberDesktop {
     private val stores = ConcurrentHashMap<String, AccountStore>()
     private val accountCache = ConcurrentHashMap<String, DesktopAccount>()
 
-    fun store(npub: String): AccountStore = stores.computeIfAbsent(npub) { AccountStore(it) }
+    fun store(npub: String): AccountStore {
+        stores[npub]?.let { return it }
+        if (!DesktopMasterKey.isMasterKeyAvailable()) return AccountStore.lockedEmpty(npub)
+        return loadAndCacheStore(npub)
+    }
+
+    private fun loadAndCacheStore(npub: String): AccountStore {
+        val candidate = AccountStore(npub)
+        if (candidate.loadedWhileLocked || !DesktopMasterKey.isMasterKeyAvailable()) {
+            candidate.detach()
+            return AccountStore.lockedEmpty(npub)
+        }
+        val installed = stores.compute(npub) { _, existing ->
+            when {
+                existing != null -> existing
+                !DesktopMasterKey.isMasterKeyAvailable() -> null
+                else -> candidate
+            }
+        }
+        if (installed !== candidate) candidate.detach()
+        return installed ?: AccountStore.lockedEmpty(npub)
+    }
 
     suspend fun account(npub: String): DesktopAccount? {
         accountCache[npub]?.let { return it }
@@ -78,14 +100,19 @@ object AmberDesktop {
 
     fun loadedAccount(npub: String): DesktopAccount? = accountCache[npub]
 
+    fun flushVolatileStores() {
+        stores.values.forEach { it.flushVolatile() }
+    }
+
     fun evictAccount(npub: String) {
         val evicted = accountCache.remove(npub)
-        stores.remove(npub)
+        stores.remove(npub)?.detach()
         evicted?.let { wipe(listOf(it)) }
     }
 
     fun evictAllAccounts() {
-        stores.values.forEach { it.flushVolatile() }
+        val evictedStores = stores.keys.mapNotNull { stores.remove(it) }
+        evictedStores.forEach { it.detach() }
         val evicted = accountCache.values.toList()
         accountCache.clear()
         wipe(evicted)
@@ -133,12 +160,17 @@ object BunkerRelays {
         return null
     }
 
-    fun approvedRelaySenders(): Set<String> = buildSet {
-        AccountsStore.accounts.value.forEach { record ->
-            AmberDesktop.store(record.npub).apps.value.forEach { app ->
-                if (!app.app.isExpired()) {
-                    add(app.app.key)
-                    if (app.app.localKey.isNotEmpty()) add(app.app.localPubKey())
+    fun approvedRelaySenders(): Set<String> {
+        if (PassphraseLock.isLocked() || !DesktopMasterKey.isMasterKeyAvailable()) {
+            return LockedConnectionIndex.approvedPubKeys()
+        }
+        return buildSet {
+            AccountsStore.accounts.value.forEach { record ->
+                AmberDesktop.store(record.npub).apps.value.forEach { app ->
+                    if (!app.app.isExpired()) {
+                        add(app.app.key)
+                        if (app.app.localKey.isNotEmpty()) add(app.app.localPubKey())
+                    }
                 }
             }
         }
@@ -255,7 +287,7 @@ object RelayConnections {
     }
 
     fun reconnect() {
-        if (PassphraseLock.isLocked()) return
+        if (PassphraseLock.isLocked() && !LockedConnectionIndex.hasEntries()) return
         client.resetBackoff()
         val wasActive = client.isActive()
         client.connect()

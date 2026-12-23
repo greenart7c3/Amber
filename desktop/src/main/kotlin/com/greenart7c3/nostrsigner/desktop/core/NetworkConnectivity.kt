@@ -50,7 +50,7 @@ object NetworkConnectivity {
                 when (transition(wasOnline, nowOnline)) {
                     Transition.ONLINE -> {
                         RelayHealthTracker.reset()
-                        if (!PassphraseLock.isLocked()) {
+                        if (!PassphraseLock.isLocked() || LockedConnectionIndex.hasEntries()) {
                             if (!AmberDesktop.client.isActive()) {
                                 AmberDesktop.client.connect()
                             }

@@ -26,7 +26,7 @@ fun BunkerEngine.pruneExpired(now: Long = TimeUtils.now()) {
     dropPending(PendingErrors.REQUEST_EXPIRED) { it.expiresAt != null && it.expiresAt <= now }
 }
 
-fun BunkerEngine.dropPending(error: String, predicate: (PendingBunkerRequest) -> Boolean) {
+fun BunkerEngine.dropPending(error: String, predicate: (PendingBunkerRequest) -> Boolean): List<PendingBunkerRequest> {
     var dropped = emptyList<PendingBunkerRequest>()
     pending.update { list ->
         dropped = list.filter(predicate)
@@ -35,4 +35,5 @@ fun BunkerEngine.dropPending(error: String, predicate: (PendingBunkerRequest) ->
     dropped.forEach { req ->
         req.responder?.let { respond -> scope.launch { respond(BunkerResponse(req.request.id, "", error)) } }
     }
+    return dropped
 }

@@ -1093,6 +1093,10 @@ Android 向け Nostr アプリをすべて見つけるには</string>
     <string name="d_lock_5min">5 分</string>
     <string name="d_lock_15min">15 分</string>
     <string name="d_lock_1hour">1 時間</string>
+    <string name="d_lock_after_hint">ロック中は Amber のロックを解除するまでバックグラウンド署名が一時停止されます。Amber の実行中に許可済みアプリの署名を継続するには「しない」を選択してください。</string>
+    <string name="d_lock_never_confirm_title">自動ロックを無効にしますか？</string>
+    <string name="d_lock_never_warning">自動ロックの無効化は安全ではありません。Amber の実行中は復号された鍵がメモリに残り続けるため、ロック解除されたセッションやデバイスにアクセスできる誰でも鍵を利用できる状態になります。</string>
+    <string name="d_lock_never_confirm_button">自動ロックを無効にする</string>
     <string name="d_change_the_passphrase">パスフレーズを変更</string>
     <string name="d_passphrase_never_stored">パスフレーズはどこにも保存されません。忘れた場合、復旧する唯一の方法はバックアップ(nsec またはシードワード)から鍵を復元することです。</string>
     <string name="d_current_passphrase">現在のパスフレーズ</string>
@@ -1136,6 +1140,9 @@ Android 向け Nostr アプリをすべて見つけるには</string>
     <string name="d_create_account">アカウントを作成</string>
     <string name="d_failed_create_key">鍵の作成に失敗しました</string>
     <string name="d_locked">ロック中</string>
+    <string name="d_locked_signing_paused">ロック中 — Amber のロックを解除するまでバックグラウンド署名が一時停止されています。</string>
+    <string name="d_auto_locked_title">Amber が自動的にロックされました</string>
+    <string name="d_auto_locked_body">%1$d 分間操作がなかったためロックされました。Amber のロックを解除するまでバックグラウンド署名が一時停止されます。</string>
     <string name="d_passphrase">パスフレーズ</string>
     <string name="d_wrong_passphrase">パスフレーズが違います</string>
     <string name="d_os_secret_unavailable">Amber は %1$s からロック解除用のシークレットを読み取れませんでした。キーリングのロックを解除するか、実行中であることを確認してから、もう一度お試しください。</string>
@@ -1194,6 +1201,7 @@ Android 向け Nostr アプリをすべて見つけるには</string>
     <string name="d_remember_1d">1 日</string>
     <string name="d_remember_1w">1 週間</string>
     <string name="d_tray_tooltip">Amber — Nostr 署名ツール</string>
+    <string name="d_tray_locked">Amber — ロック中（署名一時停止）</string>
     <string name="d_tray_pending">Amber — %1$s 件の保留中リクエスト</string>
     <string name="d_tray_hide">Amber を隠す</string>
     <string name="d_tray_open">Amber を開く</string>

@@ -1086,6 +1086,10 @@
     <string name="d_lock_5min">5 分钟</string>
     <string name="d_lock_15min">15 分钟</string>
     <string name="d_lock_1hour">1 小时</string>
+    <string name="d_lock_after_hint">锁定后将暂停后台签名，直到您解锁 Amber。选择“从不”可让已授权应用在 Amber 运行期间持续签名。</string>
+    <string name="d_lock_never_confirm_title">禁用自动锁定？</string>
+    <string name="d_lock_never_warning">禁用自动锁定并不安全：只要 Amber 处于运行状态，您已解密的密钥就会一直留在内存中，任何能够访问您已解锁会话或设备的人都可能获取它们。</string>
+    <string name="d_lock_never_confirm_button">禁用自动锁定</string>
     <string name="d_change_the_passphrase">更改密码短语</string>
     <string name="d_passphrase_never_stored">密码短语绝不会存储在任何地方。如果你忘记了它，唯一的找回方式是从备份（nsec 或助记词）恢复你的密钥。</string>
     <string name="d_current_passphrase">当前密码短语</string>
@@ -1129,6 +1133,9 @@
     <string name="d_create_account">创建账户</string>
     <string name="d_failed_create_key">创建密钥失败</string>
     <string name="d_locked">已锁定</string>
+    <string name="d_locked_signing_paused">已锁定 — 在您解锁 Amber 之前，后台签名已暂停。</string>
+    <string name="d_auto_locked_title">Amber 已自动锁定</string>
+    <string name="d_auto_locked_body">已因 %1$d 分钟无操作而锁定。在您解锁 Amber 之前，后台签名已暂停。</string>
     <string name="d_passphrase">密码短语</string>
     <string name="d_wrong_passphrase">密码短语错误</string>
     <string name="d_os_secret_unavailable">Amber 无法从 %1$s 读取其解锁密钥。请解锁你的密钥环或确认它正在运行，然后重试。</string>
@@ -1187,6 +1194,7 @@
     <string name="d_remember_1d">1 天</string>
     <string name="d_remember_1w">1 周</string>
     <string name="d_tray_tooltip">Amber — Nostr 签名器</string>
+    <string name="d_tray_locked">Amber — 已锁定（签名已暂停）</string>
     <string name="d_tray_pending">Amber — %1$s 个待处理请求</string>
     <string name="d_tray_hide">隐藏 Amber</string>
     <string name="d_tray_open">打开 Amber</string>

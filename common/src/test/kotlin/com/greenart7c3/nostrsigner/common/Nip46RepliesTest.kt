@@ -76,4 +76,21 @@ class Nip46RepliesTest {
         assertEquals("id=req-1 ok", nip46ReplyLog(response))
         assertEquals("id=req-2 error=user rejected", nip46ReplyLog(BunkerResponse("req-2", "", "user rejected")))
     }
+
+    @Test
+    fun `byte-array key decrypts, replies, copies input bytes, and wipes its private key`() = runBlocking {
+        val raw = connection.privKey!!.copyOf()
+        val replyKey = ConnectionReplyKey(raw)
+        raw.fill(0)
+
+        val cipherText = client.nip44Encrypt("hello locked bunker", connection.pubKey.toHexKey())
+        assertEquals("hello locked bunker", replyKey.decrypt(cipherText, client.pubKey))
+
+        val event = nip46ReplyEvent(response, client.pubKey, EncryptionType.NIP44, replyKey)
+        assertTrue(event.verify())
+        assertEquals("req-1", decrypted(event, EncryptionType.NIP44).id)
+
+        replyKey.wipe()
+        assertTrue(runCatching { nip46ReplyEvent(response, client.pubKey, EncryptionType.NIP44, replyKey) }.isFailure)
+    }
 }

@@ -361,9 +361,36 @@ With the lock on:
   kept as `accounts.json.bak` and restored automatically if needed.
 - Amber asks for the passphrase at startup and auto-locks after an idle
   timeout — 1 hour by default, selectable (5 min / 15 min / 1 hour / never)
-  under **Settings → Security** — or immediately via **Lock now**. Locking
-  evicts all key material from memory and disconnects the relays, so no
-  request can be signed until you unlock again.
+  under **Settings → Security** — or immediately via **Lock now**. Choosing
+  **Never** (`autoLockMinutes: 0` in `settings.json`) keeps authorized
+  background apps signing continuously while Amber is running. Locking flushes
+  pending logs/history, evicts and wipes the master key, account private keys,
+  and decrypted stores from memory, notifies you on auto-lock, and shows
+  locked status in the tray tooltip and window title:
+  - **Before first unlock (cold start):** `LocalBunkerRelay` on
+    `ws://127.0.0.1:7777` immediately rejects incoming `EVENT`s with
+    `["OK", id, false, "restricted: signer is locked"]` instead of silently
+    timing out clients or loading locked databases.
+  - **After unlocking and locking (manual or auto-lock):** Amber keeps only
+    wipeable per-connection NIP-46 transport keys in memory (never your account
+    `nsec` or master key) so connected local and remote NIP-46 clients receive
+    an immediate `"Amber is locked. Unlock Amber and try again."` error, and
+    recovers full signing and relay subscriptions automatically as soon as you
+    unlock again.
+- **Unattended Linux / NixOS systemd startup unlock:** on Linux, when Amber
+  starts locked under a systemd user service with `CREDENTIALS_DIRECTORY` set,
+  it checks `$CREDENTIALS_DIRECTORY/amber-passphrase`
+  (`amber-debug-passphrase` in debug builds). The directory must be an
+  absolute, non-symlink, non-group/world-writable path and the credential file
+  must be a regular, non-symlink, owner-only (`0400`/`0600`) UTF-8 file up to
+  4096 bytes. You can provision it with `systemd-creds encrypt` and
+  `LoadCredentialEncrypted=amber-passphrase:/path/to/amber-passphrase.cred` in
+  your systemd user unit (or `systemd.user.services.amber` in NixOS / Home
+  Manager), together with Auto-lock set to **Never** for persistent background
+  signing. Note: if `master.key.enc` was created while a freedesktop Secret
+  Service daemon (GNOME Keyring / KWallet) was running, unwrapping it still
+  requires that Secret Service daemon to be running and unlocked in the user
+  session (otherwise Amber logs the missing OS secret and remains locked).
 - Logging out of an account (which deletes its key from this device) asks
   for the passphrase (or Windows Hello, if enabled) first.
 - Optional **Windows Hello** quick unlock (Windows 10/11, under **Settings →

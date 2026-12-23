@@ -22,6 +22,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -174,5 +175,65 @@ class LocalRelayServerTest {
         client.nextOfType("NOTICE")
         client.send(JsonPrimitive("REQ"), JsonPrimitive("sub"))
         assertEquals("REQ needs at least one filter", client.nextOfType("NOTICE")[1].jsonPrimitive.content)
+    }
+
+    @Test
+    fun eventRejectionReasonRejectsEventsWithoutStoringOrForwarding() {
+        var rejection: String? = "restricted: signer is locked"
+        val server = LocalRelayServer(
+            logger = SilentLogger,
+            approvedSenders = { emptySet() },
+            storesEphemeral = true,
+            eventRejectionReason = { rejection },
+        )
+        servers += server
+        assertEquals(LocalRelayServer.Status.RUNNING, server.start(0))
+
+        val subscriber = connect(server)
+        assertEquals(emptyList<String>(), subscriber.subscribe("sub", 24133))
+
+        val publisher = connect(server)
+        val blocked = event(24133)
+        publisher.send(JsonPrimitive("EVENT"), AmberJson.parse(blocked.toJson()))
+        val rejectedOk = publisher.nextOfType("OK")
+        assertEquals(blocked.id, rejectedOk[1].jsonPrimitive.content)
+        assertFalse(rejectedOk[2].jsonPrimitive.boolean)
+        assertEquals("restricted: signer is locked", rejectedOk[3].jsonPrimitive.content)
+        assertNull(subscriber.messages.poll(300, TimeUnit.MILLISECONDS))
+        assertEquals(emptyList<String>(), subscriber.subscribe("sub2", 24133))
+
+        rejection = null
+        val allowed = event(24133)
+        publisher.publish(allowed)
+        val delivered = subscriber.nextOfType("EVENT")
+        assertEquals(allowed.id, delivered[2].jsonObject.getValue("id").jsonPrimitive.content)
+    }
+
+    @Test
+    fun invalidateApprovedSendersRefreshesImmediately() {
+        var refreshes = 0
+        var approved = emptySet<String>()
+        val server = LocalRelayServer(
+            logger = SilentLogger,
+            approvedSenders = {
+                refreshes++
+                approved
+            },
+            storesEphemeral = true,
+        )
+        servers += server
+        assertEquals(LocalRelayServer.Status.RUNNING, server.start(0))
+
+        val client = connect(server)
+        client.publish(event(24133))
+        assertEquals(1, refreshes)
+
+        client.publish(event(24133))
+        assertEquals(1, refreshes)
+
+        approved = setOf(signer.pubKey)
+        server.invalidateApprovedSenders()
+        client.publish(event(24133))
+        assertEquals(2, refreshes)
     }
 }

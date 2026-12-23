@@ -1070,6 +1070,10 @@ Was du tun kannst:
     <string name="d_lock_5min">5 Min.</string>
     <string name="d_lock_15min">15 Min.</string>
     <string name="d_lock_1hour">1 Stunde</string>
+    <string name="d_lock_after_hint">Beim Sperren wird das Signieren im Hintergrund pausiert, bis du Amber entsperrst. Wähle „Nie“, damit autorisierte Apps weiter signieren, solange Amber läuft.</string>
+    <string name="d_lock_never_confirm_title">Automatische Sperre deaktivieren?</string>
+    <string name="d_lock_never_warning">Das Deaktivieren der automatischen Sperre ist unsicher: Deine entschlüsselten Schlüssel bleiben im Arbeitsspeicher, solange Amber läuft, und sind für jeden mit Zugriff auf deine entsperrte Sitzung oder dein Gerät erreichbar.</string>
+    <string name="d_lock_never_confirm_button">Automatische Sperre deaktivieren</string>
     <string name="d_change_the_passphrase">Passphrase ändern</string>
     <string name="d_passphrase_never_stored">Die Passphrase wird nirgendwo gespeichert. Wenn du sie vergisst, ist der einzige Weg zurück die Wiederherstellung deiner Schlüssel aus einer Sicherung (nsec oder Seed-Wörter).</string>
     <string name="d_current_passphrase">Aktuelle Passphrase</string>
@@ -1113,6 +1117,9 @@ Was du tun kannst:
     <string name="d_create_account">Konto erstellen</string>
     <string name="d_failed_create_key">Schlüssel konnte nicht erstellt werden</string>
     <string name="d_locked">Gesperrt</string>
+    <string name="d_locked_signing_paused">Gesperrt — Das Signieren im Hintergrund ist pausiert, bis du Amber entsperrst.</string>
+    <string name="d_auto_locked_title">Amber automatisch gesperrt</string>
+    <string name="d_auto_locked_body">Nach %1$d Minuten Inaktivität gesperrt. Das Signieren im Hintergrund ist pausiert, bis du Amber entsperrst.</string>
     <string name="d_passphrase">Passphrase</string>
     <string name="d_wrong_passphrase">Falsche Passphrase</string>
     <string name="d_os_secret_unavailable">Amber konnte sein Entsperrgeheimnis nicht aus %1$s lesen. Entsperre deinen Schlüsselbund oder stelle sicher, dass er läuft, und versuche es erneut.</string>
@@ -1171,6 +1178,7 @@ Was du tun kannst:
     <string name="d_remember_1d">1 Tag</string>
     <string name="d_remember_1w">1 Woche</string>
     <string name="d_tray_tooltip">Amber — Nostr-Signierer</string>
+    <string name="d_tray_locked">Amber — Gesperrt (Signieren pausiert)</string>
     <string name="d_tray_pending">Amber — %1$s ausstehende Anfrage(n)</string>
     <string name="d_tray_hide">Amber ausblenden</string>
     <string name="d_tray_open">Amber öffnen</string>

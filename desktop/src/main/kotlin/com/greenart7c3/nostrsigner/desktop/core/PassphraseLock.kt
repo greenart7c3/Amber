@@ -11,20 +11,38 @@ import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.bouncycastle.crypto.digests.SHA256Digest
 import org.bouncycastle.crypto.generators.Argon2BytesGenerator
 import org.bouncycastle.crypto.generators.HKDFBytesGenerator
 import org.bouncycastle.crypto.params.Argon2Parameters
 import org.bouncycastle.crypto.params.HKDFParameters
+
+private const val ACTIVITY_THROTTLE_MS = 30_000L
+
+@Volatile
+private var lastActivityTouchMs = 0L
+
+fun PassphraseLock.recordActivity(nowMs: Long = System.currentTimeMillis()): Boolean {
+    if (state.value != PassphraseLock.Status.UNLOCKED) return false
+    if (nowMs >= lastActivityTouchMs && nowMs - lastActivityTouchMs < ACTIVITY_THROTTLE_MS) return false
+    touch(nowMs)
+    return true
+}
 
 object PassphraseLock {
     enum class Status {
@@ -69,6 +87,7 @@ object PassphraseLock {
 
     val state = MutableStateFlow(if (isEnabled()) Status.LOCKED else Status.DISABLED)
     val windowsHelloEnabled = MutableStateFlow(WindowsHelloKeyWrap.isConfigured())
+    val autoLocked = MutableSharedFlow<Int>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     const val MIN_PASSPHRASE_LENGTH = 12
 
@@ -118,6 +137,7 @@ object PassphraseLock {
 
     internal var osSecretStore: PasswordStore = OsCredentialStore(account = OS_SECRET_ACCOUNT)
     internal var onKdfComplete: () -> Unit = System::gc
+    internal var autoLockDelayForMinutes: (Int) -> Duration = { it.minutes }
 
     fun isEnabled(): Boolean = blobFile.exists()
 
@@ -333,19 +353,27 @@ object PassphraseLock {
     }
 
     @Suppress("RunBlocking")
-    fun lock() {
+    fun lock(autoLockedAfterMinutes: Int? = null) {
         if (!isEnabled()) return
-        runBlocking { lockUnderMutex() }
+        runBlocking { lockUnderMutex(autoLockedAfterMinutes) }
     }
 
-    private suspend fun lockUnderMutex() = mutex.withLock {
-        if (!isEnabled()) return@withLock
-        autoLockJob?.cancel()
+    private suspend fun lockUnderMutex(autoLockedAfterMinutes: Int? = null) = mutex.withLock {
+        if (!isEnabled() || state.value != Status.UNLOCKED) return@withLock
+        val job = autoLockJob
+        autoLockJob = null
+        if (job !== currentCoroutineContext()[Job]) job?.cancel()
+        lastActivityTouchMs = 0L
+        LockedConnectionIndex.syncFromUnlockedStores()
+        AmberDesktop.flushVolatileStores()
+        state.value = Status.LOCKED
         DesktopMasterKey.clearMasterKey()
         AmberDesktop.evictAllAccounts()
-        AmberDesktop.engine.dropPending("signer locked") { true }
-        RelayConnections.disconnectIntentionally()
-        state.value = Status.LOCKED
+        LocalBunkerRelay.invalidateApprovedSenders()
+        withContext(NonCancellable) {
+            AmberDesktop.engine.onLocked()
+        }
+        autoLockedAfterMinutes?.let { autoLocked.tryEmit(it) }
     }
 
     suspend fun changePassphrase(old: CharArray, new: CharArray, params: KdfParams = targetKdfParams): Boolean {
@@ -369,8 +397,10 @@ object PassphraseLock {
         return changed
     }
 
-    fun touch() {
-        if (state.value == Status.UNLOCKED) scheduleAutoLock()
+    fun touch(nowMs: Long = System.currentTimeMillis()) {
+        if (state.value != Status.UNLOCKED) return
+        lastActivityTouchMs = nowMs
+        scheduleAutoLock()
     }
 
     private fun scheduleAutoLock() {
@@ -378,9 +408,9 @@ object PassphraseLock {
         val minutes = SettingsStore.settings.value.autoLockMinutes
         if (minutes <= 0) return
         autoLockJob = AmberDesktop.applicationIOScope.launch {
-            delay(minutes.minutes)
+            delay(autoLockDelayForMinutes(minutes))
             AmberLogger.d("PassphraseLock", "Auto-locking after $minutes minutes")
-            lockUnderMutex()
+            lockUnderMutex(autoLockedAfterMinutes = minutes)
         }
     }
 

@@ -3,6 +3,8 @@ package com.greenart7c3.nostrsigner.desktop
 import com.greenart7c3.nostrsigner.desktop.core.AccountsStore
 import com.greenart7c3.nostrsigner.desktop.core.AmberDesktop
 import com.greenart7c3.nostrsigner.desktop.core.DesktopSettings
+import com.greenart7c3.nostrsigner.desktop.core.LocalBunkerRelay
+import com.greenart7c3.nostrsigner.desktop.core.LockedConnectionIndex
 import com.greenart7c3.nostrsigner.desktop.core.PassphraseLock
 import com.greenart7c3.nostrsigner.desktop.core.PasswordStore
 import com.greenart7c3.nostrsigner.desktop.core.SettingsStore
@@ -58,6 +60,8 @@ class DesktopSingletonCleanupRule : ExternalResource() {
                 .filter { it !in accountsBefore }
                 .forEach(::purgeTestAccount)
             AmberDesktop.engine.pending.value = emptyList()
+            LockedConnectionIndex.clear()
+            LocalBunkerRelay.invalidateApprovedSenders()
             runBlocking { AmberDesktop.engine.updateFilter() }
             AmberDesktop.client.disconnect()
             SettingsStore.update { settingsBefore }

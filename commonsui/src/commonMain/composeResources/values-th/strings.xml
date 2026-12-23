@@ -1093,6 +1093,10 @@
     <string name="d_lock_5min">5 นาที</string>
     <string name="d_lock_15min">15 นาที</string>
     <string name="d_lock_1hour">1 ชั่วโมง</string>
+    <string name="d_lock_after_hint">การล็อกจะหยุดการลงนามในพื้นหลังชั่วคราวจนกว่าคุณจะปลดล็อก Amber เลือก ไม่เลย เพื่อให้แอปที่ได้รับอนุญาตลงนามต่อได้ขณะที่ Amber ทำงานอยู่</string>
+    <string name="d_lock_never_confirm_title">ปิดใช้งานการล็อกอัตโนมัติหรือไม่?</string>
+    <string name="d_lock_never_warning">การปิดใช้งานการล็อกอัตโนมัติไม่ปลอดภัย: คีย์ที่ถอดรหัสแล้วของคุณจะยังคงอยู่ในหน่วยความจำตราบใดที่ Amber ทำงานอยู่ ทำให้ใครก็ตามที่เข้าถึงเซสชันหรืออุปกรณ์ที่ปลดล็อกอยู่ของคุณสามารถเข้าถึงได้</string>
+    <string name="d_lock_never_confirm_button">ปิดการล็อกอัตโนมัติ</string>
     <string name="d_change_the_passphrase">เปลี่ยนวลีรหัสผ่าน</string>
     <string name="d_passphrase_never_stored">วลีรหัสผ่านจะไม่ถูกจัดเก็บไว้ที่ใดเลย หากคุณลืม วิธีเดียวที่จะกลับเข้าใช้งานได้คือการกู้คืนกุญแจจากข้อมูลสำรอง (nsec หรือคำกู้คืน)</string>
     <string name="d_current_passphrase">วลีรหัสผ่านปัจจุบัน</string>
@@ -1136,6 +1140,9 @@
     <string name="d_create_account">สร้างบัญชี</string>
     <string name="d_failed_create_key">สร้างกุญแจไม่สำเร็จ</string>
     <string name="d_locked">ล็อกอยู่</string>
+    <string name="d_locked_signing_paused">ล็อกอยู่ — การลงนามในพื้นหลังถูกหยุดชั่วคราวจนกว่าคุณจะปลดล็อก Amber</string>
+    <string name="d_auto_locked_title">Amber ล็อกโดยอัตโนมัติ</string>
+    <string name="d_auto_locked_body">ล็อกหลังจากไม่มีการใช้งาน %1$d นาที การลงนามในพื้นหลังถูกหยุดชั่วคราวจนกว่าคุณจะปลดล็อก Amber</string>
     <string name="d_passphrase">วลีรหัสผ่าน</string>
     <string name="d_wrong_passphrase">วลีรหัสผ่านไม่ถูกต้อง</string>
     <string name="d_os_secret_unavailable">Amber ไม่สามารถอ่านข้อมูลลับสำหรับปลดล็อกจาก %1$s ได้ ปลดล็อกพวงกุญแจของคุณหรือตรวจสอบว่ากำลังทำงานอยู่ แล้วลองอีกครั้ง</string>
@@ -1194,6 +1201,7 @@
     <string name="d_remember_1d">1 วัน</string>
     <string name="d_remember_1w">1 สัปดาห์</string>
     <string name="d_tray_tooltip">Amber — ตัวลงนาม Nostr</string>
+    <string name="d_tray_locked">Amber — ล็อกอยู่ (หยุดการลงนามชั่วคราว)</string>
     <string name="d_tray_pending">Amber — %1$s คำขอที่รอดำเนินการ</string>
     <string name="d_tray_hide">ซ่อน Amber</string>
     <string name="d_tray_open">เปิด Amber</string>

@@ -80,11 +80,17 @@ private fun writeJsonText(file: File, json: String, backup: File?) {
     atomicWrite(file, json)
 }
 
-private inline fun <reified T> readSecure(file: File, context: String, rollbackProtected: Boolean = false): T? {
+private inline fun <reified T> readSecure(
+    file: File,
+    context: String,
+    rollbackProtected: Boolean = false,
+    onLocked: () -> Unit = {},
+): T? {
     if (!file.exists()) return null
     return try {
         AmberJson.decode<T>(storeJson(file, context, rollbackProtected))
-    } catch (e: DesktopKeyStore.LockedException) {
+    } catch (_: DesktopKeyStore.LockedException) {
+        onLocked()
         AmberLogger.e("Storage", "Cannot read ${file.name} while the key store is locked")
         null
     } catch (e: Exception) {
@@ -180,25 +186,57 @@ class AppLookup(private val apps: StateFlow<List<AppWithPermissions>>) {
     }
 }
 
-class AccountStore(
+class AccountStore private constructor(
     val npub: String,
+    skipDiskRead: Boolean,
     private val flushDebounceMs: Long = FLUSH_DEBOUNCE_MS,
 ) {
+    constructor(
+        npub: String,
+        flushDebounceMs: Long = FLUSH_DEBOUNCE_MS,
+    ) : this(npub, skipDiskRead = false, flushDebounceMs = flushDebounceMs)
     private val dir = AppDirs.accountDir(npub)
     private val appsFile = File(dir, "applications.json")
     private val historyFile = File(dir, "history.json")
     private val logsFile = File(dir, "logs.json")
 
-    val apps = MutableStateFlow(readSecure<List<AppWithPermissions>>(appsFile, cipherContext(appsFile), rollbackProtected = true) ?: emptyList())
-    val history = MutableStateFlow(readSecure<List<HistoryRecord>>(historyFile, cipherContext(historyFile)) ?: emptyList())
-    val logs = MutableStateFlow(readSecure<List<LogRecord>>(logsFile, cipherContext(logsFile)) ?: emptyList())
+    private var hitLockOnLoad = skipDiskRead
+
+    internal val loadedWhileLocked: Boolean
+        get() = hitLockOnLoad
+
+    val apps = MutableStateFlow(
+        if (skipDiskRead) {
+            emptyList()
+        } else {
+            readSecure<List<AppWithPermissions>>(appsFile, cipherContext(appsFile), rollbackProtected = true, onLocked = { hitLockOnLoad = true }) ?: emptyList()
+        },
+    )
+    val history = MutableStateFlow(
+        if (skipDiskRead) {
+            emptyList()
+        } else {
+            readSecure<List<HistoryRecord>>(historyFile, cipherContext(historyFile), onLocked = { hitLockOnLoad = true }) ?: emptyList()
+        },
+    )
+    val logs = MutableStateFlow(
+        if (skipDiskRead) {
+            emptyList()
+        } else {
+            readSecure<List<LogRecord>>(logsFile, cipherContext(logsFile), onLocked = { hitLockOnLoad = true }) ?: emptyList()
+        },
+    )
 
     private var historyDirty = false
     private var logsDirty = false
     private var flushQueued = false
 
     init {
-        liveStores.add(this)
+        if (!skipDiskRead) liveStores.add(this)
+    }
+
+    internal fun detach() {
+        liveStores.remove(this)
     }
 
     val lookup = AppLookup(apps)
@@ -209,6 +247,7 @@ class AccountStore(
     fun upsert(app: AppWithPermissions) {
         apps.value = apps.value.filter { it.app.key != app.app.key } + app
         writeSecure(appsFile, apps.value, cipherContext(appsFile), rollbackProtected = true)
+        LocalBunkerRelay.invalidateApprovedSenders()
     }
 
     @Synchronized
@@ -219,6 +258,7 @@ class AccountStore(
         history.value = history.value.filter { it.appKey !in expired }
         writeSecure(appsFile, apps.value, cipherContext(appsFile), rollbackProtected = true)
         writeHistoryIncludingVolatile()
+        LocalBunkerRelay.invalidateApprovedSenders()
         return expired.size
     }
 
@@ -228,6 +268,7 @@ class AccountStore(
         history.value = history.value.filter { it.appKey != key }
         writeSecure(appsFile, apps.value, cipherContext(appsFile), rollbackProtected = true)
         writeHistoryIncludingVolatile()
+        LocalBunkerRelay.invalidateApprovedSenders()
     }
 
     private fun writeHistoryIncludingVolatile() {
@@ -282,9 +323,11 @@ class AccountStore(
         liveStores.remove(this)
         dir.deleteRecursively()
         StoreGenerations.forget(cipherContext(appsFile))
+        LocalBunkerRelay.invalidateApprovedSenders()
     }
 
     companion object {
+        internal fun lockedEmpty(npub: String): AccountStore = AccountStore(npub, skipDiskRead = true)
         private const val MAX_HISTORY = 1000
         private const val MAX_LOGS = 1000
         private const val FLUSH_DEBOUNCE_MS = 500L

@@ -1082,6 +1082,10 @@ What you can do:
     <string name="d_lock_5min">5 min</string>
     <string name="d_lock_15min">15 min</string>
     <string name="d_lock_1hour">1 hour</string>
+    <string name="d_lock_after_hint">Locking pauses background signing until you unlock Amber. Choose Never to keep authorized apps signing while Amber runs.</string>
+    <string name="d_lock_never_confirm_title">Disable automatic lock?</string>
+    <string name="d_lock_never_warning">Disabling automatic lock is unsafe: your decrypted keys stay in memory as long as Amber runs, leaving them accessible to anyone with access to your unlocked session or device.</string>
+    <string name="d_lock_never_confirm_button">Disable auto-lock</string>
     <string name="d_change_the_passphrase">Change the passphrase</string>
     <string name="d_passphrase_never_stored">The passphrase is never stored anywhere. If you forget it, the only way back in is restoring your keys from a backup (nsec or seed words).</string>
     <string name="d_current_passphrase">Current passphrase</string>
@@ -1125,6 +1129,9 @@ What you can do:
     <string name="d_create_account">Create account</string>
     <string name="d_failed_create_key">Failed to create the key</string>
     <string name="d_locked">Locked</string>
+    <string name="d_locked_signing_paused">Locked — background signing is paused until you unlock Amber.</string>
+    <string name="d_auto_locked_title">Amber locked automatically</string>
+    <string name="d_auto_locked_body">Locked after %1$d minutes of inactivity. Background signing is paused until you unlock Amber.</string>
     <string name="d_passphrase">Passphrase</string>
     <string name="d_wrong_passphrase">Wrong passphrase</string>
     <string name="d_os_secret_unavailable">Amber could not read its unlock secret from %1$s. Unlock your keyring or make sure it is running, then try again.</string>
@@ -1200,6 +1207,7 @@ What you can do:
     <string name="d_remember_1d">1 day</string>
     <string name="d_remember_1w">1 week</string>
     <string name="d_tray_tooltip">Amber — Nostr signer</string>
+    <string name="d_tray_locked">Amber — Locked (signing paused)</string>
     <string name="d_tray_pending">Amber — %1$s pending request(s)</string>
     <string name="d_tray_hide">Hide Amber</string>
     <string name="d_tray_open">Open Amber</string>

@@ -1070,6 +1070,10 @@ Yapabilecekleriniz:
     <string name="d_lock_5min">5 dk</string>
     <string name="d_lock_15min">15 dk</string>
     <string name="d_lock_1hour">1 saat</string>
+    <string name="d_lock_after_hint">Kilitleme, siz Amber kilidini açana kadar arka planda imzalamayı duraklatır. Amber çalışırken yetkilendirilmiş uygulamaların imzalamaya devam etmesi için Asla seçeneğini seçin.</string>
+    <string name="d_lock_never_confirm_title">Otomatik kilitleme devre dışı bırakılsın mı?</string>
+    <string name="d_lock_never_warning">Otomatik kilitlemeyi devre dışı bırakmak güvenli değildir: Amber çalıştığı sürece şifresi çözülmüş anahtarlarınız bellekte kalır ve kilidi açık oturumunuza veya cihazınıza erişimi olan herkes tarafından erişilebilir olur.</string>
+    <string name="d_lock_never_confirm_button">Otomatik kilidi kapat</string>
     <string name="d_change_the_passphrase">Parolayı değiştir</string>
     <string name="d_passphrase_never_stored">Parola hiçbir yerde saklanmaz. Unutursanız, geri dönmenin tek yolu anahtarlarınızı bir yedekten (nsec veya tohum kelimeleri) geri yüklemektir.</string>
     <string name="d_current_passphrase">Mevcut parola</string>
@@ -1113,6 +1117,9 @@ Yapabilecekleriniz:
     <string name="d_create_account">Hesap oluştur</string>
     <string name="d_failed_create_key">Anahtar oluşturulamadı</string>
     <string name="d_locked">Kilitli</string>
+    <string name="d_locked_signing_paused">Kilitli — Amber kilidini açana kadar arka planda imzalama duraklatıldı.</string>
+    <string name="d_auto_locked_title">Amber otomatik olarak kilitlendi</string>
+    <string name="d_auto_locked_body">%1$d dakika etkinlik olmadığından kilitlendi. Amber kilidini açana kadar arka planda imzalama duraklatıldı.</string>
     <string name="d_passphrase">Parola</string>
     <string name="d_wrong_passphrase">Yanlış parola</string>
     <string name="d_os_secret_unavailable">Amber, kilit açma sırrını %1$s içinden okuyamadı. Anahtarlığınızın kilidini açın veya çalıştığından emin olun, ardından tekrar deneyin.</string>
@@ -1171,6 +1178,7 @@ Yapabilecekleriniz:
     <string name="d_remember_1d">1 gün</string>
     <string name="d_remember_1w">1 hafta</string>
     <string name="d_tray_tooltip">Amber — Nostr imzalayıcı</string>
+    <string name="d_tray_locked">Amber — Kilitli (imzalama duraklatıldı)</string>
     <string name="d_tray_pending">Amber — %1$s bekleyen istek</string>
     <string name="d_tray_hide">Amber'i gizle</string>
     <string name="d_tray_open">Amber'i aç</string>

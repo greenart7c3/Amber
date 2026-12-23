@@ -153,8 +153,8 @@ class BunkerEngine(
         autoSignedEvents.tryEmit(AutoSignedEvent(acc, appKey, app?.app?.displayName().orEmpty(), type, kind, eventPreview))
     }
 
-    private val _subscribedRelays = MutableStateFlow<Set<NormalizedRelayUrl>>(emptySet())
-    val subscribedRelays: StateFlow<Set<NormalizedRelayUrl>> = _subscribedRelays.asStateFlow()
+    internal val subscribedRelaysState = MutableStateFlow<Set<NormalizedRelayUrl>>(emptySet())
+    val subscribedRelays: StateFlow<Set<NormalizedRelayUrl>> = subscribedRelaysState.asStateFlow()
 
     internal var publishReplyEvent: suspend (Event, Set<NormalizedRelayUrl>) -> Boolean = { event, relaySet ->
         val targetRelays = relaySet.filterNot { RelayHealthTracker.isDead(it) }.ifEmpty { relaySet }.toSet()
@@ -165,13 +165,13 @@ class BunkerEngine(
 
     private val rateLimiter = SenderRateLimiter()
 
-    private val subIds = ConcurrentHashMap<String, String>()
-    private val filterMutex = Mutex()
+    internal val subIds = ConcurrentHashMap<String, String>()
+    internal val filterMutex = Mutex()
 
     @Volatile
-    private var connectionByPubKey: Map<String, Pair<String, String>> = emptyMap()
+    internal var connectionByPubKey: Map<String, Pair<String, String>> = emptyMap()
 
-    private val seenEvents = object : LinkedHashMap<String, Long>(64, 0.75f, false) {
+    internal val seenEvents = object : LinkedHashMap<String, Long>(64, 0.75f, false) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?): Boolean = size > MAX_REMEMBERED_EVENT_IDS
     }
 
@@ -225,7 +225,9 @@ class BunkerEngine(
     }
 
     private fun logAll(relay: IRelayClient, type: String, message: String) {
+        if (PassphraseLock.isLocked()) return
         scope.launch {
+            if (PassphraseLock.isLocked()) return@launch
             AmberDesktop.accounts().forEach { account ->
                 AmberDesktop.store(account.npub).addLog(relay.url.url, type, message)
             }
@@ -239,7 +241,7 @@ class BunkerEngine(
     }
 
     suspend fun checkForNewRelaysAndUpdateAllFilters(shouldReconnect: Boolean = false) {
-        if (PassphraseLock.isLocked()) return
+        if (PassphraseLock.isLocked() && !canSubscribeWhileLocked()) return
         val wasActive = client.isActive()
         updateFilterLocked()
         client.connect()
@@ -247,9 +249,11 @@ class BunkerEngine(
     }
 
     suspend fun updateFilter() {
-        if (PassphraseLock.isLocked()) return
+        if (PassphraseLock.isLocked() && !canSubscribeWhileLocked()) return
         updateFilterLocked()
     }
+
+    private fun canSubscribeWhileLocked(): Boolean = LockedConnectionIndex.hasEntries()
 
     private suspend fun updateFilterLocked() = filterMutex.withLock {
         // One REQ per relay for every endpoint: https://github.com/greenart7c3/Amber/issues/644
@@ -257,10 +261,27 @@ class BunkerEngine(
         val indexEntries = mutableMapOf<String, Pair<String, String>>()
         val since = computeSince()
 
+        if (PassphraseLock.isLocked()) {
+            LockedConnectionIndex.relaysByConnectionPubKey().forEach { (relay, keys) ->
+                keysByRelay.getOrPut(relay) { linkedSetOf() }.addAll(keys)
+            }
+        } else {
+            collectUnlockedRelayKeys(keysByRelay, indexEntries)
+            LockedConnectionIndex.syncFromUnlockedStores()
+            LocalBunkerRelay.invalidateApprovedSenders()
+        }
+
+        publishCompleteRoutingIndexBeforeSubscribing(indexEntries)
+        applyRelaySubscriptions(keysByRelay, since)
+    }
+
+    private suspend fun collectUnlockedRelayKeys(
+        keysByRelay: MutableMap<NormalizedRelayUrl, MutableSet<String>>,
+        indexEntries: MutableMap<String, Pair<String, String>>,
+    ) {
         AmberDesktop.accounts().forEach { account ->
             val store = AmberDesktop.store(account.npub)
-            val allConnections = store.apps.value.map { it.app }
-            val connectionsWithLocalKey = allConnections.filter { it.localKey.isNotEmpty() }
+            val connectionsWithLocalKey = store.apps.value.map { it.app }.filter { it.localKey.isNotEmpty() }
 
             for (conn in connectionsWithLocalKey) {
                 val connPubKey = conn.localPubKey()
@@ -271,8 +292,12 @@ class BunkerEngine(
                     .forEach { keysByRelay.getOrPut(it) { linkedSetOf() }.add(connPubKey) }
             }
         }
+    }
 
-        publishCompleteRoutingIndexBeforeSubscribing(indexEntries)
+    private fun applyRelaySubscriptions(
+        keysByRelay: Map<NormalizedRelayUrl, MutableSet<String>>,
+        since: Long,
+    ) {
         if (keysByRelay.isNotEmpty()) {
             client.subscribe(subIds.getOrPut(BUNKER_SUB_KEY) { UUID.randomUUID().toString() }, bunkerFilters(keysByRelay, since))
         }
@@ -283,7 +308,7 @@ class BunkerEngine(
                 client.unsubscribe(subId)
             }
         }
-        _subscribedRelays.value = keysByRelay.keys.toSet()
+        subscribedRelaysState.value = keysByRelay.keys.toSet()
     }
 
     private fun publishCompleteRoutingIndexBeforeSubscribing(indexEntries: Map<String, Pair<String, String>>) {
@@ -294,6 +319,7 @@ class BunkerEngine(
         val now = TimeUtils.now()
         val latestSenderChosenCreatedAt = seenEvents.values.maxOrNull() ?: 0L
         val since = if (latestSenderChosenCreatedAt > 0) minOf(latestSenderChosenCreatedAt, now) else now
+        if (PassphraseLock.isLocked()) return since
         val deferred = lockDeferredSince
         lockDeferredSince = null
         if (deferred != null) minOf(since, deferred) else since
@@ -309,9 +335,16 @@ class BunkerEngine(
     suspend fun consume(event: Event, relay: NormalizedRelayUrl) {
         if (!isNewRequest(event)) return
         val taggedKey = event.taggedUsers().firstOrNull() ?: return
+        if (PassphraseLock.isLocked()) {
+            replyLockedWithConnectionKeyOnly(event, relay, taggedKey.pubKey)
+            return
+        }
 
         val (npub, connectionPrivKey) = connectionByPubKey[taggedKey.pubKey] ?: return
-        val acc = AmberDesktop.account(npub) ?: return
+        val acc = AmberDesktop.account(npub) ?: run {
+            handleMissingAccount(event, relay, taggedKey.pubKey)
+            return
+        }
         val store = AmberDesktop.store(acc.npub)
         if (isRateLimited(store, event, relay)) return
         store.addLog(relay.url, "bunker", "New event ${event.id} from ${event.pubKey}")
@@ -323,8 +356,8 @@ class BunkerEngine(
     }
 
     private fun isNewRequest(event: Event): Boolean {
-        if (PassphraseLock.isLocked() || event.kind != NostrConnectEvent.KIND) return false
-        if (event.content.isEmpty() || !event.verify()) return false
+        if (PassphraseLock.isLocked() && !canSubscribeWhileLocked()) return false
+        if (event.kind != NostrConnectEvent.KIND || event.content.isEmpty() || !event.verify()) return false
         val stale = nip46StaleReason(event.id, event.createdAt, event.expiration(), TimeUtils.now())
         if (stale != null) {
             AmberLogger.d("BunkerEngine", stale)

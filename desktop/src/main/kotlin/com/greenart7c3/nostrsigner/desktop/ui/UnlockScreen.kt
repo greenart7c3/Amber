@@ -29,7 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.d_failed_update_passphrase
-import com.greenart7c3.nostrsigner.commonsui.d_locked
+import com.greenart7c3.nostrsigner.commonsui.d_locked_signing_paused
 import com.greenart7c3.nostrsigner.commonsui.d_new_passphrase
 import com.greenart7c3.nostrsigner.commonsui.d_os_secret_unavailable
 import com.greenart7c3.nostrsigner.commonsui.d_passphrase
@@ -108,7 +108,7 @@ fun UnlockScreen(modifier: Modifier = Modifier) {
     }
 
     LockScreenScaffold(
-        subtitle = stringResource(Res.string.d_locked),
+        subtitle = stringResource(Res.string.d_locked_signing_paused),
         onEnter = { submit() },
         modifier = modifier,
     ) {

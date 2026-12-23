@@ -63,11 +63,19 @@ import com.greenart7c3.nostrsigner.commonsui.backup_windows_hello_prompt_export
 import com.greenart7c3.nostrsigner.commonsui.choose_backup_file
 import com.greenart7c3.nostrsigner.commonsui.crash_report_send_prompt
 import com.greenart7c3.nostrsigner.commonsui.d_approve
+import com.greenart7c3.nostrsigner.commonsui.d_auto_locked_body
+import com.greenart7c3.nostrsigner.commonsui.d_auto_locked_title
 import com.greenart7c3.nostrsigner.commonsui.d_change_passphrase_disables_hello
 import com.greenart7c3.nostrsigner.commonsui.d_keep_in_tray_sub
+import com.greenart7c3.nostrsigner.commonsui.d_lock_after_hint
+import com.greenart7c3.nostrsigner.commonsui.d_lock_never_confirm_button
+import com.greenart7c3.nostrsigner.commonsui.d_lock_never_confirm_title
+import com.greenart7c3.nostrsigner.commonsui.d_lock_never_warning
+import com.greenart7c3.nostrsigner.commonsui.d_locked_signing_paused
 import com.greenart7c3.nostrsigner.commonsui.d_public_key
 import com.greenart7c3.nostrsigner.commonsui.d_route_incoming_title
 import com.greenart7c3.nostrsigner.commonsui.d_socket_name_unverified
+import com.greenart7c3.nostrsigner.commonsui.d_tray_locked
 import com.greenart7c3.nostrsigner.commonsui.d_windows_hello
 import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_confirm
 import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_corrupt
@@ -261,7 +269,21 @@ class StringsTest {
             Res.string.d_windows_hello_upgrade_required,
             Res.string.d_windows_hello_enable_passphrase,
             Res.string.d_change_passphrase_disables_hello,
+            Res.string.d_tray_locked,
+            Res.string.d_locked_signing_paused,
+            Res.string.d_auto_locked_title,
+            Res.string.d_auto_locked_body,
+            Res.string.d_lock_after_hint,
+            Res.string.d_lock_never_confirm_title,
+            Res.string.d_lock_never_warning,
+            Res.string.d_lock_never_confirm_button,
         ).forEach(::assertTranslatedEverywhere)
+
+        Strings.supportedLanguages.forEach { (tag, _) ->
+            val body = string(tag, Res.string.d_auto_locked_body, 60)
+            assertTrue("d_auto_locked_body missing minutes for $tag", body.contains("60"))
+        }
+        assertTrue(string("en-GB", Res.string.d_lock_after_hint).contains("authorised"))
     }
 
     @Test

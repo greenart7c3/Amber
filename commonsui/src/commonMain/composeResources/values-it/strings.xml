@@ -1071,6 +1071,10 @@ Cosa puoi fare:
     <string name="d_lock_5min">5 min</string>
     <string name="d_lock_15min">15 min</string>
     <string name="d_lock_1hour">1 ora</string>
+    <string name="d_lock_after_hint">Il blocco mette in pausa la firma in background finché non sblocchi Amber. Scegli Mai per consentire alle app autorizzate di continuare a firmare mentre Amber è in esecuzione.</string>
+    <string name="d_lock_never_confirm_title">Disattivare il blocco automatico?</string>
+    <string name="d_lock_never_warning">Disattivare il blocco automatico non è sicuro: le tue chiavi decifrate restano in memoria finché Amber è in esecuzione, rimanendo accessibili a chiunque abbia accesso alla tua sessione o al tuo dispositivo sbloccato.</string>
+    <string name="d_lock_never_confirm_button">Disattiva blocco automatico</string>
     <string name="d_change_the_passphrase">Cambia la passphrase</string>
     <string name="d_passphrase_never_stored">La passphrase non viene mai memorizzata da nessuna parte. Se la dimentichi, l'unico modo per rientrare è ripristinare le tue chiavi da un backup (nsec o seed words).</string>
     <string name="d_current_passphrase">Passphrase attuale</string>
@@ -1114,6 +1118,9 @@ Cosa puoi fare:
     <string name="d_create_account">Crea account</string>
     <string name="d_failed_create_key">Impossibile creare la chiave</string>
     <string name="d_locked">Bloccato</string>
+    <string name="d_locked_signing_paused">Bloccato — la firma in background è in pausa finché non sblocchi Amber.</string>
+    <string name="d_auto_locked_title">Amber bloccato automaticamente</string>
+    <string name="d_auto_locked_body">Bloccato dopo %1$d minuti di inattività. La firma in background è in pausa finché non sblocchi Amber.</string>
     <string name="d_passphrase">Passphrase</string>
     <string name="d_wrong_passphrase">Passphrase errata</string>
     <string name="d_os_secret_unavailable">Amber non è riuscito a leggere il suo segreto di sblocco da %1$s. Sblocca il portachiavi o assicurati che sia in esecuzione, poi riprova.</string>
@@ -1172,6 +1179,7 @@ Cosa puoi fare:
     <string name="d_remember_1d">1 giorno</string>
     <string name="d_remember_1w">1 settimana</string>
     <string name="d_tray_tooltip">Amber — Firmatario Nostr</string>
+    <string name="d_tray_locked">Amber — Bloccato (firma in pausa)</string>
     <string name="d_tray_pending">Amber — %1$s richiesta/e in sospeso</string>
     <string name="d_tray_hide">Nascondi Amber</string>
     <string name="d_tray_open">Apri Amber</string>

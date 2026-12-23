@@ -1071,6 +1071,10 @@ O que você pode fazer:
     <string name="d_lock_5min">5 min</string>
     <string name="d_lock_15min">15 min</string>
     <string name="d_lock_1hour">1 hora</string>
+    <string name="d_lock_after_hint">Bloquear pausa a assinatura em segundo plano até você desbloquear o Amber. Escolha Nunca para manter os aplicativos autorizados assinando enquanto o Amber estiver em execução.</string>
+    <string name="d_lock_never_confirm_title">Desativar o bloqueio automático?</string>
+    <string name="d_lock_never_warning">Desativar o bloqueio automático não é seguro: suas chaves descriptografadas permanecem na memória enquanto o Amber estiver em execução, ficando acessíveis a qualquer pessoa com acesso à sua sessão ou ao seu dispositivo desbloqueado.</string>
+    <string name="d_lock_never_confirm_button">Desativar bloqueio automático</string>
     <string name="d_change_the_passphrase">Alterar a senha</string>
     <string name="d_passphrase_never_stored">A senha nunca é armazenada em lugar nenhum. Se você a esquecer, a única forma de recuperar o acesso é restaurar suas chaves a partir de um backup (nsec ou palavras-semente).</string>
     <string name="d_current_passphrase">Senha atual</string>
@@ -1114,6 +1118,9 @@ O que você pode fazer:
     <string name="d_create_account">Criar conta</string>
     <string name="d_failed_create_key">Falha ao criar a chave</string>
     <string name="d_locked">Bloqueado</string>
+    <string name="d_locked_signing_paused">Bloqueado — a assinatura em segundo plano está pausada até você desbloquear o Amber.</string>
+    <string name="d_auto_locked_title">Amber bloqueado automaticamente</string>
+    <string name="d_auto_locked_body">Bloqueado após %1$d minutos de inatividade. A assinatura em segundo plano está pausada até você desbloquear o Amber.</string>
     <string name="d_passphrase">Senha</string>
     <string name="d_wrong_passphrase">Senha incorreta</string>
     <string name="d_os_secret_unavailable">O Amber não conseguiu ler o segredo de desbloqueio em %1$s. Desbloqueie seu chaveiro ou verifique se ele está em execução e tente novamente.</string>
@@ -1172,6 +1179,7 @@ O que você pode fazer:
     <string name="d_remember_1d">1 dia</string>
     <string name="d_remember_1w">1 semana</string>
     <string name="d_tray_tooltip">Amber — Assinador Nostr</string>
+    <string name="d_tray_locked">Amber — Bloqueado (assinatura pausada)</string>
     <string name="d_tray_pending">Amber — %1$s solicitação(ões) pendente(s)</string>
     <string name="d_tray_hide">Ocultar Amber</string>
     <string name="d_tray_open">Abrir Amber</string>

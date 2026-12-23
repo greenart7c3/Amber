@@ -1093,6 +1093,10 @@ Bạn có thể làm:
     <string name="d_lock_5min">5 phút</string>
     <string name="d_lock_15min">15 phút</string>
     <string name="d_lock_1hour">1 giờ</string>
+    <string name="d_lock_after_hint">Khóa sẽ tạm dừng việc ký ở chế độ nền cho đến khi bạn mở khóa Amber. Chọn Không bao giờ để các ứng dụng được ủy quyền tiếp tục ký khi Amber đang chạy.</string>
+    <string name="d_lock_never_confirm_title">Tắt tự động khóa?</string>
+    <string name="d_lock_never_warning">Tắt tự động khóa không an toàn: các khóa đã giải mã của bạn vẫn nằm trong bộ nhớ chừng nào Amber còn chạy, khiến bất kỳ ai có quyền truy cập vào phiên hoặc thiết bị đã mở khóa của bạn đều có thể tiếp cận.</string>
+    <string name="d_lock_never_confirm_button">Tắt tự động khóa</string>
     <string name="d_change_the_passphrase">Đổi cụm mật khẩu</string>
     <string name="d_passphrase_never_stored">Cụm mật khẩu không bao giờ được lưu ở bất kỳ đâu. Nếu bạn quên nó, cách duy nhất để truy cập lại là khôi phục khóa từ bản sao lưu (nsec hoặc các từ khôi phục).</string>
     <string name="d_current_passphrase">Cụm mật khẩu hiện tại</string>
@@ -1136,6 +1140,9 @@ Bạn có thể làm:
     <string name="d_create_account">Tạo tài khoản</string>
     <string name="d_failed_create_key">Không thể tạo khóa</string>
     <string name="d_locked">Đã khóa</string>
+    <string name="d_locked_signing_paused">Đã khóa — việc ký ở chế độ nền đang tạm dừng cho đến khi bạn mở khóa Amber.</string>
+    <string name="d_auto_locked_title">Amber đã tự động khóa</string>
+    <string name="d_auto_locked_body">Đã khóa sau %1$d phút không hoạt động. Việc ký ở chế độ nền đang tạm dừng cho đến khi bạn mở khóa Amber.</string>
     <string name="d_passphrase">Cụm mật khẩu</string>
     <string name="d_wrong_passphrase">Cụm mật khẩu không đúng</string>
     <string name="d_os_secret_unavailable">Amber không thể đọc bí mật mở khóa từ %1$s. Hãy mở khóa chuỗi khóa của bạn hoặc đảm bảo nó đang chạy, rồi thử lại.</string>
@@ -1194,6 +1201,7 @@ Bạn có thể làm:
     <string name="d_remember_1d">1 ngày</string>
     <string name="d_remember_1w">1 tuần</string>
     <string name="d_tray_tooltip">Amber — Trình ký Nostr</string>
+    <string name="d_tray_locked">Amber — Đã khóa (tạm dừng ký)</string>
     <string name="d_tray_pending">Amber — %1$s yêu cầu đang chờ</string>
     <string name="d_tray_hide">Ẩn Amber</string>
     <string name="d_tray_open">Mở Amber</string>

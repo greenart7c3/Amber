@@ -19,14 +19,22 @@ interface Nip46ReplyKey {
     fun sign(createdAt: Long, kind: Int, tags: Array<Array<String>>, content: String): Event
 }
 
-class ConnectionReplyKey(privKeyHex: String) : Nip46ReplyKey {
-    private val signer = NostrSignerInternal(KeyPair(privKey = privKeyHex.hexToByteArray()))
+class ConnectionReplyKey(privKeyBytes: ByteArray) : Nip46ReplyKey {
+    private val signer = NostrSignerInternal(KeyPair(privKey = privKeyBytes.copyOf()))
+
+    constructor(privKeyHex: String) : this(privKeyHex.hexToByteArray())
+
+    suspend fun decrypt(cipherText: String, fromPubKey: String): String = signer.decrypt(cipherText, fromPubKey)
 
     override suspend fun nip04Encrypt(plainText: String, toPubKey: String): String = signer.nip04Encrypt(plainText, toPubKey)
 
     override suspend fun nip44Encrypt(plainText: String, toPubKey: String): String = signer.nip44Encrypt(plainText, toPubKey)
 
     override fun sign(createdAt: Long, kind: Int, tags: Array<Array<String>>, content: String): Event = signer.signerSync.sign(createdAt, kind, tags, content)
+
+    fun wipe() {
+        signer.keyPair.privKey?.fill(0)
+    }
 }
 
 suspend fun nip46ReplyEvent(

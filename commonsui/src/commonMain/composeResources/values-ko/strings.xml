@@ -1069,6 +1069,10 @@ Android용 모든 Nostr 앱 보기:</string>
     <string name="d_lock_5min">5분</string>
     <string name="d_lock_15min">15분</string>
     <string name="d_lock_1hour">1시간</string>
+    <string name="d_lock_after_hint">잠그면 Amber를 잠금 해제할 때까지 백그라운드 서명이 일시 중지됩니다. Amber가 실행되는 동안 승인된 앱이 계속 서명하도록 하려면 안 함을 선택하세요.</string>
+    <string name="d_lock_never_confirm_title">자동 잠금을 비활성화할까요?</string>
+    <string name="d_lock_never_warning">자동 잠금을 비활성화하는 것은 안전하지 않습니다. Amber가 실행되는 동안 복호화된 키가 메모리에 계속 남아 있어 잠금 해제된 세션이나 기기에 접근할 수 있는 누구나 키에 접근할 수 있습니다.</string>
+    <string name="d_lock_never_confirm_button">자동 잠금 비활성화</string>
     <string name="d_change_the_passphrase">암호 변경</string>
     <string name="d_passphrase_never_stored">암호는 어디에도 저장되지 않습니다. 잊어버린 경우 유일한 복구 방법은 백업(nsec 또는 시드 단어)에서 키를 복원하는 것입니다.</string>
     <string name="d_current_passphrase">현재 암호</string>
@@ -1112,6 +1116,9 @@ Android용 모든 Nostr 앱 보기:</string>
     <string name="d_create_account">계정 생성</string>
     <string name="d_failed_create_key">키 생성에 실패했습니다</string>
     <string name="d_locked">잠김</string>
+    <string name="d_locked_signing_paused">잠김 — Amber를 잠금 해제할 때까지 백그라운드 서명이 일시 중지됩니다.</string>
+    <string name="d_auto_locked_title">Amber가 자동으로 잠겼습니다</string>
+    <string name="d_auto_locked_body">%1$d분 동안 활동이 없어 잠겼습니다. Amber를 잠금 해제할 때까지 백그라운드 서명이 일시 중지됩니다.</string>
     <string name="d_passphrase">암호</string>
     <string name="d_wrong_passphrase">잘못된 암호</string>
     <string name="d_os_secret_unavailable">Amber가 %1$s에서 잠금 해제 비밀을 읽을 수 없습니다. 키링의 잠금을 해제하거나 실행 중인지 확인한 후 다시 시도하세요.</string>
@@ -1170,6 +1177,7 @@ Android용 모든 Nostr 앱 보기:</string>
     <string name="d_remember_1d">1일</string>
     <string name="d_remember_1w">1주</string>
     <string name="d_tray_tooltip">Amber — Nostr 서명기</string>
+    <string name="d_tray_locked">Amber — 잠김 (서명 일시 중지됨)</string>
     <string name="d_tray_pending">Amber — 대기 중인 요청 %1$s건</string>
     <string name="d_tray_hide">Amber 숨기기</string>
     <string name="d_tray_open">Amber 열기</string>

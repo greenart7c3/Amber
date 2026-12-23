@@ -29,6 +29,7 @@ class LocalRelayCommandHandler(
     private val close: () -> Unit,
     private val onNewEvent: (LocalRelayStoredEvent) -> Unit = {},
     private val recordUnstoredEphemeral: ((String) -> Boolean)? = null,
+    private val eventRejectionReason: () -> String? = { null },
 ) {
     private val subscriptions = ConcurrentHashMap<String, List<LocalRelayFilter>>()
 
@@ -83,6 +84,11 @@ class LocalRelayCommandHandler(
         val eventId = eventNode?.get("id").stringValueOrNull() ?: ""
         if (eventNode == null) {
             send(ok(eventId, false, "invalid: event must be an object"))
+            return
+        }
+        val rejection = eventRejectionReason()
+        if (rejection != null) {
+            send(ok(eventId, false, rejection))
             return
         }
         val raw = eventNode.toString()

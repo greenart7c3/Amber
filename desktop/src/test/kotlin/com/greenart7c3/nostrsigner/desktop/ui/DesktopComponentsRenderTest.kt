@@ -261,7 +261,7 @@ class DesktopComponentsRenderTest {
     @Test
     fun requestShortcutsControlConnectBatchAndPruneState() {
         val alice = addAccount("Alice")
-        val bob = addAccount("Bob")
+        addAccount("Bob")
         Session.account.value = alice
 
         val connect = makeRequest(alice, "c1", SignerType.CONNECT).copy(
@@ -278,8 +278,11 @@ class DesktopComponentsRenderTest {
         assertEquals(1, RequestChoices.connectChoiceFor(connect).signPolicy)
         assertTrue(handleShortcut(keyEvent(Key.Three), {}, {}))
         assertEquals(2, RequestChoices.connectChoiceFor(connect).signPolicy)
+        val npubs = AccountsStore.accounts.value.map { it.npub }
+        val expectedNext = npubs[(npubs.indexOf(alice.npub) + 1).mod(npubs.size)]
+        assertTrue(expectedNext != alice.npub)
         assertTrue(handleShortcut(keyEvent(Key.A), {}, {}))
-        assertEquals(bob.npub, RequestChoices.connectChoiceFor(connect).accountNpub)
+        assertEquals(expectedNext, RequestChoices.connectChoiceFor(connect).accountNpub)
         assertTrue(handleShortcut(keyEvent(Key.DirectionRight), {}, {}))
         assertEquals(DeleteAfterType.FIVE_MINUTES, RequestChoices.connectChoiceFor(connect).deleteAfter)
         assertTrue(handleShortcut(keyEvent(Key.DirectionLeft), {}, {}))

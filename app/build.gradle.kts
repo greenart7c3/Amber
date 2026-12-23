@@ -272,7 +272,6 @@ androidComponents {
                 shortName == "test" ||
                 shortName == "lint" ||
                 shortName == "unusedCode" ||
-                shortName.startsWith("ktlint") ||
                 shortName.contains("FreeDebug", ignoreCase = true)
         }
     if (freeDebugOnly) {

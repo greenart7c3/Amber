@@ -152,7 +152,7 @@ fun NewNsecBunkerScreen(
 }
 
 @Stable
-internal class NewBunkerForm(initialRelays: List<NormalizedRelayUrl>) {
+private class NewBunkerForm(initialRelays: List<NormalizedRelayUrl>) {
     val secret = UUID.randomUUID().toString()
     var name by mutableStateOf(TextFieldValue(AnnotatedString("")))
     val relays = mutableStateListOf(*initialRelays.toTypedArray())

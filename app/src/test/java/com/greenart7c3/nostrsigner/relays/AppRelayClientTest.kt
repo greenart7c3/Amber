@@ -16,6 +16,7 @@ import com.greenart7c3.nostrsigner.service.TorManager
 import com.vitorpamplona.quartz.nip01Core.relay.filters.Filter
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import io.mockk.clearMocks
+import io.mockk.clearStaticMockk
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -84,6 +85,7 @@ class AppRelayClientTest {
         }
 
         clearMocks(AmberLog, TorManager, HttpClientManager, answers = true, recordedCalls = true, childMocks = false)
+        clearStaticMockk(ContextCompat::class, android.util.Log::class)
         every { AmberLog.d(any(), any()) } returns Unit
         every { AmberLog.d(any(), any(), any()) } returns Unit
         every { AmberLog.e(any(), any()) } returns Unit

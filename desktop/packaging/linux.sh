@@ -34,6 +34,7 @@ cp -a "$image" "$tarroot/Amber"
 install -m 755 "$here/install-desktop-entry.sh" "$tarroot/Amber/install-desktop-entry.sh"
 XZ_OPT="${XZ_OPT:--T0}" tar -C "$tarroot" -cJf "$out/Amber-$version-linux-x86_64.tar.xz" Amber &
 tar_pid=$!
+trap 'kill "$tar_pid" 2>/dev/null || true' EXIT
 
 appdir="$work/Amber.AppDir"
 mkdir -p "$appdir/usr/lib"
@@ -73,4 +74,5 @@ chmod +x "$tool"
 ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --no-appstream "$appdir" "$out/Amber-$version-x86_64.AppImage"
 
 wait "$tar_pid"
+trap - EXIT
 ls -l "$out"

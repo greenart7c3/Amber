@@ -7,6 +7,7 @@ import com.greenart7c3.nostrsigner.BuildFlavorChecker
 import com.greenart7c3.nostrsigner.data.RelayClient
 import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.models.TorMode
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -25,13 +26,13 @@ class TorStartup(
     private val relayClient: RelayClient,
     private val scope: CoroutineScope,
 ) {
-    private var recoveryObserverStartedInThisProcess = false
+    private val recoveryObserverStartedInThisProcess = AtomicBoolean(false)
 
     private val usesBuiltInTor get() = settingsStore.settings.torMode == TorMode.BUILTIN && !BuildFlavorChecker.isOfflineFlavor()
 
     suspend fun start(): Boolean {
         reconnectRelaysWheneverTorComesBack()
-        if (!usesBuiltInTor) return true
+        if (!usesBuiltInTor || TorManager.isRunning.value) return true
         TorManager.start(appContext, scope)
 
         val outcome = startWithBoundedRetries()
@@ -106,8 +107,7 @@ class TorStartup(
     private fun doublingRetryPause(attempt: Int) = (FIRST_RETRY_PAUSE_SECONDS shl (attempt - 1)).seconds
 
     private fun reconnectRelaysWheneverTorComesBack() {
-        if (recoveryObserverStartedInThisProcess) return
-        recoveryObserverStartedInThisProcess = true
+        if (!recoveryObserverStartedInThisProcess.compareAndSet(false, true)) return
         var wasRunning = TorManager.isRunning.value
         scope.launch {
             TorManager.isRunning.collect { running ->

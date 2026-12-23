@@ -175,7 +175,7 @@ private fun requestExport(
 }
 
 @Stable
-internal class ExportAllAccountsState {
+private class ExportAllAccountsState {
     var isLoading by mutableStateOf(false)
     var exportProgress by mutableStateOf("")
     var accountCount by mutableIntStateOf(0)

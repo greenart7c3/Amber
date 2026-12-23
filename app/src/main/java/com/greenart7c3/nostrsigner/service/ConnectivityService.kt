@@ -39,6 +39,8 @@ class ConnectivityService : Service() {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     private val networkChangeDetector = NetworkChangeDetector()
+    private val lifecycleLock = Any()
+    private var destroyed = false
     private var pendingRelayReset: Job? = null
     private val functionsStarted = AtomicBoolean(false)
     private var networkCallbackRegistered = false
@@ -166,6 +168,19 @@ class ConnectivityService : Service() {
 
         amber.localBunkerRelay.startIfEnabled()
 
+        if (!registerCallbacksAndScheduleTimer()) return
+
+        val torReady = amber.torStartup.start()
+        if (torReady && !BuildFlavorChecker.isOfflineFlavor()) {
+            amber.relayClient.checkForNewRelaysAndUpdateAllFilters(true)
+            if (amber.settings.killSwitch.value) {
+                amber.relayClient.disconnectIntentionally()
+            }
+        }
+    }
+
+    private fun registerCallbacksAndScheduleTimer(): Boolean = synchronized(lifecycleLock) {
+        if (destroyed) return false
         if (!BuildFlavorChecker.isOfflineFlavor()) {
             val connectivityManager =
                 (getSystemService(ConnectivityManager::class.java) as ConnectivityManager)
@@ -195,14 +210,7 @@ class ConnectivityService : Service() {
             5000,
             UPDATE_FILTER_PERIOD_MS,
         )
-
-        val torReady = amber.torStartup.start()
-        if (torReady && !BuildFlavorChecker.isOfflineFlavor()) {
-            amber.relayClient.checkForNewRelaysAndUpdateAllFilters(true)
-            if (amber.settings.killSwitch.value) {
-                amber.relayClient.disconnectIntentionally()
-            }
-        }
+        true
     }
 
     @Suppress("NoComments")
@@ -218,16 +226,23 @@ class ConnectivityService : Service() {
     }
 
     override fun onDestroy() {
-        isRunning = false
-        timer.cancel()
+        val shouldUnregisterUnlock: Boolean
+        val shouldUnregisterNetwork: Boolean
+        synchronized(lifecycleLock) {
+            destroyed = true
+            isRunning = false
+            timer.cancel()
+            shouldUnregisterUnlock = unlockReceiverRegistered
+            unlockReceiverRegistered = false
+            shouldUnregisterNetwork = !BuildFlavorChecker.isOfflineFlavor() && networkCallbackRegistered
+            networkCallbackRegistered = false
+        }
         cancelPendingRelayReset()
         scope.cancel()
-        if (unlockReceiverRegistered) {
+        if (shouldUnregisterUnlock) {
             unregisterReceiver(unlockReceiver)
-            unlockReceiverRegistered = false
         }
-        if (!BuildFlavorChecker.isOfflineFlavor() && networkCallbackRegistered) {
-            networkCallbackRegistered = false
+        if (shouldUnregisterNetwork) {
             try {
                 AmberLog.d(Amber.TAG, "unregisterNetworkCallback")
                 val connectivityManager =

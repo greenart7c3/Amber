@@ -128,7 +128,7 @@ fun DefaultProfileRelaysScreen(
     }
 }
 
-internal class DefaultProfileRelaysState(
+private class DefaultProfileRelaysState(
     initialRelays: List<NormalizedRelayUrl>,
     initialFetchInterval: ProfileFetchInterval,
 ) {
@@ -140,7 +140,7 @@ internal class DefaultProfileRelaysState(
     var fetchInterval by mutableStateOf(initialFetchInterval)
 }
 
-internal class DefaultProfileRelaysActions(
+private class DefaultProfileRelaysActions(
     private val state: DefaultProfileRelaysState,
     private val savedRelays: suspend () -> Set<NormalizedRelayUrl>,
     private val settingsStore: SettingsStore,

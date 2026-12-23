@@ -150,4 +150,18 @@ class TorStartupTest {
         verify(exactly = 0) { TorManager.showRetrying() }
         verify(exactly = 0) { TorManager.showFailed() }
     }
+
+    @Test
+    fun `start returns true without restarting TorManager when built-in Tor is already running`() = runBlocking {
+        assumeFalse(BuildFlavorChecker.isOfflineFlavor())
+        settingsStore.settings = AmberSettings(torMode = TorMode.BUILTIN)
+        isRunning.value = true
+        status.value = TorStatus.Connected
+        val startup = TorStartup(context, settingsStore, relayClient, scope)
+
+        assertTrue(startup.start())
+        verify(exactly = 0) { TorManager.start(any(), any()) }
+        verify(exactly = 0) { TorManager.stop() }
+        verify(exactly = 0) { TorManager.showFailed() }
+    }
 }

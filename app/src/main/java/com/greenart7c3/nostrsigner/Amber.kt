@@ -320,9 +320,12 @@ class Amber :
             onDemandBuiltInTor.cancelForeground()
             if (!BuildFlavorChecker.isOfflineFlavor()) {
                 applicationIOScope.launch {
-                    if (!ConnectivityService.isRunning && !connectivityServiceController.hasActiveBackgroundConnections()) {
-                        localBunkerRelay.stop()
-                        onDemandBuiltInTor.stopIfIdleInBackground()
+                    if (!isAppInForeground && !ConnectivityService.isRunning) {
+                        val hasBackgroundConnections = connectivityServiceController.hasActiveBackgroundConnections()
+                        if (!isAppInForeground && !hasBackgroundConnections && !ConnectivityService.isRunning) {
+                            localBunkerRelay.stop()
+                            onDemandBuiltInTor.stopIfIdleInBackground()
+                        }
                     }
                 }
             }
@@ -506,6 +509,8 @@ class Amber :
 
     companion object {
         private const val INTENTIONAL_DISCONNECT_WINDOW_MILLIS = 2_000L
+
+        @Volatile
         var isAppInForeground = false
         const val TAG = "Amber"
 

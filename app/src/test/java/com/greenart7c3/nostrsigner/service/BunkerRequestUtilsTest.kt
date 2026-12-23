@@ -660,40 +660,33 @@ class BunkerRequestUtilsTest {
             currentActivity = { null },
         )
 
-        mockkObject(AmberLog)
-        mockkStatic("com.greenart7c3.nostrsigner.common.Nip46RepliesKt")
-        try {
-            every { AmberLog.d(any(), any<String>()) } returns Unit
-            coEvery { publishNip46Reply(any(), any(), any(), any(), any(), any(), any()) } returns true
+        every { AmberLog.d(any(), any<String>()) } returns Unit
+        coEvery { publishNip46Reply(any(), any(), any(), any(), any(), any(), any()) } returns true
 
-            val account = newTestAccount(CoroutineScope(SupervisorJob() + Dispatchers.Default))
-            val request = createAmberBunkerRequest(id = "tor-reply")
-            val response = BunkerResponse(id = "tor-reply", result = "pong", error = null)
+        val account = newTestAccount(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val request = createAmberBunkerRequest(id = "tor-reply")
+        val response = BunkerResponse(id = "tor-reply", result = "pong", error = null)
 
-            bunkerResponder.sendBunkerResponse(
-                account = account,
-                bunkerRequest = request,
-                bunkerResponse = response,
-                relays = listOf(NormalizedRelayUrl("ws://127.0.0.1:7777/")),
-                onLoading = {},
-                onDone = {},
-                attempts = 1,
-            )
-            assertEquals(0, transportChecks)
+        bunkerResponder.sendBunkerResponse(
+            account = account,
+            bunkerRequest = request,
+            bunkerResponse = response,
+            relays = listOf(NormalizedRelayUrl("ws://127.0.0.1:7777/")),
+            onLoading = {},
+            onDone = {},
+            attempts = 1,
+        )
+        assertEquals(0, transportChecks)
 
-            bunkerResponder.sendBunkerResponse(
-                account = account,
-                bunkerRequest = request,
-                bunkerResponse = response,
-                relays = listOf(NormalizedRelayUrl("wss://relay.example.com/")),
-                onLoading = {},
-                onDone = {},
-                attempts = 1,
-            )
-            assertEquals(1, transportChecks)
-        } finally {
-            unmockkStatic("com.greenart7c3.nostrsigner.common.Nip46RepliesKt")
-            unmockkObject(AmberLog)
-        }
+        bunkerResponder.sendBunkerResponse(
+            account = account,
+            bunkerRequest = request,
+            bunkerResponse = response,
+            relays = listOf(NormalizedRelayUrl("wss://relay.example.com/")),
+            onLoading = {},
+            onDone = {},
+            attempts = 1,
+        )
+        assertEquals(1, transportChecks)
     }
 }

@@ -124,7 +124,7 @@ fun SecurityScreen(
 }
 
 @Stable
-internal class SecurityState(settings: AmberSettings, requireUnlockedDevice: Boolean) {
+private class SecurityState(settings: AmberSettings, requireUnlockedDevice: Boolean) {
     var enableBiometrics by mutableStateOf(settings.useAuth)
     val setupPin = settings.usePin
     var privacyMode by mutableStateOf(settings.privacyMode)
@@ -136,7 +136,7 @@ internal class SecurityState(settings: AmberSettings, requireUnlockedDevice: Boo
     var biometricsIndex by mutableIntStateOf(settings.biometricsTimeType.screenCode)
 }
 
-internal class SecurityActions(
+private class SecurityActions(
     private val state: SecurityState,
     private val context: Context,
     private val appScope: CoroutineScope,

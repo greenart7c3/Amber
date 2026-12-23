@@ -190,7 +190,7 @@ object TorManager {
             }
         }
         synchronized(this) {
-            if (startAndBootstrapJob?.isActive == true) return
+            if (_isRunning.value || startAndBootstrapJob?.isActive == true) return
             updateStatus(TorStatus.Connecting(0))
             val ctx = context.applicationContext
             startAndBootstrapJob = scope.launch(Dispatchers.IO) { run(ctx) }

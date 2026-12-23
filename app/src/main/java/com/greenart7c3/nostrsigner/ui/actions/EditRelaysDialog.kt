@@ -202,7 +202,7 @@ fun DefaultRelaysScreen(
 }
 
 @Stable
-internal class DefaultRelaysState(initialRelays: List<NormalizedRelayUrl>) {
+private class DefaultRelaysState(initialRelays: List<NormalizedRelayUrl>) {
     val relayText = mutableStateOf(TextFieldValue(""))
     val isLoading = mutableStateOf(false)
     val relays = mutableStateListOf(*initialRelays.toTypedArray())
@@ -229,7 +229,7 @@ internal class DefaultRelaysState(initialRelays: List<NormalizedRelayUrl>) {
     }
 }
 
-internal class DefaultRelaysActions(
+private class DefaultRelaysActions(
     private val state: DefaultRelaysState,
     private val context: Context,
     private val settingsStore: SettingsStore,
@@ -787,7 +787,7 @@ fun ActiveRelaysScreen(
 }
 
 @Stable
-internal class RelayTrustScoreState(
+private class RelayTrustScoreState(
     val scores: Map<String, Int?>,
     val loading: Map<String, Boolean>,
 )

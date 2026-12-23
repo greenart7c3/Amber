@@ -103,7 +103,8 @@ class AmberMainActivity : AppCompatActivity() {
         AmberLog.d(Amber.TAG, "onResume AmberMainActivity")
         Amber.isAppInForeground = true
         amber.setMainActivity(this)
-        amber.startService()
+        amber.syncConnectivityServiceAsync()
+        amber.onDemandBuiltInTor.ensureForeground()
         mainViewModel.showBunkerRequests()
         if (!BuildFlavorChecker.isOfflineFlavor()) {
             val connectivityManager =

@@ -46,6 +46,7 @@ import com.greenart7c3.nostrsigner.database.LogEntity
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.models.AmberBunkerRequest
 import com.greenart7c3.nostrsigner.models.EncryptedDataKind
+import com.greenart7c3.nostrsigner.models.TorMode
 import com.greenart7c3.nostrsigner.models.encryptDecryptSignerTypes
 import com.greenart7c3.nostrsigner.models.encryptSignerTypes
 import com.greenart7c3.nostrsigner.relays.AmberListenerSingleton
@@ -164,6 +165,7 @@ class BunkerResponder(
     private val scope: CoroutineScope,
     private val localBunkerRelay: LocalBunkerRelayServer,
     private val autoSignNotifier: AutoSignNotifier? = null,
+    private val ensureTransportReady: suspend () -> Boolean = { true },
     private val currentActivity: () -> Activity?,
 ) {
     private val logWriteLimiter = BoundedBackgroundWriter(MAX_PENDING_LOG_WRITES)
@@ -207,14 +209,10 @@ class BunkerResponder(
             return
         }
 
-        if (settingsStore.settings.useProxy && relays.none { PrivateAddress.isPrivate(it.url) }) {
-            val isProxyWorking = relayClient.isSocksProxyAlive("127.0.0.1", settingsStore.settings.proxyPort)
-            if (!isProxyWorking) {
-                ToastManager.toast(getStringBlocking(Res.string.warning), getStringBlocking(Res.string.failed_to_connect_to_tor_orbot))
-                onDone(false)
-                onLoading(false)
-                return
-            }
+        if (!ensureProxyReady(relays)) {
+            onDone(false)
+            onLoading(false)
+            return
         }
 
         if (!settingsStore.settings.privacyMode) {
@@ -251,6 +249,19 @@ class BunkerResponder(
             AmberLog.d(Amber.TAG, "Failed response to relays ${relays.map { relay -> relay.url }} type ${bunkerRequest.request.method}")
         }
         onLoading(false)
+    }
+
+    private suspend fun ensureProxyReady(relays: List<NormalizedRelayUrl>): Boolean {
+        if (!settingsStore.settings.useProxy || relays.any { PrivateAddress.isPrivate(it.url) }) return true
+        if (settingsStore.settings.torMode == TorMode.BUILTIN) {
+            ensureTransportReady()
+        }
+        val isProxyWorking = relayClient.isSocksProxyAlive("127.0.0.1", settingsStore.settings.proxyPort)
+        if (!isProxyWorking) {
+            ToastManager.toast(getStringBlocking(Res.string.warning), getStringBlocking(Res.string.failed_to_connect_to_tor_orbot))
+            return false
+        }
+        return true
     }
 
     private fun connectionKeyOrAccountKey(bunkerRequest: AmberBunkerRequest, account: Account): Nip46ReplyKey = bunkerRequest.signerPrivKey.takeIf { it.isNotEmpty() }?.let { runCatching { ConnectionReplyKey(it) }.getOrNull() } ?: account.legacyConnectionReplyKey()
@@ -398,6 +409,7 @@ class BunkerResponder(
     private fun replyRelays(saved: ApplicationWithPermissions?, bunkerRequest: AmberBunkerRequest): List<NormalizedRelayUrl> {
         val isBrandNewConnection = saved == null && bunkerRequest.request is BunkerRequestConnect
         val fallbackRelays = if (isBrandNewConnection) {
+            localBunkerRelay.startIfEnabled()
             localBunkerRelay.newBunkerRelays()
         } else {
             settingsStore.settings.defaultRelays

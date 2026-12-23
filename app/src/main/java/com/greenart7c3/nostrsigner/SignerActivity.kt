@@ -152,7 +152,7 @@ class SignerActivity : AppCompatActivity() {
         AmberLog.d(Amber.TAG, "onResume SignerActivity")
         Amber.isAppInForeground = true
         amber.setMainActivity(this)
-        amber.startService()
+        amber.syncConnectivityServiceAsync()
         if (::mainViewModel.isInitialized) {
             mainViewModel.showBunkerRequests()
         }

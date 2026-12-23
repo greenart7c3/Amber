@@ -47,6 +47,7 @@ class ProxyResponseSubscription(
     private val scope: CoroutineScope,
     private val ensureConnected: () -> Unit = {},
     private val onSubscribedRelaysChanged: (Set<NormalizedRelayUrl>) -> Unit = {},
+    private val onFilterUpdated: suspend () -> Unit = {},
 ) : RelayConnectionListener {
     private val subIds = ConcurrentHashMap<String, String>()
     private val relaysBySubKey = ConcurrentHashMap<String, Set<NormalizedRelayUrl>>()
@@ -238,6 +239,7 @@ class ProxyResponseSubscription(
 
     suspend fun updateFilter() {
         val generationAtCall = synchronized(subIds) { closeGeneration }
+        var updated = false
         refreshMutex.withLock {
             if (BuildFlavorChecker.isOfflineFlavor()) return@withLock
             if (generationAtCall != synchronized(subIds) { closeGeneration }) return@withLock
@@ -247,7 +249,11 @@ class ProxyResponseSubscription(
             synchronized(subIds) {
                 if (generationAtCall != closeGeneration) return@withLock
                 applyProxySubscriptions(proxyAccounts, since)
+                updated = true
             }
+        }
+        if (updated) {
+            onFilterUpdated()
         }
     }
 

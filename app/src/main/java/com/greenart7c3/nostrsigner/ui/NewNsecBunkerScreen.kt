@@ -80,6 +80,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -99,6 +100,15 @@ fun NewNsecBunkerScreen(
 
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
+    }
+
+    LaunchedEffect(localBunkerRelay) {
+        val localRelay = withContext(Dispatchers.IO) {
+            localBunkerRelay.startIfEnabled()
+        }
+        if (localRelay != null && localRelay !in form.relays) {
+            form.relays.add(0, localRelay)
+        }
     }
 
     if (form.isLoading.value) {

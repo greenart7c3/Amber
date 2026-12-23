@@ -32,6 +32,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.AfterClass
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
@@ -108,7 +109,7 @@ class AppRelayClientTest {
         RelayHealthTracker.reset()
     }
 
-    private fun buildClient(): AppRelayClient = AppRelayClient(
+    private fun buildClient(onSyncService: suspend () -> Unit = {}): AppRelayClient = AppRelayClient(
         appContext = appContext,
         settingsStore = settingsStore,
         isSettingsLoaded = { settingsLoaded },
@@ -124,6 +125,7 @@ class AppRelayClientTest {
         closeSubscriptions = {
             relayClient?.client?.unsubscribe("bunker")
         },
+        onSyncService = onSyncService,
     ).also { relayClient = it }
 
     @Test
@@ -208,5 +210,17 @@ class AppRelayClientTest {
         rc.reconnect()
 
         assertFalse(RelayHealthTracker.isDead(publicRelay))
+    }
+
+    @Test
+    fun `checkForNewRelaysAndUpdateAllFilters still syncs service while kill switch is enabled`() = runBlocking {
+        var syncCalls = 0
+        val rc = buildClient(onSyncService = { syncCalls++ })
+        settingsStore.settings.killSwitch.value = true
+
+        rc.checkForNewRelaysAndUpdateAllFilters()
+
+        assertEquals(1, syncCalls)
+        assertFalse(rc.client.isActive())
     }
 }

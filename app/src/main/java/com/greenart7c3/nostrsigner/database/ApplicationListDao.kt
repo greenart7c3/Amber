@@ -35,4 +35,7 @@ interface ApplicationListDao {
 
     @Query("SELECT name, notifyOnAutoSign FROM application WHERE `key` = :key LIMIT 1")
     suspend fun getAutoSignInfo(key: String): ApplicationAutoSignInfo?
+
+    @Query("SELECT EXISTS(SELECT 1 FROM application WHERE (relays <> '' OR localKey <> '' OR secret <> '') AND (deleteAfter <= 0 OR deleteAfter > :now))")
+    suspend fun hasActiveRemoteApplications(now: Long): Boolean
 }

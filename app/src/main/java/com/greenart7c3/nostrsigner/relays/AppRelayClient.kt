@@ -40,6 +40,8 @@ class AppRelayClient(
     private val scope: CoroutineScope,
     private val updateSubscriptions: suspend () -> Unit,
     private val closeSubscriptions: () -> Unit,
+    private val onSyncService: suspend () -> Unit = {},
+    shouldShowKillSwitchNotification: () -> Boolean = { true },
 ) : RelayClient {
     override val factory = OkHttpWebSocket.Builder(
         httpClient = { url ->
@@ -70,6 +72,7 @@ class AppRelayClient(
         relayStats = relayStats,
         scope = scope,
         availableRelays = subscribedRelays,
+        shouldShowKillSwitchNotification = shouldShowKillSwitchNotification,
     )
 
     @Volatile override var intentionalDisconnectTime = 0L
@@ -199,6 +202,7 @@ class AppRelayClient(
     }
 
     override suspend fun checkForNewRelaysAndUpdateAllFilters(shouldReconnect: Boolean) {
+        onSyncService()
         if (settingsStore.settings.killSwitch.value) {
             disconnectIntentionally()
             return

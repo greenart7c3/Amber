@@ -40,6 +40,7 @@ class NewBunkerViewModel(
                 localKey = generateBunkerPrivKey(),
             )
             accountRepository.daos(account.npub).applicationWriteDao.insertApplication(application)
+            relayClient.checkForNewRelaysAndUpdateAllFilters()
             withContext(Dispatchers.Main) { onCreated() }
         }
     }

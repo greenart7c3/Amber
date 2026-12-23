@@ -1,10 +1,7 @@
 package com.greenart7c3.nostrsigner
 
-import android.app.AlarmManager
 import android.app.Application
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.os.StrictMode
 import androidx.appcompat.app.AppCompatActivity
 import androidx.collection.LruCache
@@ -17,15 +14,19 @@ import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.database.AccountDatabases
 import com.greenart7c3.nostrsigner.models.AmberSettings
 import com.greenart7c3.nostrsigner.models.TimeUtils as AmberTimeUtils
+import com.greenart7c3.nostrsigner.models.TorMode
 import com.greenart7c3.nostrsigner.models.UpdateCheckFrequency
 import com.greenart7c3.nostrsigner.okhttp.HttpClientManager
 import com.greenart7c3.nostrsigner.relays.AppRelayClient
 import com.greenart7c3.nostrsigner.relays.NostrClientLoggerListener
 import com.greenart7c3.nostrsigner.service.AndroidAutoSignNotifier
 import com.greenart7c3.nostrsigner.service.AutoSignNotifier
+import com.greenart7c3.nostrsigner.service.BackupApplicationsWorker
 import com.greenart7c3.nostrsigner.service.BunkerNotificationActions
 import com.greenart7c3.nostrsigner.service.BunkerResponder
+import com.greenart7c3.nostrsigner.service.ClearLogsWorker
 import com.greenart7c3.nostrsigner.service.ConnectivityService
+import com.greenart7c3.nostrsigner.service.ConnectivityServiceController
 import com.greenart7c3.nostrsigner.service.EphemeralPayloadStore
 import com.greenart7c3.nostrsigner.service.ImageLoaderFactory
 import com.greenart7c3.nostrsigner.service.IntentRateLimiter
@@ -35,13 +36,17 @@ import com.greenart7c3.nostrsigner.service.LocalBunkerRelayServer
 import com.greenart7c3.nostrsigner.service.LocalNetworkRelayWatcher
 import com.greenart7c3.nostrsigner.service.NetworkState
 import com.greenart7c3.nostrsigner.service.NotificationSubscription
+import com.greenart7c3.nostrsigner.service.OnDemandBuiltInTor
 import com.greenart7c3.nostrsigner.service.ProfileSubscription
 import com.greenart7c3.nostrsigner.service.ProxyIntentHandler
 import com.greenart7c3.nostrsigner.service.ProxyResponseSubscription
 import com.greenart7c3.nostrsigner.service.RemoteBunkerClient
 import com.greenart7c3.nostrsigner.service.SharedFiles
+import com.greenart7c3.nostrsigner.service.TorManager
 import com.greenart7c3.nostrsigner.service.TorStartup
+import com.greenart7c3.nostrsigner.service.TorStatus
 import com.greenart7c3.nostrsigner.service.TrustScoreService
+import com.greenart7c3.nostrsigner.service.UpdateCheckWorker
 import com.greenart7c3.nostrsigner.service.ZapstoreUpdater
 import com.greenart7c3.nostrsigner.service.crashreports.AppPendingReports
 import com.greenart7c3.nostrsigner.service.crashreports.CrashReportCache
@@ -50,6 +55,7 @@ import com.vitorpamplona.quartz.nip01Core.relay.client.auth.RelayAuthenticator
 import com.vitorpamplona.quartz.nip01Core.signers.EventTemplate
 import com.vitorpamplona.quartz.nip42RelayAuth.RelayAuthEvent
 import java.lang.ref.WeakReference
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -139,6 +145,20 @@ class Amber :
 
     private val imageLoaderFactory by lazy { ImageLoaderFactory(settingsStore = this, isSettingsLoaded = { isSettingsLoaded }, scope = applicationIOScope) }
 
+    val connectivityServiceController: ConnectivityServiceController by lazy {
+        ConnectivityServiceController(
+            appContext = this,
+            accountRepository = accountDatabases,
+            onStoppedWithoutConnections = { wasServiceRunning ->
+                relayClient.stats.clearNotification()
+                if (wasServiceRunning || !isAppInForeground) {
+                    localBunkerRelay.stop()
+                }
+                onDemandBuiltInTor.stopIfIdleInBackground()
+            },
+        )
+    }
+
     val relayClient: AppRelayClient by lazy {
         AppRelayClient(
             appContext = this,
@@ -155,6 +175,8 @@ class Amber :
                 notificationSubscription.closeAllSubs()
                 proxyResponseSubscription.closeAllSubs()
             },
+            onSyncService = { connectivityServiceController.sync() },
+            shouldShowKillSwitchNotification = { ConnectivityService.isRunning },
         ).also { created ->
             RelayAuthenticator(created.client, applicationIOScope) { _, event, _ -> signedByEveryAccountThatCan(event) }
             created.client.addConnectionListener(
@@ -185,6 +207,26 @@ class Amber :
 
     val torStartup by lazy { TorStartup(this, this, relayClient, applicationIOScope) }
 
+    val onDemandBuiltInTor: OnDemandBuiltInTor by lazy {
+        OnDemandBuiltInTor(
+            scope = applicationIOScope,
+            isOfflineFlavor = { BuildFlavorChecker.isOfflineFlavor() },
+            isBuiltInTorMode = { settings.torMode == TorMode.BUILTIN },
+            isAppInForeground = { isAppInForeground },
+            startTor = { torStartup.start() },
+            isIdleToStop = {
+                !isAppInForeground &&
+                    !ConnectivityService.isRunning &&
+                    !connectivityServiceController.hasActiveBackgroundConnections()
+            },
+            stopTor = {
+                if (TorManager.status.value != TorStatus.Stopped) {
+                    TorManager.stop()
+                }
+            },
+        )
+    }
+
     val notificationCache = LruCache<String, Long>(512)
 
     private suspend fun signedByEveryAccountThatCan(template: EventTemplate<RelayAuthEvent>): List<RelayAuthEvent> {
@@ -206,7 +248,17 @@ class Amber :
     val localBunkerRelay by lazy { LocalBunkerRelayServer(this, this, accountDatabases, relayClient) }
 
     val bunkerResponder by lazy {
-        BunkerResponder(this, this, accountDatabases, relayClient, applicationIOScope, localBunkerRelay, autoSignNotifier) { getMainActivity() }
+        BunkerResponder(
+            appContext = this,
+            settingsStore = this,
+            accountRepository = accountDatabases,
+            relayClient = relayClient,
+            scope = applicationIOScope,
+            localBunkerRelay = localBunkerRelay,
+            autoSignNotifier = autoSignNotifier,
+            ensureTransportReady = { torStartup.start() },
+            currentActivity = { getMainActivity() },
+        )
     }
 
     val notificationSubscription: NotificationSubscription by lazy {
@@ -221,6 +273,7 @@ class Amber :
             autoSignNotifier = autoSignNotifier,
             ensureConnected = relayClient::ensureConnected,
             onSubscribedRelaysChanged = { relayClient.updateSubscribedRelays("bunker", it) },
+            onFilterUpdated = { connectivityServiceController.sync() },
         )
     }
 
@@ -235,6 +288,7 @@ class Amber :
             applicationIOScope,
             relayClient::ensureConnected,
             onSubscribedRelaysChanged = { relayClient.updateSubscribedRelays("proxy", it) },
+            onFilterUpdated = { connectivityServiceController.sync() },
         )
     }
 
@@ -246,7 +300,7 @@ class Amber :
         }
     }
 
-    private var processLifecycleObserverRegistered = false
+    private val appStartupTasksStarted = AtomicBoolean(false)
 
     private val processLifecycleObserver = object : DefaultLifecycleObserver {
         override fun onStart(owner: LifecycleOwner) {
@@ -263,6 +317,15 @@ class Amber :
         override fun onStop(owner: LifecycleOwner) {
             AmberLog.d("ProcessLifecycleOwner", "App in background")
             isAppInForeground = false
+            onDemandBuiltInTor.cancelForeground()
+            if (!BuildFlavorChecker.isOfflineFlavor()) {
+                applicationIOScope.launch {
+                    if (!ConnectivityService.isRunning && !connectivityServiceController.hasActiveBackgroundConnections()) {
+                        localBunkerRelay.stop()
+                        onDemandBuiltInTor.stopIfIdleInBackground()
+                    }
+                }
+            }
         }
     }
 
@@ -281,11 +344,22 @@ class Amber :
         LocalPreferences.presetProxyFromPrefs(this)
         settings = LocalPreferences.loadSettingsAtStartup(this)
         isSettingsLoaded = true
+        HttpClientManager.setDefaultUserAgent("Amber/${BuildConfig.VERSION_NAME}")
         settings.language?.let { AppLanguage.apply(it) }
+        ProcessLifecycleOwner.get().lifecycle.addObserver(processLifecycleObserver)
+        if (!BuildFlavorChecker.isOfflineFlavor()) {
+            TorManager.init(this)
+            applicationIOScope.launch {
+                ClearLogsWorker.schedule(this@Amber)
+                UpdateCheckWorker.schedule(this@Amber)
+                BackupApplicationsWorker.schedule(this@Amber)
+            }
+        }
         applicationIOScope.launch {
             LauncherShortcuts.publish(this@Amber)
             KillSwitchActions.sync(this@Amber)
         }
+        runAppStartupTasks()
         attachRelayListeners()
         trampolineWarmup.ensureWarm()
         UnexpectedCrashSaver.install(crashReportCache)
@@ -335,7 +409,8 @@ class Amber :
         )
     }
 
-    fun runMigrations(onDone: () -> Unit) {
+    private fun runAppStartupTasks() {
+        if (!appStartupTasksStarted.compareAndSet(false, true)) return
         applicationIOScope.launch {
             runCatching { SharedFiles.cleanUp(this@Amber) }
             try {
@@ -351,51 +426,36 @@ class Amber :
                     AmberLog.e(TAG, "Failed to complete pending key rotation", e)
                 }
 
-                HttpClientManager.getHttpClient(false)
-                HttpClientManager.getHttpClient(true)
-
-                localBunkerRelay.startIfEnabled()
-
-                launch(Dispatchers.Main) {
-                    if (!processLifecycleObserverRegistered) {
-                        ProcessLifecycleOwner.get().lifecycle.addObserver(processLifecycleObserver)
-                        processLifecycleObserverRegistered = true
-                    }
-                }
-
-                val torReady = torStartup.start()
-
-                if (torReady) {
-                    relayClient.checkForNewRelaysAndUpdateAllFilters(true)
-                    if (settings.killSwitch.value) {
-                        relayClient.disconnectIntentionally()
-                    }
-                }
+                repairLegacyConnectedFlags()
             } catch (e: Exception) {
-                AmberLog.e(TAG, "Failed to run migrations", e)
+                AmberLog.e(TAG, "Failed to run app startup tasks", e)
                 if (e is CancellationException) throw e
                 if (e is FailedMigrationException) throw e
             }
-            onDone()
         }
     }
 
-    fun startService() {
+    private suspend fun repairLegacyConnectedFlags() {
+        SavedAccounts.all(this).forEach { info ->
+            accountDatabases.getDatabase(info.npub)
+            val cacheInvalidatingDaos = accountDatabases.daos(info.npub)
+            cacheInvalidatingDaos.applicationListDao.getAllNotConnected().forEach { app ->
+                if (app.application.secret.isNotEmpty() && app.application.secret != app.application.key) {
+                    app.application.isConnected = true
+                    cacheInvalidatingDaos.permissionWriteDao.insertApplicationWithPermissions(app)
+                }
+            }
+        }
+    }
+
+    suspend fun syncConnectivityService() {
+        connectivityServiceController.sync()
+    }
+
+    fun syncConnectivityServiceAsync() {
         if (BuildFlavorChecker.isOfflineFlavor()) return
-        if (ConnectivityService.isRunning) return
-        try {
-            AmberLog.d(TAG, "Starting ConnectivityService")
-            val operation = PendingIntent.getForegroundService(
-                this,
-                10,
-                Intent(this, ConnectivityService::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            val alarmManager = this.getSystemService(ALARM_SERVICE) as AlarmManager
-            alarmManager.set(AlarmManager.RTC_WAKEUP, 1000, operation)
-        } catch (e: Exception) {
-            AmberLog.e(TAG, "Failed to start ConnectivityService", e)
-            if (e is CancellationException) throw e
+        applicationIOScope.launch {
+            syncConnectivityService()
         }
     }
 
@@ -427,16 +487,19 @@ class Amber :
         applicationIOScope.cancel()
     }
 
-    suspend fun maybeCheckForUpdates() {
-        val updater = zapstoreUpdater ?: return
+    fun isUpdateCheckDue(): Boolean {
         val lastCheck = UpdateCheckSettings.getLastUpdateCheckTime(this)
         val now = System.currentTimeMillis()
-        val shouldCheck = when (settings.updateCheckFrequency) {
+        return when (settings.updateCheckFrequency) {
             UpdateCheckFrequency.DAILY -> now - lastCheck > 24 * 60 * 60 * 1000L
             UpdateCheckFrequency.WEEKLY -> now - lastCheck > 7 * 24 * 60 * 60 * 1000L
         }
-        if (shouldCheck) {
-            UpdateCheckSettings.setLastUpdateCheckTime(this, now)
+    }
+
+    suspend fun maybeCheckForUpdates() {
+        val updater = zapstoreUpdater ?: return
+        if (isUpdateCheckDue()) {
+            UpdateCheckSettings.setLastUpdateCheckTime(this, System.currentTimeMillis())
             updater.checkForUpdates()
         }
     }

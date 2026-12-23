@@ -637,4 +637,63 @@ class BunkerRequestUtilsTest {
 
         coVerify(exactly = 0) { logDao.insertLogIfEnabled(any()) }
     }
+
+    @Test
+    fun `sendBunkerResponse ensures built-in Tor transport only for public relays`() = runBlocking {
+        val (amber, _) = amberWithDao(getByKeyReturnsNull = false)
+        every { amber.settings } returns AmberSettings(torMode = TorMode.BUILTIN, proxyPort = 9050)
+        every { amber.relayClient.isSocksProxyAlive(any(), any()) } returns true
+        every { amber.relayClient.ensureConnected() } returns Unit
+
+        var transportChecks = 0
+        val bunkerResponder = BunkerResponder(
+            appContext = amber,
+            settingsStore = amber,
+            accountRepository = amber.accountDatabases,
+            relayClient = amber.relayClient,
+            scope = amber.applicationIOScope,
+            localBunkerRelay = mockk(relaxed = true),
+            ensureTransportReady = {
+                transportChecks++
+                true
+            },
+            currentActivity = { null },
+        )
+
+        mockkObject(AmberLog)
+        mockkStatic("com.greenart7c3.nostrsigner.common.Nip46RepliesKt")
+        try {
+            every { AmberLog.d(any(), any<String>()) } returns Unit
+            coEvery { publishNip46Reply(any(), any(), any(), any(), any(), any(), any()) } returns true
+
+            val account = newTestAccount(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+            val request = createAmberBunkerRequest(id = "tor-reply")
+            val response = BunkerResponse(id = "tor-reply", result = "pong", error = null)
+
+            bunkerResponder.sendBunkerResponse(
+                account = account,
+                bunkerRequest = request,
+                bunkerResponse = response,
+                relays = listOf(NormalizedRelayUrl("ws://127.0.0.1:7777/")),
+                onLoading = {},
+                onDone = {},
+                attempts = 1,
+            )
+            assertEquals(0, transportChecks)
+
+            bunkerResponder.sendBunkerResponse(
+                account = account,
+                bunkerRequest = request,
+                bunkerResponse = response,
+                relays = listOf(NormalizedRelayUrl("wss://relay.example.com/")),
+                onLoading = {},
+                onDone = {},
+                attempts = 1,
+            )
+            assertEquals(1, transportChecks)
+        } finally {
+            unmockkStatic("com.greenart7c3.nostrsigner.common.Nip46RepliesKt")
+            unmockkObject(AmberLog)
+        }
+    }
 }

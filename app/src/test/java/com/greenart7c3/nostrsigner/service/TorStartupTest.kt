@@ -15,13 +15,17 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -102,5 +106,48 @@ class TorStartupTest {
         isRunning.value = true
         waiter.join()
         assertTrue(resumed)
+    }
+
+    @Test
+    fun `start exits immediately without retrying or showing failed when Tor is stopped mid-bootstrap`() = runBlocking {
+        assumeFalse(BuildFlavorChecker.isOfflineFlavor())
+        settingsStore.settings = AmberSettings(torMode = TorMode.BUILTIN)
+        val started = CompletableDeferred<Unit>()
+        every { TorManager.start(any(), any()) } answers {
+            status.value = TorStatus.Connecting(0)
+            started.complete(Unit)
+        }
+        val startup = TorStartup(context, settingsStore, relayClient, scope)
+
+        val result = async(start = CoroutineStart.UNDISPATCHED) { startup.start() }
+        started.await()
+
+        status.value = TorStatus.Stopped
+        assertFalse(withTimeout(2_000) { result.await() })
+        verify(exactly = 1) { TorManager.start(any(), any()) }
+        verify(exactly = 0) { TorManager.showRetrying() }
+        verify(exactly = 0) { TorManager.showFailed() }
+    }
+
+    @Test
+    fun `start exits without retrying when built-in Tor is disabled mid-bootstrap`() = runBlocking {
+        assumeFalse(BuildFlavorChecker.isOfflineFlavor())
+        settingsStore.settings = AmberSettings(torMode = TorMode.BUILTIN)
+        val started = CompletableDeferred<Unit>()
+        every { TorManager.start(any(), any()) } answers {
+            status.value = TorStatus.Connecting(0)
+            started.complete(Unit)
+        }
+        val startup = TorStartup(context, settingsStore, relayClient, scope)
+
+        val result = async(start = CoroutineStart.UNDISPATCHED) { startup.start() }
+        started.await()
+
+        settingsStore.settings = AmberSettings(torMode = TorMode.DISABLED)
+        status.value = TorStatus.Failed("interrupted")
+        assertFalse(withTimeout(2_000) { result.await() })
+        verify(exactly = 1) { TorManager.start(any(), any()) }
+        verify(exactly = 0) { TorManager.showRetrying() }
+        verify(exactly = 0) { TorManager.showFailed() }
     }
 }

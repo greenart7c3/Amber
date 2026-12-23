@@ -34,8 +34,8 @@ class TorStartup(
         if (!usesBuiltInTor) return true
         TorManager.start(appContext, scope)
 
-        val ready = startWithBoundedRetries()
-        if (!ready) {
+        val outcome = startWithBoundedRetries()
+        if (outcome == StartOutcome.FAILED) {
             TorManager.stop()
             TorManager.showFailed()
             AmberLog.e(
@@ -43,7 +43,7 @@ class TorStartup(
                 "Built-in Tor failed to start after $MAX_TOR_START_ATTEMPTS attempts; relays stay disconnected until it recovers",
             )
         }
-        return ready
+        return outcome == StartOutcome.READY
     }
 
     suspend fun waitIfNeeded() {
@@ -52,24 +52,55 @@ class TorStartup(
         }
     }
 
-    private suspend fun startWithBoundedRetries(): Boolean {
+    private suspend fun startWithBoundedRetries(): StartOutcome {
         var attempt = 0
-        while (!TorManager.isRunning.value) {
-            if (attempt >= MAX_TOR_START_ATTEMPTS) return false
-            if (attempt > 0) {
-                TorManager.showRetrying()
-                TorManager.stop()
-                delay(doublingRetryPause(attempt))
-                TorManager.start(appContext, scope)
-            }
-            attempt++
-            withTimeoutOrNull(BOOTSTRAP_TIMEOUT_PER_ATTEMPT) {
-                combine(TorManager.isRunning, TorManager.status) { running, status ->
-                    running || status is TorStatus.Failed
-                }.first { it }
+        var outcome: StartOutcome? = null
+        while (outcome == null) {
+            outcome = when {
+                TorManager.isRunning.value -> StartOutcome.READY
+                wasStoppedOrDisabled() -> StartOutcome.STOPPED
+                attempt >= MAX_TOR_START_ATTEMPTS -> StartOutcome.FAILED
+                attempt > 0 && !restartForRetry(attempt) -> StartOutcome.STOPPED
+                else -> {
+                    attempt++
+                    val attemptOutcome = awaitAttemptOutcome()
+                    when {
+                        attemptOutcome == StartOutcome.READY -> StartOutcome.READY
+                        attemptOutcome == StartOutcome.STOPPED || !usesBuiltInTor -> StartOutcome.STOPPED
+                        else -> null
+                    }
+                }
             }
         }
+        return outcome
+    }
+
+    private fun wasStoppedOrDisabled(): Boolean = !usesBuiltInTor || TorManager.status.value is TorStatus.Stopped
+
+    private suspend fun restartForRetry(attempt: Int): Boolean {
+        TorManager.showRetrying()
+        TorManager.stop()
+        delay(doublingRetryPause(attempt))
+        if (!usesBuiltInTor) return false
+        TorManager.start(appContext, scope)
         return true
+    }
+
+    private suspend fun awaitAttemptOutcome(): StartOutcome? = withTimeoutOrNull(BOOTSTRAP_TIMEOUT_PER_ATTEMPT) {
+        combine(TorManager.isRunning, TorManager.status) { running, status ->
+            when {
+                running -> StartOutcome.READY
+                status is TorStatus.Stopped -> StartOutcome.STOPPED
+                status is TorStatus.Failed -> StartOutcome.FAILED
+                else -> null
+            }
+        }.first { it != null }
+    }
+
+    private enum class StartOutcome {
+        READY,
+        STOPPED,
+        FAILED,
     }
 
     private fun doublingRetryPause(attempt: Int) = (FIRST_RETRY_PAUSE_SECONDS shl (attempt - 1)).seconds

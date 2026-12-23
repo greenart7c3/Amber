@@ -67,6 +67,7 @@ class ClearLogsWorker(appContext: Context, workerParams: WorkerParameters) : Cor
 
     companion object {
         fun schedule(context: Context) {
+            if (BuildFlavorChecker.isOfflineFlavor()) return
             val workManager = WorkManager.getInstance(context)
             workManager.enqueueUniqueWork(
                 "ClearLogsWorkerOneTime",

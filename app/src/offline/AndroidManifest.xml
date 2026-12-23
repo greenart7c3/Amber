@@ -29,11 +29,13 @@
             android:enabled="true"
             android:exported="true" />
 
-        <!-- WorkManager is dead code in the offline flavor: every WorkManager enqueue is
-             flavor-guarded and ConnectivityService (the only ClearLogsWorker.schedule caller)
-             never runs here. Its auto-initialization must not run either: for any persisted
-             network-constrained work (e.g. state left by an installed free flavor), WorkManager
-             tracks it via ConnectivityManager.registerDefaultNetworkCallback, which throws
+        <!-- WorkManager is dead code in the offline flavor: every WorkManager enqueue
+             (including ClearLogsWorker.schedule, UpdateCheckWorker.schedule, and
+             BackupApplicationsWorker.schedule in Amber.onCreate) is strictly flavor-guarded
+             behind !BuildFlavorChecker.isOfflineFlavor(). Its auto-initialization must not
+             run either: for any persisted network-constrained work (e.g. state left by an
+             installed free flavor), WorkManager tracks it via
+             ConnectivityManager.registerDefaultNetworkCallback, which throws
              SecurityException because ACCESS_NETWORK_STATE is removed below. Strip every
              WorkManager manifest component so it can never initialize or be invoked here. -->
         <provider

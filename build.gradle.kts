@@ -254,6 +254,7 @@ subprojects {
             dependencies.add("detektPlugins", project(":detekt-rules"))
         }
         extensions.configure<dev.detekt.gradle.extensions.DetektExtension> {
+            parallel.set(true)
             source.setFrom("src")
             baseline.set(baselineFile)
             // A rule set's config (compose.yml, amber.yml) is only valid where

@@ -363,7 +363,10 @@ ksp {
     arg("room.incremental", "true")
 }
 
-tasks.matching { it.name.startsWith("ksp") && it.name.endsWith("UnitTestKotlin") }.configureEach {
+tasks.matching {
+    it.name.startsWith("ksp") &&
+        (it.name.endsWith("UnitTestKotlin") || it.name.endsWith("AndroidTestKotlin"))
+}.configureEach {
     enabled = false
 }
 

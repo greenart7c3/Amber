@@ -1,9 +1,15 @@
 package com.greenart7c3.nostrsigner.desktop.ui
 
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -97,6 +103,14 @@ private class DesktopUiStateRule : ExternalResource() {
     }
 }
 
+private object NoOpIndication : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = object : Modifier.Node() {}
+
+    override fun equals(other: Any?): Boolean = other === this
+
+    override fun hashCode(): Int = System.identityHashCode(this)
+}
+
 private class SceneSlot(
     val scene: ImageComposeScene,
     val content: MutableState<@Composable () -> Unit>,
@@ -150,9 +164,6 @@ internal class DesktopComposeHarness {
 
     fun close() {
         scenes.values.forEach { slot ->
-            slot.content.value = {}
-            frameTimeNs += 16_000_000L
-            slot.scene.render(frameTimeNs)
             slot.scene.close()
         }
         scenes.clear()
@@ -163,8 +174,10 @@ internal class DesktopComposeHarness {
         val state = mutableStateOf<@Composable () -> Unit>({})
         val scene = ImageComposeScene(width = width, height = height, density = Density(1f)) {
             NostrSignerTheme {
-                MeasuredLayout {
-                    state.value()
+                CompositionLocalProvider(LocalIndication provides NoOpIndication) {
+                    MeasuredLayout {
+                        state.value()
+                    }
                 }
             }
         }

@@ -1,7 +1,5 @@
 package com.greenart7c3.nostrsigner.ui.actions
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -12,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.greenart7c3.nostrsigner.AccountInfo
+import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.logout
 import org.jetbrains.compose.resources.stringResource
@@ -40,7 +39,7 @@ fun LogoutButton(
         modifier = modifier,
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Default.Logout,
+            imageVector = AmberIcons.AutoMirrored.Logout,
             contentDescription = stringResource(Res.string.logout),
             tint = MaterialTheme.colorScheme.onSurface,
         )

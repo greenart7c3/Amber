@@ -6,6 +6,7 @@ import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip19Bech32.toNpub
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -20,10 +21,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 class AccountStorageTest {
@@ -44,9 +47,23 @@ class AccountStorageTest {
         every { closeDatabasesFor(any()) } just runs
     }
 
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun setUpMocks() {
+            mockkObject(DataStoreAccess, AmberLog)
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun tearDownMocks() {
+            unmockkObject(DataStoreAccess, AmberLog)
+        }
+    }
+
     @Before
     fun setUp() {
-        mockkObject(DataStoreAccess, AmberLog)
+        clearMocks(DataStoreAccess, AmberLog, answers = true, recordedCalls = true)
         every { AmberLog.d(any(), any<String>()) } returns Unit
         every { AmberLog.d(any(), any(), any()) } returns Unit
         every { AmberLog.e(any(), any(), any()) } returns Unit
@@ -57,7 +74,6 @@ class AccountStorageTest {
     @After
     fun tearDown() {
         AccountStorage.invalidateCaches()
-        unmockkObject(DataStoreAccess, AmberLog)
     }
 
     private fun keyIsRefused() {

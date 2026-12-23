@@ -20,11 +20,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.CellTower
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,6 +53,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.account
 import com.greenart7c3.nostrsigner.commonsui.applications
@@ -87,8 +85,8 @@ import org.jetbrains.compose.resources.stringResource
 
 sealed class Route(val title: StringResource, val subtitle: StringResource, val icon: ImageVector) {
     data object IncomingRequest : Route(Res.string.d_route_incoming_title, Res.string.d_route_incoming_sub, Icons.Default.Notifications)
-    data object Applications : Route(Res.string.applications, Res.string.d_route_applications_sub, Icons.Default.Apps)
-    data object Relays : Route(Res.string.relays, Res.string.d_route_relays_sub, Icons.Default.CellTower)
+    data object Applications : Route(Res.string.applications, Res.string.d_route_applications_sub, AmberIcons.Filled.Apps)
+    data object Relays : Route(Res.string.relays, Res.string.d_route_relays_sub, AmberIcons.Filled.CellTower)
     data object Settings : Route(Res.string.settings, Res.string.d_route_settings_sub, Icons.Default.Settings)
 }
 
@@ -562,7 +560,7 @@ private fun AccountRowChip(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Icon(Icons.Default.UnfoldMore, stringResource(Res.string.d_switch_account), Modifier.size(18.dp))
+        Icon(AmberIcons.Filled.UnfoldMore, stringResource(Res.string.d_switch_account), Modifier.size(18.dp))
     }
 }
 

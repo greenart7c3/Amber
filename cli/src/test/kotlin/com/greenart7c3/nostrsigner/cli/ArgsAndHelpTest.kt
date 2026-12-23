@@ -130,4 +130,24 @@ class ArgsAndHelpTest {
         assertEquals(Exit.NOT_PAIRED, run("--profile", "work", "status").first)
         assertEquals(Exit.NOT_PAIRED, run("status", "--profile=work").first)
     }
+
+    @Test
+    fun doubleDashStopsFlagParsingAndHelpTopicHelpReturnsOverview() {
+        val parsed = Args.parse(listOf("sign-event", "--", "--not-a-flag", "-V"))
+        assertEquals("sign-event", parsed.command)
+        assertEquals(listOf("--not-a-flag", "-V"), parsed.positionals)
+        assertEquals(Help.overview(), Help.forCommand("help"))
+
+        val (shortVersionExit, shortVersionOut, _) = run("-V")
+        assertEquals(Exit.OK, shortVersionExit)
+        assertTrue(shortVersionOut.startsWith("amber "))
+
+        val (shortHelpExit, shortHelpOut, _) = run("ping", "-h")
+        assertEquals(Exit.OK, shortHelpExit)
+        assertTrue(shortHelpOut.contains("amber ping"))
+
+        val (boolValueExit, boolValueOut, _) = run("--json", "--verbose=1")
+        assertEquals(Exit.USAGE, boolValueExit)
+        assertTrue(boolValueOut.contains("\"ok\":false"))
+    }
 }

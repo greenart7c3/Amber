@@ -123,21 +123,51 @@ internal fun <T> withKeyringTimeout(
     }
 }
 
-class KeyringSecretStore(
-    private val service: String = "amber-cli",
-    private val account: String = "connections-key",
+internal interface KeyringAccess {
+    fun getPassword(service: String, account: String): String
+
+    fun setPassword(service: String, account: String, password: String)
+
+    fun deletePassword(service: String, account: String)
+}
+
+private class JavaKeyringAccess(
+    private val delegate: Keyring,
+) : KeyringAccess {
+    override fun getPassword(service: String, account: String): String = delegate.getPassword(service, account)
+
+    override fun setPassword(service: String, account: String, password: String) = delegate.setPassword(service, account, password)
+
+    override fun deletePassword(service: String, account: String) = delegate.deletePassword(service, account)
+}
+
+class KeyringSecretStore internal constructor(
+    private val service: String,
+    private val account: String,
+    private val isLinux: () -> Boolean,
+    private val createKeyring: () -> KeyringAccess?,
 ) : SecretStore {
+    constructor(
+        service: String = "amber-cli",
+        account: String = "connections-key",
+    ) : this(
+        service = service,
+        account = account,
+        isLinux = FreedesktopSecretService::isLinux,
+        createKeyring = { runCatching { JavaKeyringAccess(Keyring.create()) }.getOrNull() },
+    )
+
     override val description: String = "the OS credential store"
 
     @Suppress("NoComments")
     // Opening the freedesktop backend already unlocks the collection, which is where a locked keyring prompts.
-    private val keyring: Keyring? by lazy {
-        withKeyringTimeout(keyringTimeoutSeconds, "opening it") { runCatching { Keyring.create() }.getOrNull() }
+    private val keyring: KeyringAccess? by lazy {
+        withKeyringTimeout(keyringTimeoutSeconds, "opening it") { createKeyring() }
     }
 
     @Suppress("NoComments")
     fun works(): Boolean {
-        if (FreedesktopSecretService.isLinux()) {
+        if (isLinux()) {
             val timeoutMs = TimeUnit.SECONDS.toMillis(keyringTimeoutSeconds)
             return withKeyringTimeout(keyringTimeoutSeconds, "checking it") {
                 try {
@@ -184,7 +214,7 @@ class KeyringSecretStore(
         val timeoutMs = TimeUnit.SECONDS.toMillis(keyringTimeoutSeconds)
         runCatching {
             withKeyringTimeout(keyringTimeoutSeconds, "deleting the connection key") {
-                if (FreedesktopSecretService.isLinux()) {
+                if (isLinux()) {
                     FreedesktopSecretService.deletePassword(service, account, timeoutMs)
                 } else {
                     keyring?.deletePassword(service, account)
@@ -194,7 +224,7 @@ class KeyringSecretStore(
     }
 
     private fun readStoredPassword(timeoutMs: Long): String? = try {
-        if (FreedesktopSecretService.isLinux()) {
+        if (isLinux()) {
             FreedesktopSecretService.getPassword(service, account, timeoutMs)
         } else {
             requireKeyring().getPassword(service, account)
@@ -208,7 +238,7 @@ class KeyringSecretStore(
 
     private fun writeStoredPassword(encoded: String, timeoutMs: Long) {
         try {
-            if (FreedesktopSecretService.isLinux()) {
+            if (isLinux()) {
                 FreedesktopSecretService.setPassword(service, account, encoded, timeoutMs)
             } else {
                 requireKeyring().setPassword(service, account, encoded)
@@ -219,7 +249,7 @@ class KeyringSecretStore(
         }
     }
 
-    private fun requireKeyring(): Keyring = keyring ?: throw CliError("the OS credential store is not available")
+    private fun requireKeyring(): KeyringAccess = keyring ?: throw CliError("the OS credential store is not available")
 }
 
 class FileSecretStore(

@@ -11,6 +11,7 @@ import com.greenart7c3.nostrsigner.common.backup.encodeAccountBackupEntry
 import com.greenart7c3.nostrsigner.common.backup.inspectBackupFile
 import com.greenart7c3.nostrsigner.common.backup.partitionDesktopCompatibleApps
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
+import com.vitorpamplona.quartz.nip49PrivKeyEnc.Nip49
 import com.vitorpamplona.quartz.utils.TimeUtils
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -109,6 +110,7 @@ object DesktopAccountBackup {
         includeApplications: Boolean,
         now: Long = TimeUtils.now(),
         onProgress: (Int, Int) -> Unit = { _, _ -> },
+        logn: Int = Nip49.DEFAULT_LOG_N,
     ): Result<String> = withContext(Dispatchers.Default) {
         if (PassphraseLock.isLocked()) {
             return@withContext Result.failure(DesktopKeyStore.LockedException())
@@ -121,7 +123,7 @@ object DesktopAccountBackup {
             val out = StringBuilder()
             uniqueNpubs.forEachIndexed { index, npub ->
                 onProgress(index + 1, uniqueNpubs.size)
-                val line = encodeAccountLine(npub, password, includeApplications, now)
+                val line = encodeAccountLine(npub, password, includeApplications, now, logn)
                 if (line != null) {
                     out.append(line).append('\n')
                 }
@@ -142,6 +144,7 @@ object DesktopAccountBackup {
         password: String,
         includeApplications: Boolean,
         now: Long,
+        logn: Int,
     ): String? {
         val account = AmberDesktop.account(npub) ?: return null
         val privKey = account.signer.keyPair.privKey ?: return null
@@ -162,6 +165,7 @@ object DesktopAccountBackup {
             password = password,
             applications = payload,
             exportDate = now,
+            logn = logn,
         )
         return AccountExportData.toJson(entry)
     }

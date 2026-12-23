@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.BottomSheetDefaults
@@ -59,6 +58,7 @@ import com.greenart7c3.nostrsigner.AccountInfo
 import com.greenart7c3.nostrsigner.AccountStorage
 import com.greenart7c3.nostrsigner.BuildFlavorChecker
 import com.greenart7c3.nostrsigner.SavedAccounts
+import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.account_picture
 import com.greenart7c3.nostrsigner.commonsui.add_new_account
@@ -340,7 +340,7 @@ private fun RowScope.AccountRowActions(
 
     IconButton(onClick = onCopy) {
         Icon(
-            imageVector = Icons.Default.ContentCopy,
+            imageVector = AmberIcons.Filled.ContentCopy,
             contentDescription = stringResource(Res.string.copy_to_clipboard),
             tint = MaterialTheme.colorScheme.onSurface,
         )

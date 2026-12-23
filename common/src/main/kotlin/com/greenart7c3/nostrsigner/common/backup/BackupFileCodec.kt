@@ -238,6 +238,7 @@ suspend fun encodeAccountBackupEntry(
     password: String,
     applications: BackupPayload? = null,
     exportDate: Long = System.currentTimeMillis() / 1000,
+    logn: Int = Nip49.DEFAULT_LOG_N,
 ): AccountExportData {
     val copy = privKey.copyOf()
     return try {
@@ -247,7 +248,7 @@ suspend fun encodeAccountBackupEntry(
         val signer = NostrSignerInternal(keyPair)
         val validSeed = seedWords?.takeIf { it.isNotBlank() && isValidRecoveryPhrase(it) && recoveryPhraseMatchesKey(it, privHex) }
         val encryptedSeed = if (validSeed != null) signer.nip44Encrypt(validSeed, hexKey) else ""
-        val encryptedNsec = Nip49().encrypt(privHex, password)
+        val encryptedNsec = Nip49().encrypt(privHex, password, logn = logn)
         val encryptedApps = applications?.let { encryptBackupPayload(it, copy) }
 
         AccountExportData(

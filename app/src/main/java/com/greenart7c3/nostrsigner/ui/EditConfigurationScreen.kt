@@ -148,7 +148,7 @@ fun EditConfigurationScreen(
 }
 
 @Stable
-private class EditConfigurationState {
+internal class EditConfigurationState {
     var name by mutableStateOf(TextFieldValue(AnnotatedString("")))
     val relays = mutableStateListOf<NormalizedRelayUrl>()
     val textFieldRelay = mutableStateOf(TextFieldValue(AnnotatedString("")))

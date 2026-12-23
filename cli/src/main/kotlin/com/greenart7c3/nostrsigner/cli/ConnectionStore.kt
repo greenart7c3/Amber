@@ -175,14 +175,23 @@ class ConnectionStore(
 
         private fun randomKey(): ByteArray = ByteArray(KEY_BYTES).also { random.nextBytes(it) }
 
-        fun defaultDirectory(): Path {
-            val override = System.getenv("AMBER_CLI_HOME")
+        fun defaultDirectory(): Path = defaultDirectory(
+            env = { System.getenv(it) },
+            osName = System.getProperty("os.name"),
+            userHome = System.getProperty("user.home"),
+        )
+
+        internal fun defaultDirectory(
+            env: (String) -> String?,
+            osName: String,
+            userHome: String,
+        ): Path {
+            val override = env("AMBER_CLI_HOME")
             if (!override.isNullOrBlank()) return Paths.get(override).toAbsolutePath()
-            val windows = System.getProperty("os.name").lowercase().contains("win")
-            val configHome = System.getenv(if (windows) "APPDATA" else "XDG_CONFIG_HOME")
+            val windows = osName.lowercase().contains("win")
+            val configHome = env(if (windows) "APPDATA" else "XDG_CONFIG_HOME")
             if (!configHome.isNullOrBlank()) return Paths.get(configHome, "amber-cli")
-            val home = System.getProperty("user.home")
-            return if (windows) Paths.get(home, ".amber-cli") else Paths.get(home, ".config", "amber-cli")
+            return if (windows) Paths.get(userHome, ".amber-cli") else Paths.get(userHome, ".config", "amber-cli")
         }
     }
 }

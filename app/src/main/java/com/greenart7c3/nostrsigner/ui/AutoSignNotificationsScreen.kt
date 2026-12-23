@@ -461,7 +461,7 @@ private fun AutoSignNonEventSection(
     }
 }
 
-private data class AutoSignCustomKindInput(
+internal data class AutoSignCustomKindInput(
     val text: String,
     val alreadyAdded: Boolean,
     val canAdd: Boolean,
@@ -474,7 +474,7 @@ private data class AutoSignKindListState(
     val onSelectChange: (Int, Boolean) -> Unit,
 )
 
-private class AutoSignKindPickerState(
+internal class AutoSignKindPickerState(
     private val existingKinds: Set<Int>,
     val listState: LazyListState,
 ) {

@@ -8,8 +8,12 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -33,12 +37,10 @@ class ActivityStatsViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun ActivityStatsViewModel.awaitStats(): List<WindowStats> {
-        repeat(50) {
-            stats.value?.let { return it }
-            Thread.sleep(100)
+    private fun ActivityStatsViewModel.awaitStats(): List<WindowStats> = runBlocking {
+        withTimeout(5_000) {
+            stats.filterNotNull().first()
         }
-        error("the stats were never loaded")
     }
 
     @Test
@@ -67,7 +69,6 @@ class ActivityStatsViewModelTest {
         viewModel.load("npub1", pkKey = null)
         viewModel.awaitStats()
         viewModel.load("npub1", pkKey = null)
-        Thread.sleep(200)
 
         coVerify(exactly = 3) { dao.countAcceptedSince(any()) }
     }

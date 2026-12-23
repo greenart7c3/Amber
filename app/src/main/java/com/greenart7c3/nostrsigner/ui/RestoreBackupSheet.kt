@@ -86,7 +86,7 @@ private fun BackupUiText.resolve(): String = if (args.isEmpty()) {
 }
 
 @Stable
-private class RecoverSelectionState(
+internal class RecoverSelectionState(
     val items: List<AndroidAccountRestoreItem>,
     val now: Long,
 ) {

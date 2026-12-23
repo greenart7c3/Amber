@@ -21,6 +21,7 @@ import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.nip65RelayList.AdvertisedRelayListEvent
 import com.vitorpamplona.quartz.utils.TimeUtils
 import io.mockk.Runs
+import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -36,12 +37,14 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 class ProfileSubscriptionTest {
@@ -58,14 +61,28 @@ class ProfileSubscriptionTest {
     private lateinit var client: NostrClient
     private lateinit var subscription: ProfileSubscription
 
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun setUpMocks() {
+            mockkObject(LocalPreferences, SavedAccounts, AccountPreferences, AmberLog)
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun tearDownMocks() {
+            unmockkObject(LocalPreferences, SavedAccounts, AccountPreferences, AmberLog)
+        }
+    }
+
     @Before
     fun setUp() {
+        clearMocks(LocalPreferences, SavedAccounts, AccountPreferences, AmberLog, answers = true, recordedCalls = true)
         client = mockk(relaxed = true)
         every { client.subscribe(any<String>(), any<Map<NormalizedRelayUrl, List<Filter>>>()) } answers { sent.add(firstArg<String>() to secondArg()) }
 
         installInterval(ProfileFetchInterval.ALWAYS)
 
-        mockkObject(LocalPreferences, SavedAccounts, AccountPreferences, AmberLog)
         every { AmberLog.d(any(), any<String>()) } just Runs
         every { LocalPreferences.loadSettingsFromEncryptedStorage(any()) } returns AmberSettings()
         every { SavedAccounts.contains(any(), any()) } returns true
@@ -93,7 +110,6 @@ class ProfileSubscriptionTest {
 
     @After
     fun tearDown() {
-        unmockkObject(LocalPreferences, SavedAccounts, AccountPreferences, AmberLog)
         scope.cancel()
     }
 

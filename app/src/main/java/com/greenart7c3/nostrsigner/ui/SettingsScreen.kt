@@ -15,21 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.Draw
-import androidx.compose.material.icons.filled.Feedback
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PowerSettingsNew
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Card
@@ -70,6 +57,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.greenart7c3.nostrsigner.BuildConfig
 import com.greenart7c3.nostrsigner.BuildFlavorChecker
 import com.greenart7c3.nostrsigner.R
+import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.always
 import com.greenart7c3.nostrsigner.commonsui.amber_github_uri
@@ -258,21 +246,21 @@ private fun AccountSection(onNav: (String) -> Unit, modifier: Modifier = Modifie
         SettingsItem(
             title = stringResource(Res.string.security),
             subtitle = stringResource(Res.string.security_subtitle),
-            painter = rememberVectorPainter(Icons.Default.Security),
+            painter = rememberVectorPainter(AmberIcons.Filled.Security),
             onClick = { onNav(Route.Security.route) },
         )
         SettingsDivider()
         SettingsItem(
             title = stringResource(Res.string.backup_keys),
             subtitle = stringResource(Res.string.backup_keys_subtitle),
-            painter = rememberVectorPainter(Icons.Default.Key),
+            painter = rememberVectorPainter(AmberIcons.Filled.Key),
             onClick = { onNav(Route.AccountBackup.route) },
         )
         SettingsDivider()
         SettingsItem(
             title = stringResource(Res.string.sign_policy),
             subtitle = stringResource(Res.string.sign_policy_subtitle),
-            painter = rememberVectorPainter(Icons.Default.Draw),
+            painter = rememberVectorPainter(AmberIcons.Filled.Draw),
             onClick = { onNav(Route.SignPolicy.route) },
         )
     }
@@ -310,7 +298,7 @@ private fun NetworkSection(
         SettingsItem(
             title = stringResource(if (state.killSwitch) Res.string.disable_kill_switch else Res.string.enable_kill_switch),
             subtitle = stringResource(Res.string.kill_switch_settings_subtitle),
-            painter = rememberVectorPainter(Icons.Default.Block),
+            painter = rememberVectorPainter(AmberIcons.Filled.Block),
             iconTint = killSwitchColor,
             titleColor = killSwitchColor,
             onClick = onToggleKillSwitch,
@@ -324,14 +312,14 @@ private fun ServiceSection(onNav: (String) -> Unit, modifier: Modifier = Modifie
         SettingsItem(
             title = stringResource(Res.string.service_settings),
             subtitle = stringResource(Res.string.service_settings_subtitle),
-            painter = rememberVectorPainter(Icons.Default.PowerSettingsNew),
+            painter = rememberVectorPainter(AmberIcons.Filled.PowerSettingsNew),
             onClick = { onNav(Route.ServiceSettings.route) },
         )
         SettingsDivider()
         SettingsItem(
             title = stringResource(Res.string.applications_backup),
             subtitle = stringResource(Res.string.applications_backup_subtitle),
-            painter = rememberVectorPainter(Icons.Default.CloudUpload),
+            painter = rememberVectorPainter(AmberIcons.Filled.CloudUpload),
             onClick = { onNav(Route.ApplicationsBackup.route) },
         )
     }
@@ -349,28 +337,28 @@ private fun GeneralSection(
         SettingsItem(
             title = stringResource(Res.string.theme),
             subtitle = stringResource(themeMode.resourceId),
-            painter = rememberVectorPainter(Icons.Default.Palette),
+            painter = rememberVectorPainter(AmberIcons.Filled.Palette),
             onClick = onThemeClick,
         )
         SettingsDivider()
         SettingsItem(
             title = stringResource(Res.string.app_icon),
             subtitle = "${stringResource(appIcon.style.labelRes)} · ${stringResource(appIcon.color.labelRes)}",
-            painter = rememberVectorPainter(Icons.Default.Apps),
+            painter = rememberVectorPainter(AmberIcons.Filled.Apps),
             onClick = { onNav(Route.AppIcon.route) },
         )
         SettingsDivider()
         SettingsItem(
             title = stringResource(Res.string.language),
             subtitle = stringResource(Res.string.language_subtitle),
-            painter = rememberVectorPainter(Icons.Default.Language),
+            painter = rememberVectorPainter(AmberIcons.Filled.Language),
             onClick = { onNav(Route.Language.route) },
         )
         SettingsDivider()
         SettingsItem(
             title = stringResource(Res.string.auth_whitelist),
             subtitle = stringResource(Res.string.auth_whitelist_subtitle),
-            painter = rememberVectorPainter(Icons.Default.VerifiedUser),
+            painter = rememberVectorPainter(AmberIcons.Filled.VerifiedUser),
             onClick = { onNav(Route.AuthWhitelist.route) },
         )
         SettingsDivider()
@@ -384,7 +372,7 @@ private fun GeneralSection(
         SettingsItem(
             title = stringResource(Res.string.logs),
             subtitle = stringResource(Res.string.logs_subtitle),
-            painter = rememberVectorPainter(Icons.AutoMirrored.Filled.Article),
+            painter = rememberVectorPainter(AmberIcons.AutoMirrored.Article),
             onClick = { onNav(Route.Logs.route) },
         )
     }
@@ -396,7 +384,7 @@ private fun HelpSection(state: SettingsUiState, onNav: (String) -> Unit, modifie
         SettingsItem(
             title = stringResource(Res.string.give_us_feedback),
             subtitle = stringResource(Res.string.give_us_feedback_subtitle),
-            painter = rememberVectorPainter(Icons.Default.Feedback),
+            painter = rememberVectorPainter(AmberIcons.Filled.Feedback),
             onClick = { onNav(Route.Feedback.route) },
         )
         if (state.canUpdate) {
@@ -406,7 +394,7 @@ private fun HelpSection(state: SettingsUiState, onNav: (String) -> Unit, modifie
             SettingsItem(
                 title = if (version != null) stringResource(Res.string.update_available, version) else stringResource(Res.string.update_settings),
                 subtitle = stringResource(Res.string.update_settings_subtitle),
-                painter = rememberVectorPainter(Icons.Default.SystemUpdate),
+                painter = rememberVectorPainter(AmberIcons.Filled.SystemUpdate),
                 iconTint = updateColor,
                 titleColor = updateColor,
                 onClick = { onNav(Route.UpdateSettings.route) },

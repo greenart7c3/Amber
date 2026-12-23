@@ -14,6 +14,14 @@ object NetworkConnectivity {
     private const val CHECK_INTERVAL_MS = 10_000L
     private const val UPDATE_FILTER_PERIOD_MS = 5 * 60 * 1000L
 
+    internal var checkIntervalMs: Long = CHECK_INTERVAL_MS
+    internal var updateFilterPeriodMs: Long = UPDATE_FILTER_PERIOD_MS
+
+    internal fun resetForTest() {
+        checkIntervalMs = CHECK_INTERVAL_MS
+        updateFilterPeriodMs = UPDATE_FILTER_PERIOD_MS
+    }
+
     private val probeTargets = listOf(
         InetSocketAddress("1.1.1.1", 53),
         InetSocketAddress("8.8.8.8", 53),
@@ -63,14 +71,14 @@ object NetworkConnectivity {
                     Transition.OPENED, Transition.UNCHANGED -> {}
                 }
                 wasOnline = nowOnline
-                delay(CHECK_INTERVAL_MS.milliseconds)
+                delay(checkIntervalMs.milliseconds)
             }
         }
         scope.launch {
-            delay(UPDATE_FILTER_PERIOD_MS.milliseconds)
+            delay(updateFilterPeriodMs.milliseconds)
             while (true) {
                 AmberDesktop.engine.updateFilter()
-                delay(UPDATE_FILTER_PERIOD_MS.milliseconds)
+                delay(updateFilterPeriodMs.milliseconds)
             }
         }
     }

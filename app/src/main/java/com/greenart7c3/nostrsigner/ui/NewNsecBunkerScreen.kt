@@ -15,7 +15,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -50,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.copy_to_clipboard
 import com.greenart7c3.nostrsigner.commonsui.create
@@ -142,7 +142,7 @@ fun NewNsecBunkerScreen(
 }
 
 @Stable
-private class NewBunkerForm(initialRelays: List<NormalizedRelayUrl>) {
+internal class NewBunkerForm(initialRelays: List<NormalizedRelayUrl>) {
     val secret = UUID.randomUUID().toString()
     var name by mutableStateOf(TextFieldValue(AnnotatedString("")))
     val relays = mutableStateListOf(*initialRelays.toTypedArray())
@@ -266,7 +266,7 @@ private fun RelayUrlField(
                     },
                 ) {
                     Icon(
-                        Icons.Default.ContentPaste,
+                        AmberIcons.Filled.ContentPaste,
                         contentDescription = stringResource(Res.string.paste_from_clipboard),
                     )
                 }

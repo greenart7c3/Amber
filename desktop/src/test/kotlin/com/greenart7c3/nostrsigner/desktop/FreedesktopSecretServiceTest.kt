@@ -11,6 +11,7 @@ import com.greenart7c3.nostrsigner.desktop.core.SecretServiceTimeoutException
 import com.greenart7c3.nostrsigner.desktop.core.SecretSessionProxy
 import com.greenart7c3.nostrsigner.desktop.core.SecretStruct
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -331,5 +332,17 @@ class FreedesktopSecretServiceTest {
         daemonConnection = null
         assertNull(store.load())
         assertFalse(store.store("still-cannot-save"))
+    }
+
+    @Test
+    fun missingUnixSocketPathFailsFastWithIOException() {
+        FreedesktopSecretService.closeConnection()
+        FreedesktopSecretService.busAddress = "unix:guid=0123456789abcdef,path=/nonexistent/amber-missing-dbus-socket"
+        val startMs = System.currentTimeMillis()
+        assertThrows(IOException::class.java) {
+            FreedesktopSecretService.getPassword("com.greenart7c3.nostrsigner", "keystore-password")
+        }
+        val elapsedMs = System.currentTimeMillis() - startMs
+        assertTrue("Expected fast fail on missing socket, took ${elapsedMs}ms", elapsedMs < 2_000L)
     }
 }

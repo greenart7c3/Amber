@@ -6,10 +6,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -28,6 +24,7 @@ import androidx.navigation.NavController
 import com.greenart7c3.nostrsigner.AccountStorage
 import com.greenart7c3.nostrsigner.BuildFlavorChecker
 import com.greenart7c3.nostrsigner.SavedAccounts
+import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.cloud_backup_title
 import com.greenart7c3.nostrsigner.commonsui.do_not_leave_the_app_until_the_key_is_generated
@@ -174,7 +171,7 @@ private fun OtherBackupOptions(
     Column {
         IconRow(
             title = stringResource(Res.string.export_all_accounts_title),
-            icon = Icons.Filled.SaveAlt,
+            icon = AmberIcons.Filled.SaveAlt,
             tint = MaterialTheme.colorScheme.onBackground,
             onClick = { navController.navigate(Route.ExportAllAccounts.route) },
         )
@@ -182,7 +179,7 @@ private fun OtherBackupOptions(
         Spacer(modifier = Modifier.height(4.dp))
         IconRow(
             title = stringResource(Res.string.recover_from_backup),
-            icon = Icons.Filled.Restore,
+            icon = AmberIcons.Filled.Restore,
             tint = MaterialTheme.colorScheme.onBackground,
             onClick = onRecover,
         )
@@ -191,7 +188,7 @@ private fun OtherBackupOptions(
             Spacer(modifier = Modifier.height(4.dp))
             IconRow(
                 title = stringResource(Res.string.cloud_backup_title),
-                icon = Icons.Filled.CloudUpload,
+                icon = AmberIcons.Filled.CloudUpload,
                 tint = MaterialTheme.colorScheme.onBackground,
                 onClick = { navController.navigate(Route.CloudBackup.route) },
             )

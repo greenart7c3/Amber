@@ -180,10 +180,15 @@ class DesktopBatchStateTest {
         BatchDecisions.setBatchApproved(listOf(batch[1]), false)
         UiState.selectedRequestId.value = batch[0].queueKey
 
-        renderAppSnapshot(1280, 800, darkTheme = false, outputName = "desktop_wide_light.png")
+        val dumpAll = !System.getenv("AMBER_DUMP_BATCH_SHOTS").isNullOrBlank()
+        if (dumpAll) {
+            renderAppSnapshot(1280, 800, darkTheme = false, outputName = "desktop_wide_light.png")
+        }
         renderAppSnapshot(1280, 800, darkTheme = true, outputName = "desktop_wide_dark.png")
         renderAppSnapshot(740, 640, darkTheme = false, outputName = "desktop_medium_light.png")
-        renderAppSnapshot(420, 600, darkTheme = false, outputName = "desktop_small_420x600.png")
+        if (dumpAll) {
+            renderAppSnapshot(420, 600, darkTheme = false, outputName = "desktop_small_420x600.png")
+        }
         renderAppSnapshot(360, 420, darkTheme = false, outputName = "desktop_min_360x420.png")
     }
 }

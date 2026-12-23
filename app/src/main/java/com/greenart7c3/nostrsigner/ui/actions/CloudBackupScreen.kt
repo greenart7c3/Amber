@@ -164,7 +164,7 @@ fun CloudBackupScreen(modifier: Modifier = Modifier) {
 }
 
 @Stable
-private class CloudBackupState {
+internal class CloudBackupState {
     var isLoading by mutableStateOf(false)
     var statusText by mutableStateOf("")
 
@@ -197,7 +197,7 @@ private class CloudBackupState {
     }
 }
 
-private class CloudBackupActions(
+internal class CloudBackupActions(
     private val state: CloudBackupState,
     private val context: Context,
     private val appScope: CoroutineScope,

@@ -117,6 +117,7 @@ object PassphraseLock {
     private val blobFile: File get() = File(AppDirs.dataDir, "master.key.enc")
 
     internal var osSecretStore: PasswordStore = OsCredentialStore(account = OS_SECRET_ACCOUNT)
+    internal var onKdfComplete: () -> Unit = System::gc
 
     fun isEnabled(): Boolean = blobFile.exists()
 
@@ -494,7 +495,7 @@ object PassphraseLock {
 
     private fun deriveKek(passphrase: CharArray, salt: ByteArray, params: KdfParams, osSecret: ByteArray?): ByteArray {
         val stretched = deriveKey(passphrase, salt, params)
-        returnArgon2MemoryToOs()
+        onKdfComplete()
         if (osSecret == null) return stretched
         return try {
             val hkdf = HKDFBytesGenerator(SHA256Digest())
@@ -504,8 +505,6 @@ object PassphraseLock {
             stretched.fill(0)
         }
     }
-
-    private fun returnArgon2MemoryToOs() = System.gc()
 
     private fun writeBlob(key: SecretKey, passphrase: CharArray, params: KdfParams, osSecret: ByteArray?) {
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }

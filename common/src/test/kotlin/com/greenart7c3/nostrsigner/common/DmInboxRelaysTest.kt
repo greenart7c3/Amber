@@ -225,4 +225,32 @@ class DmInboxRelaysTest {
         val unknownKey = "f".repeat(64)
         assertEquals(wraps, wrapsForRecipient(wraps, unknownKey))
     }
+
+    @Test
+    fun `falls back directly to NIP-65 read relays when all write relays were already queried in phase 1`() = runBlocking {
+        val indexer = relay("wss://indexer.example.com")
+        val readOnly = relay("wss://read-only.example.com")
+        val nip65 = signedEvent(
+            kind = NIP65_RELAY_LIST_KIND,
+            createdAt = 150,
+            tags = arrayOf(
+                arrayOf("r", indexer.url, "write"),
+                arrayOf("r", readOnly.url, "read"),
+            ),
+        )
+        var fetchCalls = 0
+
+        val resolved = resolveDmInboxRelays(
+            pubKey = pubKey,
+            discoveryRelays = setOf(indexer),
+            isAllowedUrl = ::allowPublic,
+            fetch = { _, _ ->
+                fetchCalls++
+                listOf(nip65)
+            },
+        )
+
+        assertEquals(1, fetchCalls)
+        assertEquals(setOf(readOnly), resolved)
+    }
 }

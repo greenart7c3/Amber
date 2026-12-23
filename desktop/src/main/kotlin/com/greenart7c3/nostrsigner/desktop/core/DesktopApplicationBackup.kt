@@ -53,6 +53,16 @@ data class DesktopRelayRestoreResult(
 object DesktopApplicationBackup {
     private const val TAG = "DesktopAppBackup"
 
+    internal var inboxFetchTimeout: Duration = INBOX_FETCH_TIMEOUT
+    internal var backupFetchTimeout: Duration = BACKUP_FETCH_TIMEOUT
+    internal var publishTimeoutSeconds: Long = 15L
+
+    internal fun resetForTest() {
+        inboxFetchTimeout = INBOX_FETCH_TIMEOUT
+        backupFetchTimeout = BACKUP_FETCH_TIMEOUT
+        publishTimeoutSeconds = 15L
+    }
+
     suspend fun publishBackup(
         account: DesktopAccount,
         clientFactory: () -> NostrClient = AmberDesktop::newClient,
@@ -78,7 +88,7 @@ object DesktopApplicationBackup {
             val relays = explicitRelays ?: resolveWriteRelays(account, client)
             if (relays.isEmpty()) return false
             if (!client.isActive()) client.connect()
-            client.publishAndConfirm(event, relays, untilFirstAccept = true)
+            client.publishAndConfirm(event, relays, timeoutInSeconds = publishTimeoutSeconds, untilFirstAccept = true)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             AmberLogger.e(TAG, "Failed to publish applications backup for ${account.npub}", e)
@@ -176,7 +186,7 @@ object DesktopApplicationBackup {
             client = client,
             relays = discoveryRelays,
             filter = filter,
-            timeout = INBOX_FETCH_TIMEOUT,
+            timeout = inboxFetchTimeout,
             accept = { event -> event.kind == INBOX_KIND && event.pubKey == account.hexKey && event.verify() },
         ) ?: return emptySet()
 
@@ -206,7 +216,7 @@ object DesktopApplicationBackup {
             client = client,
             relays = relays,
             filter = filter,
-            timeout = BACKUP_FETCH_TIMEOUT,
+            timeout = backupFetchTimeout,
             accept = { event ->
                 val identifier = event.tags.firstOrNull { it.size >= 2 && it[0] == "d" }?.getOrNull(1)
                 event.kind == BACKUP_KIND && event.pubKey == account.hexKey && identifier == BACKUP_D_TAG && event.verify()

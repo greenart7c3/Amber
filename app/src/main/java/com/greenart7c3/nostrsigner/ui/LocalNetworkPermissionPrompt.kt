@@ -51,7 +51,7 @@ fun LocalNetworkPermissionPrompt() {
 }
 
 @Stable
-private class LocalNetworkPromptState {
+internal class LocalNetworkPromptState {
     var launchedRequest by mutableStateOf<LocalNetworkPermissionRequest?>(null)
     var pendingHost by mutableStateOf<String?>(null)
     var deniedHost by mutableStateOf<String?>(null)

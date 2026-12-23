@@ -36,7 +36,7 @@ class BackupFileCodecTest {
         val v2Line = """{"version":"2.0","exportDate":1,"npub":"npub1x","name":"","nsec":"ncryptsec1abc","seedWords":"","signPolicy":1,"picture":null,"didBackup":true}"""
         assertEquals(BackupInspectionResult.UnsupportedVersion("2.0"), inspectBackupFile(v2Line))
 
-        val ncryptsec = Nip49().encrypt(KeyPair().privKey!!.toHexKey(), "strongpass123")
+        val ncryptsec = Nip49().encrypt(KeyPair().privKey!!.toHexKey(), "strongpass123", logn = TEST_LOG_N)
         val inspectedNcryptsec = inspectBackupFile("\uFEFF$ncryptsec\n") as BackupInspectionResult.Ready
         assertEquals(BackupFileFormat.NCRYPTSEC, inspectedNcryptsec.parsed.format)
         assertEquals(1, inspectedNcryptsec.parsed.lines.size)
@@ -78,6 +78,7 @@ class BackupFileCodecTest {
             password = "password123",
             applications = null,
             exportDate = 1_700_000_000L,
+            logn = TEST_LOG_N,
         )
         assertFalse(AccountExportData.toJson(withoutApps).contains("\"applications\""))
     }
@@ -97,6 +98,7 @@ class BackupFileCodecTest {
             password = "password123",
             applications = payload,
             exportDate = 1_700_000_000L,
+            logn = TEST_LOG_N,
         )
         val jsonLine = AccountExportData.toJson(withApps)
         assertTrue(jsonLine.contains("\"applications\""))
@@ -134,6 +136,7 @@ class BackupFileCodecTest {
             didBackup = true,
             seedWords = null,
             password = "password123",
+            logn = TEST_LOG_N,
         ).copy(
             npub = kp2.pubKey.toNpub(),
             signPolicy = 99,
@@ -147,6 +150,7 @@ class BackupFileCodecTest {
             didBackup = false,
             seedWords = null,
             password = "password123",
+            logn = TEST_LOG_N,
         )
         val wrongPasswordEntry = encodeAccountBackupEntry(
             privKey = kp2.privKey!!,
@@ -156,6 +160,7 @@ class BackupFileCodecTest {
             didBackup = true,
             seedWords = null,
             password = "otherpassword",
+            logn = TEST_LOG_N,
         )
 
         val fileContent = listOf(
@@ -183,7 +188,7 @@ class BackupFileCodecTest {
     @Test
     fun ncryptsecFileDecryptsCleanly() = runBlocking {
         val kp = KeyPair()
-        val ncryptsec = Nip49().encrypt(kp.privKey!!.toHexKey(), "secretpass")
+        val ncryptsec = Nip49().encrypt(kp.privKey!!.toHexKey(), "secretpass", logn = TEST_LOG_N)
         val inspected = inspectBackupFile("$ncryptsec\n") as BackupInspectionResult.Ready
         val result = decryptBackupFile(inspected.parsed, "secretpass") as BackupDecryptResult.Success
         assertEquals(1, result.accounts.size)
@@ -203,6 +208,7 @@ class BackupFileCodecTest {
             didBackup = true,
             seedWords = null,
             password = "password123",
+            logn = TEST_LOG_N,
         )
         assertEquals(SIGN_POLICY_MANUAL, encoded.signPolicy)
 
@@ -220,8 +226,8 @@ class BackupFileCodecTest {
     fun cancellationDuringDecryptRethrowsCleanlyWithoutLeaking() = runBlocking {
         val kp1 = KeyPair()
         val kp2 = KeyPair()
-        val line1 = AccountExportData.toJson(encodeAccountBackupEntry(kp1.privKey!!, "One", null, 1, true, null, "password123"))
-        val line2 = AccountExportData.toJson(encodeAccountBackupEntry(kp2.privKey!!, "Two", null, 1, true, null, "password123"))
+        val line1 = AccountExportData.toJson(encodeAccountBackupEntry(kp1.privKey!!, "One", null, 1, true, null, "password123", logn = TEST_LOG_N))
+        val line2 = AccountExportData.toJson(encodeAccountBackupEntry(kp2.privKey!!, "Two", null, 1, true, null, "password123", logn = TEST_LOG_N))
         val inspected = inspectBackupFile("$line1\n$line2") as BackupInspectionResult.Ready
 
         var cancelled = false
@@ -233,5 +239,45 @@ class BackupFileCodecTest {
             cancelled = true
         }
         assertTrue(cancelled)
+    }
+
+    @Test
+    fun encodeAccountBackupEntryDefaultsToProductionNip49LogN() = runBlocking {
+        assertEquals(16, Nip49.DEFAULT_LOG_N)
+        val kp = KeyPair()
+        val encoded = encodeAccountBackupEntry(
+            privKey = kp.privKey!!,
+            name = "DefaultCost",
+            picture = null,
+            signPolicy = 1,
+            didBackup = true,
+            seedWords = null,
+            password = "password123",
+        )
+        val info = Nip49.EncryptedInfo.decodePayload(encoded.nsec)
+        assertNotNull(info)
+        assertEquals(Nip49.DEFAULT_LOG_N.toByte(), info!!.logn)
+    }
+
+    @Test
+    fun decryptReturnsFailedWhenFileHasInvalidLinesAndAllValidLinesFailToDecrypt() = runBlocking {
+        val kp = KeyPair()
+        val encoded = encodeAccountBackupEntry(
+            privKey = kp.privKey!!,
+            name = "Mixed",
+            picture = null,
+            signPolicy = 1,
+            didBackup = true,
+            seedWords = null,
+            password = "password123",
+            logn = TEST_LOG_N,
+        )
+        val inspected = inspectBackupFile("${AccountExportData.toJson(encoded)}\nnot-valid-jsonl") as BackupInspectionResult.Ready
+        val result = decryptBackupFile(inspected.parsed, "wrong-password") as BackupDecryptResult.Failed
+        assertEquals(listOf(1, 2), result.failedLines)
+    }
+
+    private companion object {
+        const val TEST_LOG_N = 10
     }
 }

@@ -14,7 +14,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -42,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.greenart7c3.nostrsigner.AccountStorage
 import com.greenart7c3.nostrsigner.BuildFlavorChecker
 import com.greenart7c3.nostrsigner.LocalPreferences
+import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.add
 import com.greenart7c3.nostrsigner.commonsui.manage_the_relays_used_to_fetch_your_profile_data
@@ -128,7 +128,7 @@ fun DefaultProfileRelaysScreen(
     }
 }
 
-private class DefaultProfileRelaysState(
+internal class DefaultProfileRelaysState(
     initialRelays: List<NormalizedRelayUrl>,
     initialFetchInterval: ProfileFetchInterval,
 ) {
@@ -140,7 +140,7 @@ private class DefaultProfileRelaysState(
     var fetchInterval by mutableStateOf(initialFetchInterval)
 }
 
-private class DefaultProfileRelaysActions(
+internal class DefaultProfileRelaysActions(
     private val state: DefaultProfileRelaysState,
     private val savedRelays: suspend () -> Set<NormalizedRelayUrl>,
     private val settingsStore: SettingsStore,
@@ -319,7 +319,7 @@ private fun RelayUrlField(
                 onClick = onPaste,
             ) {
                 Icon(
-                    Icons.Default.ContentPaste,
+                    AmberIcons.Filled.ContentPaste,
                     contentDescription = stringResource(Res.string.paste_from_clipboard),
                 )
             }

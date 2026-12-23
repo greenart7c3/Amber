@@ -21,6 +21,7 @@ import com.greenart7c3.nostrsigner.models.ThemeMode
 import com.greenart7c3.nostrsigner.ui.RememberType
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequest
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -32,10 +33,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 class BunkerNotificationActionHandlerTest {
@@ -46,11 +49,25 @@ class BunkerNotificationActionHandlerTest {
     private lateinit var account: Account
     private val cancelledIds = mutableListOf<Int>()
 
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun setUpMocks() {
+            mockkObject(AmberLog, AccountStorage)
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun tearDownMocks() {
+            unmockkObject(AmberLog, AccountStorage)
+        }
+    }
+
     @Before
     fun setUp() {
+        clearMocks(AmberLog, AccountStorage, answers = true, recordedCalls = true)
         BunkerRequestUtils.clearRequests()
         cancelledIds.clear()
-        mockkObject(AmberLog)
         every { AmberLog.d(any(), any()) } returns Unit
 
         context = mockk(relaxed = true)
@@ -83,7 +100,6 @@ class BunkerNotificationActionHandlerTest {
     @After
     fun tearDown() {
         BunkerRequestUtils.clearRequests()
-        unmockkObject(AmberLog)
     }
 
     private fun settingsStore(useAuth: Boolean = false, usePin: Boolean = false): SettingsStore = object : SettingsStore {
@@ -172,7 +188,7 @@ class BunkerNotificationActionHandlerTest {
 
         assertTrue(BunkerRequestUtils.getBunkerRequests().isEmpty())
         assertEquals(listOf(req.queueKey.hashCode()), cancelledIds)
-        verify(timeout = 2_000, exactly = 1) {
+        verify(exactly = 1) {
             responder.sendResult(
                 account = account,
                 key = "clientKey",
@@ -199,7 +215,7 @@ class BunkerNotificationActionHandlerTest {
         val h = handler()
         listOf(ping, getPk, enc, encV3).forEach { h.handle(context, BunkerNotificationActionReceiver.ACTION_APPROVE, it.queueKey) }
 
-        verify(timeout = 2_000, exactly = 1) {
+        verify(exactly = 1) {
             responder.sendResult(account = account, key = "clientKey", response = "pong", bunkerRequest = ping, kind = null, onLoading = any(), appName = "Saved App", shouldCloseApplication = true, rememberType = RememberType.NEVER, closeActivity = false)
             responder.sendResult(account = account, key = "clientKey", response = account.hexKey, bunkerRequest = getPk, kind = null, onLoading = any(), appName = "Saved App", shouldCloseApplication = true, rememberType = RememberType.NEVER, closeActivity = false)
             responder.sendResult(account = account, key = "clientKey", response = "cipher44", bunkerRequest = enc, kind = null, onLoading = any(), appName = "Saved App", shouldCloseApplication = true, rememberType = RememberType.NEVER, closeActivity = false)
@@ -240,7 +256,7 @@ class BunkerNotificationActionHandlerTest {
 
         handler(usePin = true).handle(context, BunkerNotificationActionReceiver.ACTION_DENY, pingPin.queueKey)
 
-        verify(timeout = 2_000, exactly = 1) {
+        verify(exactly = 1) {
             responder.sendRejection(key = "clientKey", account = account, bunkerRequest = pingPin, appName = "Saved App", rememberType = RememberType.NEVER, signerType = SignerType.PING, kind = null, onLoading = any(), closeActivity = false)
         }
     }
@@ -323,7 +339,7 @@ class BunkerNotificationActionHandlerTest {
 
         assertTrue(BunkerRequestUtils.getBunkerRequests().isEmpty())
         assertEquals(listOf(sign, connect, psbt, decV3).map { it.queueKey.hashCode() }, cancelledIds)
-        verify(timeout = 2_000, exactly = 1) {
+        verify(exactly = 1) {
             responder.sendRejection(key = "clientKey", account = account, bunkerRequest = sign, appName = "Saved App", rememberType = RememberType.NEVER, signerType = SignerType.SIGN_EVENT, kind = 0, onLoading = any(), closeActivity = false)
             responder.sendRejection(key = "clientKey", account = account, bunkerRequest = connect, appName = "Saved App", rememberType = RememberType.NEVER, signerType = SignerType.CONNECT, kind = null, onLoading = any(), closeActivity = false)
             responder.sendRejection(key = "clientKey", account = account, bunkerRequest = psbt, appName = "Saved App", rememberType = RememberType.NEVER, signerType = SignerType.SIGN_PSBT, kind = null, onLoading = any(), closeActivity = false)
@@ -341,7 +357,7 @@ class BunkerNotificationActionHandlerTest {
         h.handle(context, BunkerNotificationActionReceiver.ACTION_APPROVE, req.queueKey)
         h.handle(context, BunkerNotificationActionReceiver.ACTION_DENY, "missing|key|id")
 
-        verify(timeout = 2_000, exactly = 1) {
+        verify(exactly = 1) {
             responder.sendResult(account = account, key = "clientKey", response = "pong", bunkerRequest = req, kind = null, onLoading = any(), appName = "Saved App", shouldCloseApplication = true, rememberType = RememberType.NEVER, closeActivity = false)
         }
         verify(exactly = 0) { responder.sendRejection(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
@@ -373,24 +389,19 @@ class BunkerNotificationActionHandlerTest {
         }
         every { context.getSystemService(Context.KEYGUARD_SERVICE) } returns unlockedKeyguard
 
-        mockkObject(AccountStorage)
-        try {
-            coEvery { AccountStorage.load(any(), any()) } returns account
-            val intent = mockk<Intent>(relaxed = true) {
-                every { action } returns BunkerNotificationActionReceiver.ACTION_DENY
-                every { getStringExtra(BunkerNotificationActionReceiver.EXTRA_QUEUE_KEY) } returns req.queueKey
-            }
-            val receiverContext = mockk<Context>(relaxed = true) {
-                every { applicationContext } returns context
-            }
-            BunkerNotificationActionReceiver().onReceive(receiverContext, intent)
+        coEvery { AccountStorage.load(any(), any()) } returns account
+        val intent = mockk<Intent>(relaxed = true) {
+            every { action } returns BunkerNotificationActionReceiver.ACTION_DENY
+            every { getStringExtra(BunkerNotificationActionReceiver.EXTRA_QUEUE_KEY) } returns req.queueKey
+        }
+        val receiverContext = mockk<Context>(relaxed = true) {
+            every { applicationContext } returns context
+        }
+        BunkerNotificationActionReceiver().onReceive(receiverContext, intent)
 
-            assertTrue(BunkerRequestUtils.getBunkerRequests().isEmpty())
-            verify(timeout = 2_000, exactly = 1) {
-                responder.sendRejection(key = "clientKey", account = account, bunkerRequest = req, appName = "Saved App", rememberType = RememberType.NEVER, signerType = SignerType.PING, kind = null, onLoading = any(), closeActivity = false)
-            }
-        } finally {
-            unmockkObject(AccountStorage)
+        assertTrue(BunkerRequestUtils.getBunkerRequests().isEmpty())
+        verify(exactly = 1) {
+            responder.sendRejection(key = "clientKey", account = account, bunkerRequest = req, appName = "Saved App", rememberType = RememberType.NEVER, signerType = SignerType.PING, kind = null, onLoading = any(), closeActivity = false)
         }
     }
 }

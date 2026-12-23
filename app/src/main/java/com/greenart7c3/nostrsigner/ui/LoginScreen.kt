@@ -238,7 +238,7 @@ private val OFFLINE_APP_PACKAGES = listOf(
     "com.greenart7c3.nostrsigner.offline",
 )
 
-private fun previousOfflineInstall(context: Context): String? {
+internal fun previousOfflineInstall(context: Context): String? {
     if (!BuildFlavorChecker.isOfflineFlavor()) return null
     return OFFLINE_APP_PACKAGES
         .filter { it != context.packageName }
@@ -450,7 +450,7 @@ private fun NewAccountForm(
 }
 
 @Stable
-private class AddKeyInput(key: String = "", password: String = "", isMnemonicMode: Boolean = false, wordCount: Int = 12, accountIndex: Int = 0) {
+internal class AddKeyInput(key: String = "", password: String = "", isMnemonicMode: Boolean = false, wordCount: Int = 12, accountIndex: Int = 0) {
     var key by mutableStateOf(TextFieldValue(key))
     var password by mutableStateOf(TextFieldValue(password))
     var isMnemonicMode by mutableStateOf(isMnemonicMode)

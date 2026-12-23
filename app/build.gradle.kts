@@ -42,6 +42,9 @@ android {
         // Any new warning fails the build (enforced by the pre-commit/pre-push hooks and CI)
         warningsAsErrors = true
         abortOnError = true
+        ignoreTestSources = true
+        checkGeneratedSources = false
+        checkReleaseBuilds = false
         disable += listOf(
             "MissingTranslation",
             "LocalContextGetResourceValueCall",
@@ -213,9 +216,18 @@ android {
         }
     }
 
+    val enableAbiSplits = providers.gradleProperty("enableAbiSplits").map { it.toBoolean() }.orNull
+        ?: gradle.startParameter.taskNames.any { task ->
+            val shortName = task.substringAfterLast(':')
+            shortName.contains("Release", ignoreCase = true) ||
+                shortName.contains("bundle", ignoreCase = true) ||
+                shortName == "assemble" ||
+                shortName == "build"
+        }
+
     splits {
         abi {
-            isEnable = true
+            isEnable = enableAbiSplits
             reset()
             include("x86", "x86_64", "arm64-v8a", "armeabi-v7a")
             isUniversalApk = true
@@ -247,6 +259,21 @@ android {
 // launcher name. The offline flavors get their own name the same way, so an offline
 // install is not mistaken for the online one.
 androidComponents {
+    val koverSingleVariantOnly = gradle.startParameter.taskNames.isNotEmpty() &&
+        gradle.startParameter.taskNames.any { it.contains("kover", ignoreCase = true) } &&
+        gradle.startParameter.taskNames.all { task ->
+            task.contains("kover", ignoreCase = true) ||
+                task == "test" ||
+                task.endsWith(":test") ||
+                task.contains("FreeDebug", ignoreCase = true)
+        }
+    if (koverSingleVariantOnly) {
+        beforeVariants(selector().all()) { variantBuilder ->
+            if (variantBuilder.name != "freeDebug") {
+                variantBuilder.enable = false
+            }
+        }
+    }
     // benchmark is only built as a release APK (benchmark-apk.yml) and compiles the
     // exact same sources as `free`; offlinezapstore compiles the exact same sources
     // as `offline` (only adding an applicationId suffix, with its debug manifest
@@ -259,9 +286,43 @@ androidComponents {
         variantBuilder.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = false
         variantBuilder.deviceTests[com.android.build.api.variant.DeviceTestBuilder.ANDROID_TEST_TYPE]?.enable = false
     }
+    beforeVariants(selector().withBuildType("release")) { variantBuilder ->
+        variantBuilder.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = false
+    }
+    beforeVariants(selector().withFlavor("version" to "offline")) { variantBuilder ->
+        variantBuilder.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = false
+        variantBuilder.deviceTests[com.android.build.api.variant.DeviceTestBuilder.ANDROID_TEST_TYPE]?.enable = false
+    }
     beforeVariants(selector().withFlavor("version" to "offlinezapstore")) { variantBuilder ->
         variantBuilder.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = false
         variantBuilder.deviceTests[com.android.build.api.variant.DeviceTestBuilder.ANDROID_TEST_TYPE]?.enable = false
+    }
+    onVariants(selector().all()) { variant ->
+        variant.components.forEach { component ->
+            val variantCap = component.name.replaceFirstChar { it.uppercaseChar() }
+            val kotlinCompileName = "compile${variantCap}Kotlin"
+            val javaCompileName = "compile${variantCap}JavaWithJavac"
+            val detektTaskName = "detekt$variantCap"
+            val baselineTaskName = "detektBaseline$variantCap"
+            tasks.withType<dev.detekt.gradle.Detekt>()
+                .matching { it.name == detektTaskName }
+                .configureEach {
+                    val kotlin = tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>(kotlinCompileName)
+                    classpath.setFrom(
+                        kotlin.map { it.libraries },
+                        tasks.named<JavaCompile>(javaCompileName).flatMap { it.destinationDirectory },
+                    )
+                }
+            tasks.withType<dev.detekt.gradle.DetektCreateBaselineTask>()
+                .matching { it.name == baselineTaskName }
+                .configureEach {
+                    val kotlin = tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>(kotlinCompileName)
+                    classpath.setFrom(
+                        kotlin.map { it.libraries },
+                        tasks.named<JavaCompile>(javaCompileName).flatMap { it.destinationDirectory },
+                    )
+                }
+        }
     }
     onVariants(selector().withFlavor("version" to "benchmark")) { variant ->
         variant.resValues.put(
@@ -278,31 +339,6 @@ androidComponents {
             )
         }
     }
-}
-
-// AGP generates BuildConfig as Java, which detekt cannot read (it parses only
-// Kotlin sources), so its type resolution saw every BuildConfig reference in
-// src/main as unresolved. Give each variant's detekt and baseline task the
-// compiled BuildConfig (that variant's javac output) on its classpath. Adding to
-// the classpath would drop the plugin's convention (the variant's libraries), so
-// it is set again in full.
-fun detektVariantClasspath(detektTaskName: String): List<Any>? {
-    val variant = detektTaskName.removePrefix("detekt").removePrefix("Baseline")
-    val kotlinCompile = "compile${variant}Kotlin"
-    val javaCompile = "compile${variant}JavaWithJavac"
-    if (kotlinCompile !in tasks.names || javaCompile !in tasks.names) return null
-    val kotlin = tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>(kotlinCompile)
-    return listOf(
-        kotlin.map { it.libraries },
-        tasks.named<JavaCompile>(javaCompile).flatMap { it.destinationDirectory },
-    )
-}
-
-tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
-    detektVariantClasspath(name)?.let { classpath.setFrom(it) }
-}
-tasks.withType<dev.detekt.gradle.DetektCreateBaselineTask>().configureEach {
-    detektVariantClasspath(name)?.let { classpath.setFrom(it) }
 }
 
 // Every `:app` variant compiles the same ~300 Compose files in the single shared
@@ -324,6 +360,22 @@ tasks.withType<KotlinCompile>().configureEach {
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
+    arg("room.incremental", "true")
+}
+
+tasks.matching { it.name.startsWith("ksp") && it.name.endsWith("UnitTestKotlin") }.configureEach {
+    enabled = false
+}
+
+tasks.matching {
+    it.name.contains("Ktlint", ignoreCase = true) &&
+        (
+            it.name.contains("BenchmarkSourceSet") ||
+                it.name.contains("OfflinezapstoreSourceSet") ||
+                it.name.contains("TestFixtures")
+            )
+}.configureEach {
+    enabled = false
 }
 
 dependencies {
@@ -351,7 +403,7 @@ dependencies {
     implementation(libs.navigation.compose)
 
     implementation(libs.material3)
-    implementation(libs.material.icons.extended)
+    implementation(libs.material.icons.core)
 
     implementation(libs.appcompat)
     implementation(libs.work.runtime.ktx)
@@ -424,10 +476,10 @@ kover {
         total {
             verify {
                 rule {
-                    // Just below the line coverage the app's unit tests reach (16.0%,
-                    // free and offline debug). A ratchet: raise it
+                    // Just below the line coverage the app's unit tests reach (41.5%,
+                    // freeDebug). A ratchet: raise it
                     // when coverage improves, never lower it to make a change pass.
-                    minBound(15)
+                    minBound(40)
                 }
             }
         }

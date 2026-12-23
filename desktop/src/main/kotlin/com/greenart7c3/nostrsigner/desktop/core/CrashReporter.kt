@@ -43,6 +43,16 @@ object CrashReporter {
     internal const val ENCRYPTED_HEADER = "AMBERCRASH1:"
     private const val CONTEXT = "crash.trace"
 
+    internal var clientFactory: (CoroutineScope) -> NostrClient = AmberDesktop::newClient
+    internal var fetchTimeoutMsOverride: Long? = null
+    internal var publishTimeoutSecondsOverride: Long? = null
+
+    internal fun resetForTest() {
+        clientFactory = AmberDesktop::newClient
+        fetchTimeoutMsOverride = null
+        publishTimeoutSecondsOverride = null
+    }
+
     val pending = MutableStateFlow<String?>(null)
 
     fun install() {
@@ -98,7 +108,7 @@ object CrashReporter {
             AmberDesktop.applicationIOScope.coroutineContext +
                 SupervisorJob(AmberDesktop.applicationIOScope.coroutineContext[Job]),
         )
-        val client = AmberDesktop.newClient(clientScope)
+        val client = clientFactory(clientScope)
         return try {
             client.connect()
             val relays = resolveDeveloperRelays(client)
@@ -106,8 +116,8 @@ object CrashReporter {
                 AmberLogger.e("CrashReporter", "Could not resolve developer DM inbox relays")
                 return false
             }
-            val publishTimeoutSeconds =
-                if (SettingsStore.settings.value.torMode != TorMode.DISABLED) {
+            val publishTimeoutSeconds = publishTimeoutSecondsOverride
+                ?: if (SettingsStore.settings.value.torMode != TorMode.DISABLED) {
                     TOR_PUBLISH_TIMEOUT_SECONDS
                 } else {
                     PUBLISH_TIMEOUT_SECONDS
@@ -154,7 +164,7 @@ object CrashReporter {
         val settings = SettingsStore.settings.value
         val allowOnion = settings.torMode != TorMode.DISABLED
         val discoveryRelays = discoveryRelaysFor(settings.normalizedProfileRelays(), allowOnion)
-        val timeoutMs = if (allowOnion) TOR_FETCH_TIMEOUT_MS else FETCH_TIMEOUT_MS
+        val timeoutMs = fetchTimeoutMsOverride ?: if (allowOnion) TOR_FETCH_TIMEOUT_MS else FETCH_TIMEOUT_MS
         return resolveDmInboxRelays(
             pubKey = DEVELOPER_HEX_KEY,
             discoveryRelays = discoveryRelays,

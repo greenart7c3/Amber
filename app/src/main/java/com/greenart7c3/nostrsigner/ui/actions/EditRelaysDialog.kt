@@ -18,7 +18,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -62,6 +61,7 @@ import com.greenart7c3.nostrsigner.BuildFlavorChecker
 import com.greenart7c3.nostrsigner.LocalPreferences
 import com.greenart7c3.nostrsigner.checkNotInMainThread
 import com.greenart7c3.nostrsigner.common.PrivateHosts
+import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.active_relay_bunker_proxy
 import com.greenart7c3.nostrsigner.commonsui.active_relays_connections_description
@@ -202,7 +202,7 @@ fun DefaultRelaysScreen(
 }
 
 @Stable
-private class DefaultRelaysState(initialRelays: List<NormalizedRelayUrl>) {
+internal class DefaultRelaysState(initialRelays: List<NormalizedRelayUrl>) {
     val relayText = mutableStateOf(TextFieldValue(""))
     val isLoading = mutableStateOf(false)
     val relays = mutableStateListOf(*initialRelays.toTypedArray())
@@ -229,7 +229,7 @@ private class DefaultRelaysState(initialRelays: List<NormalizedRelayUrl>) {
     }
 }
 
-private class DefaultRelaysActions(
+internal class DefaultRelaysActions(
     private val state: DefaultRelaysState,
     private val context: Context,
     private val settingsStore: SettingsStore,
@@ -341,7 +341,7 @@ private fun RelayAddressField(
                 onClick = onPaste,
             ) {
                 Icon(
-                    Icons.Default.ContentPaste,
+                    AmberIcons.Filled.ContentPaste,
                     contentDescription = stringResource(Res.string.paste_from_clipboard),
                 )
             }
@@ -787,7 +787,7 @@ fun ActiveRelaysScreen(
 }
 
 @Stable
-private class RelayTrustScoreState(
+internal class RelayTrustScoreState(
     val scores: Map<String, Int?>,
     val loading: Map<String, Boolean>,
 )

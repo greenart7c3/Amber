@@ -24,6 +24,8 @@ import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.nip01Core.tags.people.PTag
 import com.vitorpamplona.quartz.nip01Core.tags.people.taggedUsers
 import com.vitorpamplona.quartz.nip46RemoteSigner.NostrConnectEvent
+import io.mockk.clearMocks
+import io.mockk.clearStaticMockk
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -47,11 +49,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 class NotificationSubscriptionTest {
@@ -64,8 +68,34 @@ class NotificationSubscriptionTest {
     private lateinit var account: Account
     private lateinit var subscription: NotificationSubscription
 
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun setUpMocks() {
+            mockkObject(LocalPreferences, AccountStorage, AmberLog)
+            mockkStatic(ContextCompat::class)
+            mockkStatic("com.vitorpamplona.quartz.nip01Core.crypto.EventExtKt")
+            mockkStatic("com.vitorpamplona.quartz.nip01Core.tags.people.EventExtKt")
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun tearDownMocks() {
+            unmockkStatic(ContextCompat::class)
+            unmockkStatic("com.vitorpamplona.quartz.nip01Core.crypto.EventExtKt")
+            unmockkStatic("com.vitorpamplona.quartz.nip01Core.tags.people.EventExtKt")
+            unmockkObject(LocalPreferences, AccountStorage, AmberLog)
+        }
+    }
+
     @Before
     fun setUp() {
+        clearMocks(LocalPreferences, AccountStorage, AmberLog, answers = true, recordedCalls = true)
+        clearStaticMockk(
+            ContextCompat::class,
+            Class.forName("com.vitorpamplona.quartz.nip01Core.crypto.EventExtKt").kotlin,
+            Class.forName("com.vitorpamplona.quartz.nip01Core.tags.people.EventExtKt").kotlin,
+        )
         client = mockk(relaxed = true)
         every { client.subscribe(capture(sentSubIds), capture(sentFilters)) } returns Unit
 
@@ -80,7 +110,6 @@ class NotificationSubscriptionTest {
         every { amber.accountDatabases.daos(any()) } answers { ApplicationDaos.cached(ApplicationDaos(dao, listDao, mockk(), mockk(), mockk(), mockk())) }
         every { amber.notificationCache } returns LruCache(512)
 
-        mockkObject(LocalPreferences, AccountStorage)
         account = newTestAccount(scope)
         coEvery { AccountStorage.all(any()) } returns listOf(account)
 
@@ -89,7 +118,6 @@ class NotificationSubscriptionTest {
 
     @After
     fun tearDown() {
-        unmockkObject(LocalPreferences, AccountStorage)
         LocalKeyAccountIndex.replaceAll(emptyMap())
         scope.cancel()
     }
@@ -395,59 +423,48 @@ class NotificationSubscriptionTest {
     @Test
     fun `onIncomingMessage bounds concurrent bunker consumers and drops events past the queue cap`() = runBlocking {
         assumeFalse(BuildFlavorChecker.isOfflineFlavor())
-        mockkObject(AmberLog)
-        mockkStatic(ContextCompat::class)
-        mockkStatic("com.vitorpamplona.quartz.nip01Core.crypto.EventExtKt")
-        mockkStatic("com.vitorpamplona.quartz.nip01Core.tags.people.EventExtKt")
-        try {
-            every { AmberLog.d(any(), any<String>()) } returns Unit
-            every { AmberLog.w(any(), any<String>()) } returns Unit
-            val nm = mockk<android.app.NotificationManager>(relaxed = true) {
-                every { areNotificationsEnabled() } returns true
-            }
-            every { ContextCompat.getSystemService(any(), android.app.NotificationManager::class.java) } returns nm
-            val boundedSub = notificationEnabledSubscription()
-            coEvery { dao.getAll(account.hexKey) } returns listOf(connection())
-            every { listDao.getAllRelayLists() } returns emptyList()
-            boundedSub.updateFilter()
-            val activeSubId = sentSubIds.last()
-
-            val active = AtomicInteger(0)
-            val peakActive = AtomicInteger(0)
-            val processed = AtomicInteger(0)
-            val allRunning = CountDownLatch(MAX_CONCURRENT_BUNKER_CONSUMERS)
-            val gate = CompletableDeferred<Unit>()
-            coEvery { AccountStorage.load(any(), any()) } coAnswers {
-                peakActive.accumulateAndGet(active.incrementAndGet(), ::maxOf)
-                allRunning.countDown()
-                gate.await()
-                active.decrementAndGet()
-                processed.incrementAndGet()
-                null
-            }
-
-            val relay = mockk<IRelayClient> { every { url } returns NormalizedRelayUrl("wss://relay1.example.com") }
-            repeat(MAX_QUEUED_BUNKER_EVENTS + 40) { i ->
-                boundedSub.onIncomingMessage(relay, "", EventMessage(activeSubId, bunkerEvent("evt-$i")))
-            }
-
-            assertTrue(allRunning.await(5, TimeUnit.SECONDS))
-            delay(50)
-            assertEquals(MAX_CONCURRENT_BUNKER_CONSUMERS, peakActive.get())
-
-            gate.complete(Unit)
-            withTimeout(10_000) {
-                while (processed.get() < MAX_QUEUED_BUNKER_EVENTS) {
-                    delay(10)
-                }
-            }
-            assertEquals(MAX_QUEUED_BUNKER_EVENTS, processed.get())
-            assertTrue(peakActive.get() <= MAX_CONCURRENT_BUNKER_CONSUMERS)
-        } finally {
-            unmockkStatic(ContextCompat::class)
-            unmockkStatic("com.vitorpamplona.quartz.nip01Core.crypto.EventExtKt")
-            unmockkStatic("com.vitorpamplona.quartz.nip01Core.tags.people.EventExtKt")
-            unmockkObject(AmberLog)
+        every { AmberLog.d(any(), any<String>()) } returns Unit
+        every { AmberLog.w(any(), any<String>()) } returns Unit
+        val nm = mockk<android.app.NotificationManager>(relaxed = true) {
+            every { areNotificationsEnabled() } returns true
         }
+        every { ContextCompat.getSystemService(any(), android.app.NotificationManager::class.java) } returns nm
+        val boundedSub = notificationEnabledSubscription()
+        coEvery { dao.getAll(account.hexKey) } returns listOf(connection())
+        every { listDao.getAllRelayLists() } returns emptyList()
+        boundedSub.updateFilter()
+        val activeSubId = sentSubIds.last()
+
+        val active = AtomicInteger(0)
+        val peakActive = AtomicInteger(0)
+        val processed = AtomicInteger(0)
+        val allRunning = CountDownLatch(MAX_CONCURRENT_BUNKER_CONSUMERS)
+        val gate = CompletableDeferred<Unit>()
+        coEvery { AccountStorage.load(any(), any()) } coAnswers {
+            peakActive.accumulateAndGet(active.incrementAndGet(), ::maxOf)
+            allRunning.countDown()
+            gate.await()
+            active.decrementAndGet()
+            processed.incrementAndGet()
+            null
+        }
+
+        val relay = mockk<IRelayClient> { every { url } returns NormalizedRelayUrl("wss://relay1.example.com") }
+        repeat(MAX_QUEUED_BUNKER_EVENTS + 40) { i ->
+            boundedSub.onIncomingMessage(relay, "", EventMessage(activeSubId, bunkerEvent("evt-$i")))
+        }
+
+        assertTrue(allRunning.await(5, TimeUnit.SECONDS))
+        delay(50)
+        assertEquals(MAX_CONCURRENT_BUNKER_CONSUMERS, peakActive.get())
+
+        gate.complete(Unit)
+        withTimeout(10_000) {
+            while (processed.get() < MAX_QUEUED_BUNKER_EVENTS) {
+                delay(10)
+            }
+        }
+        assertEquals(MAX_QUEUED_BUNKER_EVENTS, processed.get())
+        assertTrue(peakActive.get() <= MAX_CONCURRENT_BUNKER_CONSUMERS)
     }
 }

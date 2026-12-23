@@ -45,4 +45,16 @@ class SenderRateLimiterTest {
         val others = (0 until 10).count { limiter.allow("wss://relay|newcomer-$it", start) }
         assertEquals("the noisy sender only ever spent its own 10 tokens of the shared 20", 10, others)
     }
+
+    @Test
+    fun resetForTestClearsTrackedSendersAndAggregateBudget() {
+        val limiter = SenderRateLimiter(capacity = 1, windowSeconds = 60, aggregateCapacity = 1)
+        assertTrue(limiter.allow("sender-a", start))
+        assertFalse(limiter.allow("sender-a", start))
+        assertEquals(1, limiter.trackedSenders)
+
+        limiter.resetForTest()
+        assertEquals(0, limiter.trackedSenders)
+        assertTrue(limiter.allow("sender-a", start))
+    }
 }

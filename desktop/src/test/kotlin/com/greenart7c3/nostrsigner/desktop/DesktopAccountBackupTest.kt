@@ -85,7 +85,12 @@ class DesktopAccountBackupTest {
         AmberDesktop.store(acc1.npub).upsert(nip46App)
         AmberDesktop.store(acc1.npub).upsert(socketApp)
 
-        val exported = DesktopAccountBackup.exportAccountsToJsonl(listOf(acc1.npub, acc2.npub), "backup-password-123", true).getOrThrow()
+        val exported = DesktopAccountBackup.exportAccountsToJsonl(
+            npubs = listOf(acc1.npub, acc2.npub),
+            password = "backup-password-123",
+            includeApplications = true,
+            logn = 10,
+        ).getOrThrow()
         val exportDir = File.createTempFile("amber-export-dir", "").apply {
             delete()
             mkdirs()

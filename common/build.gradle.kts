@@ -40,12 +40,12 @@ kover {
         total {
             verify {
                 rule {
-                    // :common's own unit tests cover ~93% of its lines, LocalRelayServer
+                    // :common's own unit tests cover ~99.3% of its lines, LocalRelayServer
                     // included; :desktop's tests exercise more of it through the bunker
                     // flow, which the merged report at build/reports/kover counts.
                     // A ratchet: raise it when coverage improves, never lower it to
                     // make a change pass.
-                    minBound(92)
+                    minBound(98)
                 }
             }
         }

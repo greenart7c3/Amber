@@ -75,6 +75,7 @@ internal object DbusNotifications {
     @Synchronized
     private fun connection(): DBusConnection = connection?.takeIf { it.isConnected } ?: run {
         val address = busAddress
+        FreedesktopSecretService.ensureUnixSocketExists(address)
         val conn = if (address != null) DBusConnectionBuilder.forAddress(address).build() else DBusConnectionBuilder.forSessionBus().build()
         conn.addSigHandler(FreedesktopNotifications.ActionInvoked::class.java) { signal ->
             if (isFromDaemon(signal.source)) {

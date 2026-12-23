@@ -73,10 +73,10 @@ kover {
         total {
             verify {
                 rule {
-                    // Just below the line coverage :cli's own tests reach (84.8%).
+                    // Just below the line coverage :cli's own tests reach (97.6%).
                     // A ratchet: raise it when coverage improves, never lower it to
                     // make a change pass.
-                    minBound(83)
+                    minBound(96)
                 }
             }
         }

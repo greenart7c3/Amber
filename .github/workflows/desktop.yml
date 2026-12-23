@@ -140,38 +140,54 @@ jobs:
         if: matrix.os != 'ubuntu-latest' && github.ref_name == github.event.repository.default_branch
         run: ./gradlew warmCiDependencyCache -PwarmDesktopOnly=true --no-daemon --no-configuration-cache --init-script .github/gradle/ci-warm-dependencies.init.gradle
 
-      # .deb/.rpm on Linux, .msi/.exe on Windows (WiX is fetched by the
-      # Compose plugin), .dmg on macOS (signed ad hoc, no certificate).
+      # .deb/.rpm on Linux (+ standalone app image for AppImage/tar.xz), .msi/.exe
+      # on Windows (WiX is fetched by the Compose plugin), .dmg on macOS (signed ad hoc).
       - name: Package (gradle)
         env:
           IS_CACHE_WRITER: ${{ matrix.os != 'ubuntu-latest' && github.ref_name == github.event.repository.default_branch }}
+          IS_LINUX: ${{ runner.os == 'Linux' }}
         run: |
+          TASKS=":desktop:packageDistributionForCurrentOs"
+          if [ "$IS_LINUX" = "true" ]; then
+            TASKS="$TASKS :desktop:createDistributable"
+          fi
           if [ "$IS_CACHE_WRITER" = "true" ]; then
-            ./gradlew :desktop:packageDistributionForCurrentOs --no-daemon --init-script .github/gradle/ci-cache-retention.init.gradle
+            ./gradlew $TASKS --no-daemon --init-script .github/gradle/ci-cache-retention.init.gradle
           else
-            ./gradlew :desktop:packageDistributionForCurrentOs --no-daemon
+            ./gradlew $TASKS --no-daemon
           fi
 
       # Distro-independent bundles from the standalone app image (packageDeb/Rpm
       # build from a temporary one).
       - name: Package AppImage and tar.xz
         if: runner.os == 'Linux'
-        run: |
-          ./gradlew :desktop:createDistributable --no-daemon
-          desktop/packaging/linux.sh "$DIST_VERSION" dist
+        run: desktop/packaging/linux.sh "$DIST_VERSION" dist
 
-      # Start the AppImage on a virtual display and make sure it is still alive
-      # after a while, i.e. it doesn't crash on startup. HOME points at an
-      # empty dir so it boots like a first launch.
+      # Start the AppImage on a virtual display and make sure it starts and stays
+      # alive, i.e. it doesn't crash on startup. HOME points at an empty dir so it
+      # boots like a first launch.
       - name: Smoke test AppImage
         if: runner.os == 'Linux'
         run: |
           export HOME="$RUNNER_TEMP/amber-home" AMBER_DISABLE_TRAY=1 APPIMAGE_EXTRACT_AND_RUN=1
           mkdir -p "$HOME"
           xvfb-run -a dist/Amber-*.AppImage > "$RUNNER_TEMP/amber.log" 2>&1 &
-          sleep 30
+          started=false
+          for _ in $(seq 1 20); do
+            if pgrep -f 'usr/lib/amber/bin/Amber' > /dev/null; then
+              started=true
+              break
+            fi
+            sleep 1
+          done
+          if [ "$started" = "true" ]; then
+            sleep 5
+          fi
           cat "$RUNNER_TEMP/amber.log"
-          pgrep -f 'usr/lib/amber/bin/Amber' > /dev/null || { echo "::error::Amber exited during startup"; exit 1; }
+          if [ "$started" != "true" ] || ! pgrep -f 'usr/lib/amber/bin/Amber' > /dev/null; then
+            echo "::error::Amber exited during startup"
+            exit 1
+          fi
           pkill -f 'usr/lib/amber/bin/Amber' || true
 
       # Name every installer Amber-<version>-<platform>.<ext>: the macOS DMGs

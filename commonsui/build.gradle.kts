@@ -40,6 +40,9 @@ kotlin {
         commonMain.dependencies {
             api(libs.compose.multiplatform.resources)
             implementation(libs.compose.multiplatform.runtime)
+            implementation(libs.compose.multiplatform.ui)
+            implementation(libs.compose.multiplatform.ui.graphics)
+            implementation(libs.compose.multiplatform.ui.unit)
             // runBlocking in getStringBlocking.
             implementation(libs.kotlinx.coroutines.core)
             // Permission's JSON form.
@@ -57,15 +60,26 @@ compose.resources {
     generateResClass = always
 }
 
+configurations.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "androidx.savedstate" && requested.version == "1.3.3") {
+            useVersion("1.5.0")
+        }
+        if (requested.group == "androidx.core" && requested.name == "core-ktx" && requested.version == "1.13.1") {
+            useVersion(libs.versions.coreKtx.get())
+        }
+    }
+}
+
 kover {
     reports {
         total {
             verify {
                 rule {
-                    // Just below the line coverage :commonsui's own tests reach (97.3%),
+                    // Just below the line coverage :commonsui's own tests reach (99.7%),
                     // the generated resource accessors excluded. A ratchet: raise it
                     // when coverage improves, never lower it to make a change pass.
-                    minBound(96)
+                    minBound(99)
                 }
             }
         }

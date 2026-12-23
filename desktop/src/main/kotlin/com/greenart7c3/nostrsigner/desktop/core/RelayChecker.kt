@@ -4,6 +4,7 @@ import com.greenart7c3.nostrsigner.common.PrivateHosts
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
+import com.vitorpamplona.quartz.nip01Core.relay.client.NostrClient
 import com.vitorpamplona.quartz.nip01Core.relay.client.accessories.publishAndConfirm
 import com.vitorpamplona.quartz.nip01Core.relay.client.listeners.RelayConnectionListener
 import com.vitorpamplona.quartz.nip01Core.relay.client.single.IRelayClient
@@ -15,12 +16,31 @@ import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.nip46RemoteSigner.NostrConnectEvent
 import com.vitorpamplona.quartz.utils.TimeUtils
 import java.util.UUID
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
 object RelayChecker {
+    internal var clientFactory: () -> NostrClient = AmberDesktop::newClient
+    internal var connectTimeout: Duration = 30.seconds
+    internal var connectPollDelay: Duration = 200.milliseconds
+    internal var publishRetryDelay: Duration = 1.seconds
+    internal var publishTimeoutSeconds: Long = 15L
+    internal var filterPollDelay: Duration = 1.seconds
+    internal var filterPollAttempts: Int = 10
+
+    internal fun resetForTest() {
+        clientFactory = AmberDesktop::newClient
+        connectTimeout = 30.seconds
+        connectPollDelay = 200.milliseconds
+        publishRetryDelay = 1.seconds
+        publishTimeoutSeconds = 15L
+        filterPollDelay = 1.seconds
+        filterPollAttempts = 10
+    }
+
     enum class Outcome {
         OK,
         CANNOT_CONNECT,
@@ -45,7 +65,7 @@ object RelayChecker {
     suspend fun check(relay: NormalizedRelayUrl): Outcome {
         if (relay in relaysAlreadyTrustedByUser()) return Outcome.OK
 
-        val client = AmberDesktop.newClient()
+        val client = clientFactory()
         val signer = NostrSignerInternal(KeyPair())
         val pubKeyHex = signer.keyPair.pubKey.toHexKey()
         val encrypted = signer.signerSync.nip04Encrypt("Test bunker event", pubKeyHex)
@@ -89,8 +109,8 @@ object RelayChecker {
                 ),
             )
 
-            val canContinue = withTimeoutOrNull(30.seconds) {
-                while (!connected) delay(200.milliseconds)
+            val canContinue = withTimeoutOrNull(connectTimeout) {
+                while (!connected) delay(connectPollDelay)
                 true
             }
             if (canContinue == null) return Outcome.CANNOT_CONNECT
@@ -98,17 +118,17 @@ object RelayChecker {
             var published = false
             var attempts = 0
             while (!published && attempts < 3) {
-                published = client.publishAndConfirm(signedEvent, setOf(relay))
+                published = client.publishAndConfirm(signedEvent, setOf(relay), timeoutInSeconds = publishTimeoutSeconds)
                 if (!published) {
                     attempts++
-                    delay(1.seconds)
+                    delay(publishRetryDelay)
                 }
             }
             if (!published) return Outcome.FILTER_FAILED
 
             var count = 0
-            while (!filterResult && count < 10) {
-                delay(1.seconds)
+            while (!filterResult && count < filterPollAttempts) {
+                delay(filterPollDelay)
                 count++
             }
             return if (filterResult) Outcome.OK else Outcome.FILTER_FAILED

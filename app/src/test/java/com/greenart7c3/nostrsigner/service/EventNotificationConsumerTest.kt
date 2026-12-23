@@ -26,6 +26,8 @@ import com.vitorpamplona.quartz.nip40Expiration.ExpirationTag
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerResponse
 import com.vitorpamplona.quartz.nip46RemoteSigner.NostrConnectEvent
 import com.vitorpamplona.quartz.utils.TimeUtils
+import io.mockk.clearMocks
+import io.mockk.clearStaticMockk
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -41,9 +43,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 class EventNotificationConsumerTest {
@@ -70,11 +74,34 @@ class EventNotificationConsumerTest {
     private lateinit var dao: ApplicationDao
     private lateinit var notificationCache: LruCache<String, Long>
 
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun setUpMocks() {
+            mockkStatic("com.vitorpamplona.quartz.nip01Core.crypto.EventExtKt")
+            mockkStatic("com.vitorpamplona.quartz.nip01Core.tags.people.EventExtKt")
+            mockkStatic("com.vitorpamplona.quartz.nip40Expiration.EventExtKt")
+            mockkObject(AmberLog, LocalPreferences, AccountStorage, NotificationUtils, BunkerRequestUtils)
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun tearDownMocks() {
+            unmockkObject(NotificationUtils, AmberLog, LocalPreferences, AccountStorage, BunkerRequestUtils)
+            unmockkStatic("com.vitorpamplona.quartz.nip01Core.crypto.EventExtKt")
+            unmockkStatic("com.vitorpamplona.quartz.nip01Core.tags.people.EventExtKt")
+            unmockkStatic("com.vitorpamplona.quartz.nip40Expiration.EventExtKt")
+        }
+    }
+
     @Before
     fun setUp() {
-        mockkStatic("com.vitorpamplona.quartz.nip01Core.crypto.EventExtKt")
-        mockkStatic("com.vitorpamplona.quartz.nip01Core.tags.people.EventExtKt")
-        mockkStatic("com.vitorpamplona.quartz.nip40Expiration.EventExtKt")
+        clearStaticMockk(
+            Class.forName("com.vitorpamplona.quartz.nip01Core.crypto.EventExtKt").kotlin,
+            Class.forName("com.vitorpamplona.quartz.nip01Core.tags.people.EventExtKt").kotlin,
+            Class.forName("com.vitorpamplona.quartz.nip40Expiration.EventExtKt").kotlin,
+        )
+        clearMocks(AmberLog, LocalPreferences, AccountStorage, NotificationUtils, BunkerRequestUtils, answers = true, recordedCalls = true)
 
         bunkerEventDao = mockk(relaxed = true)
         coEvery { bunkerEventDao.insert(any()) } returns 1L
@@ -90,11 +117,9 @@ class EventNotificationConsumerTest {
         every { amber.accountDatabases.getDatabase(any()) } returns database
         every { amber.accountDatabases.daos(any()) } returns relaxedApplicationDaos(applicationDao = dao)
 
-        mockkObject(AmberLog)
         every { AmberLog.d(any(), any()) } returns Unit
         every { AmberLog.d(any(), any(), any()) } returns Unit
 
-        mockkObject(LocalPreferences, AccountStorage)
         account = newTestAccount(scope)
 
         consumer = spyk(
@@ -114,19 +139,13 @@ class EventNotificationConsumerTest {
         every { nm.areNotificationsEnabled() } returns true
         every { consumer.notificationManager() } returns nm
 
-        mockkObject(NotificationUtils)
         every { NotificationUtils.getOrCreateBunkerChannel(any()) } returns mockk(relaxed = true)
         every { NotificationUtils.getOrCreateErrorsChannel(any()) } returns mockk(relaxed = true)
     }
 
     @After
     fun tearDown() {
-        unmockkObject(NotificationUtils)
-        unmockkObject(AmberLog)
-        unmockkObject(LocalPreferences, AccountStorage)
-        unmockkStatic("com.vitorpamplona.quartz.nip01Core.crypto.EventExtKt")
-        unmockkStatic("com.vitorpamplona.quartz.nip01Core.tags.people.EventExtKt")
-        unmockkStatic("com.vitorpamplona.quartz.nip40Expiration.EventExtKt")
+        BunkerRequestUtils.clearRequests()
     }
 
     private fun eventForAccount(createdAt: Long, tags: Array<Array<String>> = arrayOf(arrayOf("p", account.hexKey))): Event {
@@ -246,24 +265,19 @@ class EventNotificationConsumerTest {
         coEvery { bunkerEventDao.exists(any()) } returns false
         coEvery { dao.getByKey(any()) } returns null
 
-        mockkObject(BunkerRequestUtils)
-        try {
-            every { amber.applicationIOScope } returns CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
-            val responses = mutableListOf<BunkerResponse>()
-            val attempts = mutableListOf<Int>()
-            coEvery {
-                bunkerResponder.sendBunkerResponse(any(), any(), any(), any(), any(), any(), any())
-            } answers {
-                responses += arg<BunkerResponse>(2)
-                attempts += arg<Int>(6)
-            }
-            consumer.consume(event, NormalizedRelayUrl("wss://relay.com"))
-            onAccount(acc)
-            assertEquals("each reply to an unverified sender is published once", List(responses.size) { UNVERIFIED_REPLY_ATTEMPTS }, attempts)
-            return responses
-        } finally {
-            unmockkObject(BunkerRequestUtils)
+        every { amber.applicationIOScope } returns CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+        val responses = mutableListOf<BunkerResponse>()
+        val attempts = mutableListOf<Int>()
+        coEvery {
+            bunkerResponder.sendBunkerResponse(any(), any(), any(), any(), any(), any(), any())
+        } answers {
+            responses += arg<BunkerResponse>(2)
+            attempts += arg<Int>(6)
         }
+        consumer.consume(event, NormalizedRelayUrl("wss://relay.com"))
+        onAccount(acc)
+        assertEquals("each reply to an unverified sender is published once", List(responses.size) { UNVERIFIED_REPLY_ATTEMPTS }, attempts)
+        return responses
     }
 
     @Test
@@ -342,23 +356,18 @@ class EventNotificationConsumerTest {
             every { application } returns expiredRow
         }
 
-        mockkObject(BunkerRequestUtils)
-        try {
-            every { amber.applicationIOScope } returns CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
-            val responses = mutableListOf<BunkerResponse>()
-            coEvery {
-                bunkerResponder.sendBunkerResponse(any(), any(), any(), any(), any(), any(), any())
-            } answers {
-                responses += arg<BunkerResponse>(2)
-            }
-
-            consumer.consume(event, NormalizedRelayUrl("wss://relay.com"))
-
-            coVerify(exactly = 1) { bunkerEventDao.insert(any()) }
-            assertEquals("no permission", responses.single().error)
-        } finally {
-            unmockkObject(BunkerRequestUtils)
+        every { amber.applicationIOScope } returns CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+        val responses = mutableListOf<BunkerResponse>()
+        coEvery {
+            bunkerResponder.sendBunkerResponse(any(), any(), any(), any(), any(), any(), any())
+        } answers {
+            responses += arg<BunkerResponse>(2)
         }
+
+        consumer.consume(event, NormalizedRelayUrl("wss://relay.com"))
+
+        coVerify(exactly = 1) { bunkerEventDao.insert(any()) }
+        assertEquals("no permission", responses.single().error)
     }
 
     private data class SentReply(val response: BunkerResponse, val relays: List<NormalizedRelayUrl>, val attempts: Int)
@@ -388,21 +397,16 @@ class EventNotificationConsumerTest {
             every { application } returns row
         }
 
-        mockkObject(BunkerRequestUtils)
-        try {
-            every { amber.applicationIOScope } returns CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
-            val sent = mutableListOf<SentReply>()
-            coEvery {
-                bunkerResponder.sendBunkerResponse(any(), any(), any(), any(), any(), any(), any())
-            } answers {
-                sent += SentReply(arg(2), arg(3), arg(6))
-            }
-            consumer.consume(event, NormalizedRelayUrl("wss://relay.com"))
-            onAccount(acc)
-            return sent
-        } finally {
-            unmockkObject(BunkerRequestUtils)
+        every { amber.applicationIOScope } returns CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+        val sent = mutableListOf<SentReply>()
+        coEvery {
+            bunkerResponder.sendBunkerResponse(any(), any(), any(), any(), any(), any(), any())
+        } answers {
+            sent += SentReply(arg(2), arg(3), arg(6))
         }
+        consumer.consume(event, NormalizedRelayUrl("wss://relay.com"))
+        onAccount(acc)
+        return sent
     }
 
     @Test

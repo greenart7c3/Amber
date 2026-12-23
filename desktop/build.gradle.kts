@@ -47,9 +47,9 @@ dependencies {
     // Compose-specific rules (ModifierMissing, ViewModelForwarding, …) on top of
     // config/detekt/detekt.yml.
     detektPlugins(libs.detekt.compose.rules)
-    implementation(compose.desktop.currentOs)
+    implementation(libs.compose.multiplatform.desktop)
     implementation(libs.compose.multiplatform.material3)
-    implementation(libs.compose.multiplatform.material.icons.extended)
+    implementation(libs.compose.multiplatform.material.icons.core)
     // Every string (Compose resources) and the permission descriptions, shared with Android.
     implementation(project(":commonsui"))
 
@@ -96,9 +96,9 @@ kover {
             verify {
                 rule {
                     // Just below the line coverage :desktop's own tests reach on Linux
-                    // (35.5%), where CI measures it. A ratchet: raise it when coverage
+                    // (83.4%), where CI measures it. A ratchet: raise it when coverage
                     // improves, never lower it to make a change pass.
-                    minBound(34)
+                    minBound(81)
                 }
             }
         }

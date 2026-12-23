@@ -20,12 +20,17 @@ import com.vitorpamplona.quartz.nip01Core.relay.client.NostrClient
 import com.vitorpamplona.quartz.nip01Core.relay.client.stats.RelayStat
 import com.vitorpamplona.quartz.nip01Core.relay.client.stats.RelayStats
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
+import io.mockk.clearConstructorMockk
+import io.mockk.clearMocks
+import io.mockk.clearStaticMockk
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkConstructor
 import io.mockk.mockkObject
 import io.mockk.mockkStatic
-import io.mockk.unmockkAll
+import io.mockk.unmockkConstructor
+import io.mockk.unmockkObject
+import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,11 +44,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 class AmberRelayStatsTest {
@@ -61,19 +68,44 @@ class AmberRelayStatsTest {
     private lateinit var relayStats: RelayStats
     private lateinit var stats: AmberRelayStats
 
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun setUpMocks() {
+            mockkObject(AmberLog)
+            mockkStatic("com.greenart7c3.nostrsigner.commonsui.StringsKt")
+            mockkStatic(NotificationManagerCompat::class, ContextCompat::class, PendingIntent::class)
+            mockkConstructor(Intent::class, NotificationCompat.BigTextStyle::class, NotificationCompat.Builder::class)
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun tearDownMocks() {
+            unmockkConstructor(Intent::class, NotificationCompat.BigTextStyle::class, NotificationCompat.Builder::class)
+            unmockkStatic(NotificationManagerCompat::class, ContextCompat::class, PendingIntent::class)
+            unmockkStatic("com.greenart7c3.nostrsigner.commonsui.StringsKt")
+            unmockkObject(AmberLog)
+        }
+    }
+
     @Before
     fun setUp() {
-        mockkObject(AmberLog)
+        clearMocks(AmberLog, answers = true, recordedCalls = true)
+        clearStaticMockk(
+            Class.forName("com.greenart7c3.nostrsigner.commonsui.StringsKt").kotlin,
+            NotificationManagerCompat::class,
+            ContextCompat::class,
+            PendingIntent::class,
+        )
+        clearConstructorMockk(Intent::class, NotificationCompat.BigTextStyle::class, NotificationCompat.Builder::class)
+
         every { AmberLog.d(any(), any<String>()) } returns Unit
         every { AmberLog.e(any(), any<String>(), any()) } returns Unit
-        mockkStatic("com.greenart7c3.nostrsigner.commonsui.StringsKt")
         every { getStringBlocking(any(), *anyVararg()) } returns "Sent"
-        mockkStatic(NotificationManagerCompat::class, ContextCompat::class, PendingIntent::class)
         every { NotificationManagerCompat.from(any()) } returns notificationManager
         every { ContextCompat.checkSelfPermission(any(), any()) } returns PackageManager.PERMISSION_DENIED
         every { PendingIntent.getActivity(any(), any(), any(), any()) } returns mockk(relaxed = true)
         every { PendingIntent.getBroadcast(any(), any(), any(), any()) } returns mockk(relaxed = true)
-        mockkConstructor(Intent::class, NotificationCompat.BigTextStyle::class, NotificationCompat.Builder::class)
         every { anyConstructed<Intent>().addFlags(any()) } answers { self as Intent }
         every { anyConstructed<NotificationCompat.BigTextStyle>().bigText(any()) } answers { self as NotificationCompat.BigTextStyle }
         every { anyConstructed<NotificationCompat.BigTextStyle>().setBigContentTitle(any()) } answers { self as NotificationCompat.BigTextStyle }
@@ -113,7 +145,6 @@ class AmberRelayStatsTest {
     @After
     fun tearDown() {
         scope.cancel()
-        unmockkAll()
     }
 
     @Test

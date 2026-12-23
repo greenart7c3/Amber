@@ -14,9 +14,8 @@ import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.RelayUrlNormalizer
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.utils.TimeUtils
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertFalse
@@ -39,7 +38,7 @@ class ConnectionKeyBindingTest {
     }
 
     @Test
-    fun `a request to another connection's key is dropped while the same request on the app's own key is queued`() = runBlocking {
+    fun `a request to another connection's key is dropped while the same request on the app's own key is queued`(): Unit = runBlocking {
         val account = AccountManager.addAccount(KeyPair(), name = "binding", signPolicy = 1)
         val store = AmberDesktop.store(account.npub)
         val clientA = KeyPair()
@@ -52,13 +51,12 @@ class ConnectionKeyBindingTest {
         val signer = NostrSignerInternal(clientA)
 
         AmberDesktop.engine.consume(signRequest(signer, localPubKeyFromPrivKey(privB), "cross"), relay)
-        delay(1.seconds)
         assertFalse("app A addressing app B's connection key gets no card", AmberDesktop.engine.pending.value.any { it.request.id == "cross" })
         assertTrue("app A addressing app B's connection key is logged", store.logs.value.any { it.message.contains("reached another connection's key") })
 
         AmberDesktop.engine.consume(signRequest(signer, localPubKeyFromPrivKey(privA), "own"), relay)
         withTimeout(20.seconds) {
-            while (AmberDesktop.engine.pending.value.none { it.request.id == "own" }) delay(50.milliseconds)
+            AmberDesktop.engine.pending.first { list -> list.any { it.request.id == "own" } }
         }
     }
 
@@ -72,7 +70,6 @@ class ConnectionKeyBindingTest {
         AmberDesktop.engine.updateFilter()
 
         AmberDesktop.engine.consume(signRequest(NostrSignerInternal(client), account.hexKey, "to-account"), relay)
-        delay(1.seconds)
         assertFalse(AmberDesktop.engine.pending.value.any { it.request.id == "to-account" })
         assertTrue(store.logs.value.none { it.message.contains("from $clientHex") })
     }

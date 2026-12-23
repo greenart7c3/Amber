@@ -112,4 +112,12 @@ class AutoSignLabelsTest {
         assertEquals(listOf(1), matchingAutoSignEventKinds(kinds, "short text", ::fakeResolveText))
         assertEquals(listOf(99999), matchingAutoSignEventKinds(kinds, "999", ::fakeResolveText))
     }
+
+    @Test
+    fun defaultResolversFormatLabelsAndSummariesWithResources() {
+        assertTrue(autoSignNonEventLabel("SIGN_PSBT").isNotBlank())
+        assertTrue(autoSignKindDisplayLabel(1).contains("(1)"))
+        assertTrue(formatAutoSignSummary("SIGN_EVENT", 1).contains("1"))
+        assertTrue(matchingAutoSignEventKinds(listOf(1, 99999), "99999").contains(99999))
+    }
 }

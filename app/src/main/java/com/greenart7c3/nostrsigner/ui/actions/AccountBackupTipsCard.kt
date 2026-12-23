@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
@@ -25,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.account_backup
 import com.greenart7c3.nostrsigner.commonsui.account_backup_tips_md
@@ -62,7 +61,7 @@ internal fun TipsCard(expanded: Boolean, onToggle: () -> Unit) {
                     Text(if (expanded) stringResource(Res.string.hide) else stringResource(Res.string.show_tips))
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
-                        imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        imageVector = if (expanded) AmberIcons.Outlined.ExpandLess else AmberIcons.Outlined.ExpandMore,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )

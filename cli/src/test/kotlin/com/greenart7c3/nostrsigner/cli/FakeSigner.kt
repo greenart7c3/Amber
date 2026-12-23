@@ -47,6 +47,15 @@ class FakeSigner(
     @Volatile
     var switchRelaysTo: List<String>? = null
 
+    @Volatile
+    var tamperSignature: Boolean = false
+
+    @Volatile
+    var overrideAccountKey: KeyPair? = null
+
+    @Volatile
+    var sendAuthUrl: String? = null
+
     val received = java.util.Collections.synchronizedList(mutableListOf<String>())
 
     private val ownSubscriptionEose = CountDownLatch(1)
@@ -137,17 +146,23 @@ class FakeSigner(
         params: List<String>,
     ) {
         fun param(index: Int) = params.getOrElse(index) { "" }
+        sendAuthUrl?.let { url ->
+            sendAuthUrl = null
+            publish(clientPubKey, id, "auth_url", url)
+        }
+        val activeAccountKey = overrideAccountKey ?: accountKey
+        val activeAccountPubKey = activeAccountKey.pubKey.toHexKey()
         when (method) {
             "connect" -> handleConnect(clientPubKey, id, params)
-            "get_public_key" -> publish(clientPubKey, id, accountPubKey, null)
+            "get_public_key" -> publish(clientPubKey, id, activeAccountPubKey, null)
             "ping" -> publish(clientPubKey, id, "pong", null)
             "switch_relays" -> publish(clientPubKey, id, encodedSwitchRelays(), null)
             "logout" -> publish(clientPubKey, id, "ack", null)
-            "sign_event" -> publish(clientPubKey, id, signWithAccountKey(param(0)), null)
-            "nip44_encrypt" -> publish(clientPubKey, id, signer.signerSync.nip44Encrypt(param(1), param(0)), null)
-            "nip44_decrypt" -> publish(clientPubKey, id, signer.signerSync.nip44Decrypt(param(1), param(0)), null)
-            "nip04_encrypt" -> publish(clientPubKey, id, signer.signerSync.nip04Encrypt(param(1), param(0)), null)
-            "nip04_decrypt" -> publish(clientPubKey, id, signer.signerSync.nip04Decrypt(param(1), param(0)), null)
+            "sign_event" -> publish(clientPubKey, id, signWithAccountKey(param(0), activeAccountKey), null)
+            "nip44_encrypt" -> publish(clientPubKey, id, NostrSignerInternal(activeAccountKey).signerSync.nip44Encrypt(param(1), param(0)), null)
+            "nip44_decrypt" -> publish(clientPubKey, id, NostrSignerInternal(activeAccountKey).signerSync.nip44Decrypt(param(1), param(0)), null)
+            "nip04_encrypt" -> publish(clientPubKey, id, NostrSignerInternal(activeAccountKey).signerSync.nip04Encrypt(param(1), param(0)), null)
+            "nip04_decrypt" -> publish(clientPubKey, id, NostrSignerInternal(activeAccountKey).signerSync.nip04Decrypt(param(1), param(0)), null)
             else -> publish(clientPubKey, id, "", "Unrecognized method: $method")
         }
     }
@@ -166,9 +181,15 @@ class FakeSigner(
 
     private fun encodedSwitchRelays(): String? = switchRelaysTo?.joinToString(",", "[", "]") { "\"$it\"" }
 
-    private fun signWithAccountKey(templateJson: String): String {
+    private fun signWithAccountKey(templateJson: String, signingKey: KeyPair): String {
         val template = EventTemplate.fromJson(templateJson)
-        return NostrSignerInternal(accountKey).signerSync.sign<Event>(template).toJson()
+        val signed = NostrSignerInternal(signingKey).signerSync.sign<Event>(template)
+        val finalEvent = if (tamperSignature) {
+            Event(signed.id, signed.pubKey, signed.createdAt, signed.kind, signed.tags, signed.content, "0".repeat(128))
+        } else {
+            signed
+        }
+        return finalEvent.toJson()
     }
 
     private fun publish(

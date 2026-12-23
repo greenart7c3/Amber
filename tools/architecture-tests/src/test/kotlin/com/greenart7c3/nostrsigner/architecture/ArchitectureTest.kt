@@ -288,7 +288,9 @@ class ArchitectureTest {
 
     private fun String.isComposeRuntimeCompileOnlyForImmutable(): Boolean = this == "androidx.compose.runtime.Immutable"
 
-    private fun String.isComposeMultiplatformRuntimeOnBothTargets(): Boolean = startsWith("androidx.compose.runtime.")
+    private fun String.isComposeMultiplatformRuntimeOnBothTargets(): Boolean = startsWith("androidx.compose.runtime.") ||
+        startsWith("androidx.compose.ui.graphics.") ||
+        startsWith("androidx.compose.ui.unit.")
 
     private fun String.isAllowedInCommonsui(): Boolean = when {
         startsWith("android.") -> false

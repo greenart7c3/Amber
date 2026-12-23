@@ -58,35 +58,19 @@ import com.vitorpamplona.quartz.utils.Hex
 import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
 
 class DesktopSettingsAndDialogsRenderTest {
-    companion object {
-        private lateinit var harness: DesktopComposeHarness
-
-        @JvmStatic
-        @BeforeClass
-        fun setUpHarness() {
-            harness = DesktopComposeHarness()
-        }
-
-        @JvmStatic
-        @AfterClass
-        fun tearDownHarness() {
-            harness.close()
-        }
-    }
+    private val harness = DesktopComposeHarness()
 
     @get:Rule
-    val cleanup: RuleChain = desktopUiCleanupRule()
+    val cleanup: RuleChain = desktopUiCleanupRule(harness)
 
     private fun createAccounts(): Pair<DesktopAccount, DesktopAccount> = runBlocking {
         val words = AccountManager.generateSeedWords().joinToString(" ")

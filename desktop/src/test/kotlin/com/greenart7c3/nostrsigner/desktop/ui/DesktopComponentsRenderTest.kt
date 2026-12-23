@@ -42,35 +42,19 @@ import java.io.File
 import java.security.MessageDigest
 import kotlinx.coroutines.runBlocking
 import org.freedesktop.dbus.types.Variant
-import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
 
 class DesktopComponentsRenderTest {
-    companion object {
-        private lateinit var harness: DesktopComposeHarness
-
-        @JvmStatic
-        @BeforeClass
-        fun setUpHarness() {
-            harness = DesktopComposeHarness()
-        }
-
-        @JvmStatic
-        @AfterClass
-        fun tearDownHarness() {
-            harness.close()
-        }
-    }
+    private val harness = DesktopComposeHarness()
 
     @get:Rule
-    val cleanup: RuleChain = desktopUiCleanupRule()
+    val cleanup: RuleChain = desktopUiCleanupRule(harness)
 
     private fun addAccount(name: String = "Tester"): DesktopAccount = runBlocking {
         AccountManager.addAccount(KeyPair(), name = name)

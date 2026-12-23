@@ -5,8 +5,6 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.node.DelegatableNode
@@ -28,11 +26,13 @@ import com.greenart7c3.nostrsigner.desktop.core.UriLaunch
 import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
 
-internal fun desktopUiCleanupRule(): RuleChain = RuleChain
+internal fun desktopUiCleanupRule(harness: DesktopComposeHarness? = null): RuleChain = RuleChain
     .outerRule(DesktopSingletonCleanupRule())
-    .around(DesktopUiStateRule())
+    .around(DesktopUiStateRule(harness))
 
-private class DesktopUiStateRule : ExternalResource() {
+private class DesktopUiStateRule(
+    private val harness: DesktopComposeHarness?,
+) : ExternalResource() {
     private var loadingBefore = true
     private var readyBefore = false
     private var addingBefore = false
@@ -81,6 +81,7 @@ private class DesktopUiStateRule : ExternalResource() {
     }
 
     override fun after() {
+        harness?.close()
         AmberDesktop.engine.pending.value = emptyList()
         BatchDecisions.batchApproved.value = emptyMap()
         RequestChoices.rememberChoices.value = emptyMap()
@@ -111,14 +112,8 @@ private object NoOpIndication : IndicationNodeFactory {
     override fun hashCode(): Int = System.identityHashCode(this)
 }
 
-private class SceneSlot(
-    val scene: ImageComposeScene,
-    val content: MutableState<@Composable () -> Unit>,
-)
-
 internal class DesktopComposeHarness {
-    private val scenes = LinkedHashMap<Pair<Int, Int>, SceneSlot>()
-    private var activeSlot: SceneSlot? = null
+    private var activeScene: ImageComposeScene? = null
     private var frameTimeNs = 0L
 
     fun render(
@@ -126,17 +121,24 @@ internal class DesktopComposeHarness {
         height: Int = 800,
         content: @Composable () -> Unit,
     ) {
-        val slot = scenes.getOrPut(width to height) { createSlot(width, height) }
-        slot.content.value = content
-        activeSlot = slot
-        pump(2)
+        close()
+        activeScene = ImageComposeScene(width = width, height = height, density = Density(1f)) {
+            NostrSignerTheme {
+                CompositionLocalProvider(LocalIndication provides NoOpIndication) {
+                    MeasuredLayout {
+                        content()
+                    }
+                }
+            }
+        }
+        pump(3)
     }
 
     fun pump(frames: Int = 2) {
-        val slot = activeSlot ?: return
+        val scene = activeScene ?: return
         repeat(frames) {
             frameTimeNs += 16_000_000L
-            slot.scene.render(frameTimeNs)
+            scene.render(frameTimeNs)
         }
     }
 
@@ -163,31 +165,15 @@ internal class DesktopComposeHarness {
     }
 
     fun close() {
-        scenes.values.forEach { slot ->
-            slot.scene.close()
-        }
-        scenes.clear()
-        activeSlot = null
-    }
-
-    private fun createSlot(width: Int, height: Int): SceneSlot {
-        val state = mutableStateOf<@Composable () -> Unit>({})
-        val scene = ImageComposeScene(width = width, height = height, density = Density(1f)) {
-            NostrSignerTheme {
-                CompositionLocalProvider(LocalIndication provides NoOpIndication) {
-                    MeasuredLayout {
-                        state.value()
-                    }
-                }
-            }
-        }
-        return SceneSlot(scene, state)
+        val scene = activeScene ?: return
+        activeScene = null
+        scene.close()
     }
 
     private fun allNodes(): List<SemanticsNode> {
-        val slot = activeSlot ?: return emptyList()
+        val scene = activeScene ?: return emptyList()
         val result = mutableListOf<SemanticsNode>()
-        slot.scene.semanticsOwners.reversed().forEach { owner ->
+        scene.semanticsOwners.reversed().forEach { owner ->
             collectNodes(owner.unmergedRootSemanticsNode, result)
         }
         return result

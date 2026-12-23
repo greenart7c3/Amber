@@ -60,32 +60,16 @@ import com.vitorpamplona.quartz.nipBCOnchainZaps.psbt.setInputWitnessUtxo
 import com.vitorpamplona.quartz.nipBCOnchainZaps.taproot.TaprootAddress
 import com.vitorpamplona.quartz.utils.Hex
 import kotlinx.coroutines.runBlocking
-import org.junit.AfterClass
 import org.junit.Assert.assertTrue
-import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
 
 class DesktopScreensRenderTest {
-    companion object {
-        private lateinit var harness: DesktopComposeHarness
-
-        @JvmStatic
-        @BeforeClass
-        fun setUpHarness() {
-            harness = DesktopComposeHarness()
-        }
-
-        @JvmStatic
-        @AfterClass
-        fun tearDownHarness() {
-            harness.close()
-        }
-    }
+    private val harness = DesktopComposeHarness()
 
     @get:Rule
-    val cleanup: RuleChain = desktopUiCleanupRule()
+    val cleanup: RuleChain = desktopUiCleanupRule(harness)
 
     private fun addTestAccounts(): Pair<DesktopAccount, DesktopAccount> = runBlocking {
         val primary = AccountManager.addAccount(KeyPair(), name = "Alice")

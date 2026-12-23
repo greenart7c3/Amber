@@ -1,14 +1,16 @@
-# Structure rules (complexity and a few style rules) plus the unused-code
-# rules: formatting is ktlint's job, and deprecated or needless code is caught
-# by the Kotlin compiler (warnings fail the build, see allWarningsAsErrors in
-# build.gradle.kts). Without buildUponDefaultConfig, every rule not listed here
-# is off.
+# Pure-AST structure and style rules (no Kotlin type resolution required, so
+# `detektAll` runs in seconds without compiling every module). Formatting and
+# unused imports are ktlint's job; unused local variables and deprecated/needless
+# code are caught by the Kotlin compiler (`allWarningsAsErrors`); unused private
+# and non-private functions/properties are checked by `:unusedCode`; and
+# `LongParameterList` / `NoComposeLocaleCase` live in `config/detekt/amber.yml`.
+# Without buildUponDefaultConfig, every rule not listed here is off.
 #
 # Existing violations live in each module's detekt-baseline.xml: new code is
 # checked, old code is grandfathered. Never add a new entry to a baseline by
 # hand; split the function or the class instead, and delete the matching entry
 # when you do. Baselines are regenerated (and only ever shrink) with
-# `./gradlew --no-parallel detektBaselineAll`, see AGENTS.md.
+# `./gradlew detektBaselineAll`, see AGENTS.md.
 complexity:
   active: true
   ComplexCondition:
@@ -23,14 +25,6 @@ complexity:
   LongMethod:
     active: true
     allowedLines: 60
-  LongParameterList:
-    active: true
-    allowedFunctionParameters: 8
-    allowedConstructorParameters: 8
-    ignoreDefaultParameters: true
-    # A screen's parameters are data, not decisions; the Compose convention
-    # also wants modifier and trailing slots there.
-    ignoreAnnotatedParameter: ['Composable']
   NestedBlockDepth:
     active: true
     allowedDepth: 4
@@ -39,20 +33,10 @@ complexity:
     allowedFunctionsPerFile: 25
     # Private helpers are the way a long file is split without new files.
     ignorePrivate: true
-    excludes: ['**/test/**', '**/androidTest/**', '**/jvmTest/**']
+    excludes: ['**/test/**', '**/testFree/**', '**/androidTest/**', '**/jvmTest/**']
 
 style:
   active: true
-  # Compose's String.toLowerCase(Locale)/toUpperCase(Locale) follow the phone's language:
-  # on a Turkish phone SIGN_EVENT lower-cases to "sıgn_event", which no permission or
-  # BIP-39 word matches. Protocol names and keys use Kotlin's locale-free lowercase().
-  ForbiddenMethodCall:
-    active: true
-    methods:
-      - value: 'androidx.compose.ui.text.toLowerCase'
-        reason: 'follows the phone language (Turkish i); use lowercase()'
-      - value: 'androidx.compose.ui.text.toUpperCase'
-        reason: 'follows the phone language (Turkish i); use uppercase()'
   ReturnCount:
     active: true
     max: 3
@@ -61,8 +45,6 @@ style:
     active: true
     max: 2
     excludeGuardClauses: true
-  UnusedImport:
-    active: true
   UnusedParameter:
     active: true
     aliases: ['UNUSED_PARAMETER', 'unused']
@@ -70,15 +52,3 @@ style:
   UnusedPrivateClass:
     active: true
     aliases: ['unused']
-  UnusedPrivateFunction:
-    active: true
-    aliases: ['unused']
-    # Previews are private (PreviewPublic) and only the IDE's preview tooling calls them.
-    ignoreAnnotated: ['Preview', 'PreviewsLightDark']
-  UnusedPrivateProperty:
-    active: true
-    aliases: ['unused']
-    allowedNames: 'ignored|expected|serialVersionUID'
-  UnusedVariable:
-    active: true
-    aliases: ['UNUSED_VARIABLE', 'unused']

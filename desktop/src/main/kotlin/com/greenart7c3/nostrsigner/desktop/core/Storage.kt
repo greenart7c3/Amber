@@ -180,7 +180,10 @@ class AppLookup(private val apps: StateFlow<List<AppWithPermissions>>) {
     }
 }
 
-class AccountStore(val npub: String) {
+class AccountStore(
+    val npub: String,
+    private val flushDebounceMs: Long = FLUSH_DEBOUNCE_MS,
+) {
     private val dir = AppDirs.accountDir(npub)
     private val appsFile = File(dir, "applications.json")
     private val historyFile = File(dir, "history.json")
@@ -250,7 +253,7 @@ class AccountStore(val npub: String) {
     private fun scheduleVolatileFlushHoldingLock() {
         if (flushQueued) return
         flushQueued = true
-        flushScheduler.schedule({ runCatching { flushVolatile() } }, FLUSH_DEBOUNCE_MS, TimeUnit.MILLISECONDS)
+        flushScheduler.schedule({ runCatching { flushVolatile() } }, flushDebounceMs, TimeUnit.MILLISECONDS)
     }
 
     fun flushVolatile() = synchronized(this) {

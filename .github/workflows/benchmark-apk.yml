@@ -1,19 +1,27 @@
 name: Benchmark APK
 
-# Builds the `benchmark` flavor APK on every push so the changes in each commit
-# can be downloaded, installed, and reviewed. Built as a signed *release* APK
-# (R8/minify enabled, not debuggable) so it has no debug overhead. The benchmark
-# flavor uses a distinct applicationId suffix, so it installs side-by-side with a
-# production build.
+# Builds the `benchmark` flavor APK on pushes to `master` touching Android or
+# build files (and on manual `workflow_dispatch`) so a signed *release* APK
+# (R8/minify enabled, not debuggable) is available without debug overhead. The
+# benchmark flavor uses a distinct applicationId suffix, so it installs
+# side-by-side with a production build.
 #
-# It runs on every push to any branch, so it signs with a dedicated benchmark
-# key (the BENCHMARK_* secrets), never the release key: unreviewed branch code
-# must not get an APK signed with the production certificate.
+# Signs with a dedicated benchmark key (the BENCHMARK_* secrets), never the
+# production release key.
 
 on:
   push:
     branches:
-      - '**'
+      - master
+    paths:
+      - 'app/**'
+      - 'common/**'
+      - 'commonsui/**'
+      - 'gradle/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - '.github/gradle/**'
+      - '.github/workflows/benchmark-apk.yml'
   workflow_dispatch:
 
 permissions:

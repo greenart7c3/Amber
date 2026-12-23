@@ -107,125 +107,43 @@ val unusedCode = tasks.register<JavaExec>("unusedCode") {
     }
 }
 
-// Unused code (config/detekt/detekt.yml) in every flavor's sources and tests,
-// plus the complexity and Compose rules, whose existing violations live in
-// each module's detekt-baseline.xml.
-// These are detekt's type-resolving tasks: the plain `detekt` task can't
-// resolve types and misses unused variables, properties and functions.
+// Pure-AST structure, Compose, and Amber rules across every module's `src/`
+// tree (all flavors and test source sets in one pass, no compilation needed),
+// paired with `:unusedCode` for private and cross-module unused declarations.
 tasks.register("detektAll") {
     group = "verification"
-    description = "Checks the app, cli, desktop, common and commonsui sources for complexity and unused code."
+    description = "Checks every module's sources for complexity, Compose, Amber, and unused-code rules."
     dependsOn(
-        ":app:detektFreeDebug",
-        ":app:detektOfflineDebug",
-        ":app:detektFreeDebugUnitTest",
-        ":app:detektFreeDebugAndroidTest",
-        ":cli:detektMain",
-        ":cli:detektTest",
-        ":common:detektMain",
-        ":common:detektTest",
-        ":commonsui:detektMainJvm",
-        ":commonsui:detektTestJvm",
-        ":desktop:detektMain",
-        ":desktop:detektTest",
-        ":architecture-tests:detektMain",
-        ":architecture-tests:detektTest",
-        ":unused-code:detektMain",
-        ":unused-code:detektTest",
-        ":detekt-rules:detektMain",
-        ":detekt-rules:detektTest",
-        ":fuzz-tests:detektMain",
-        ":fuzz-tests:detektTest",
+        ":app:detekt",
+        ":cli:detekt",
+        ":common:detekt",
+        ":commonsui:detekt",
+        ":desktop:detekt",
+        ":architecture-tests:detekt",
+        ":unused-code:detekt",
+        ":detekt-rules:detekt",
+        ":fuzz-tests:detekt",
     )
     dependsOn(unusedCode)
 }
 
-// Regenerates the per-module detekt-baseline.xml files. detekt's baseline tasks
-// write a file from scratch (they do not merge), so each of them writes under
-// build/detekt-baselines/ and this unions and sorts all of them into the
-// module's committed file. Entries for code that no longer violates disappear,
+// Regenerates each module's detekt-baseline.xml directly from its plain AST
+// `detektBaseline` task. Entries for code that no longer violates disappear,
 // so a regenerated baseline only shrinks.
 tasks.register("detektBaselineAll") {
     group = "verification"
-    description = "Regenerates the detekt baselines of every module and source set."
+    description = "Regenerates the detekt baselines of every module."
     dependsOn(
-        ":app:detektBaselineFreeDebug",
-        ":app:detektBaselineOfflineDebug",
-        ":app:detektBaselineFreeDebugUnitTest",
-        ":app:detektBaselineFreeDebugAndroidTest",
-        ":cli:detektBaselineMain",
-        ":cli:detektBaselineTest",
-        ":common:detektBaselineMain",
-        ":common:detektBaselineTest",
-        ":commonsui:detektBaselineMainJvm",
-        ":commonsui:detektBaselineTestJvm",
-        ":desktop:detektBaselineMain",
-        ":desktop:detektBaselineTest",
-        ":architecture-tests:detektBaselineMain",
-        ":architecture-tests:detektBaselineTest",
-        ":unused-code:detektBaselineMain",
-        ":unused-code:detektBaselineTest",
-        ":detekt-rules:detektBaselineMain",
-        ":detekt-rules:detektBaselineTest",
-        ":fuzz-tests:detektBaselineMain",
-        ":fuzz-tests:detektBaselineTest",
+        ":app:detektBaseline",
+        ":cli:detektBaseline",
+        ":common:detektBaseline",
+        ":commonsui:detektBaseline",
+        ":desktop:detektBaseline",
+        ":architecture-tests:detektBaseline",
+        ":unused-code:detektBaseline",
+        ":detekt-rules:detektBaseline",
+        ":fuzz-tests:detektBaseline",
     )
-
-    val modules = listOf(
-        ":app" to "app",
-        ":cli" to "cli",
-        ":common" to "common",
-        ":commonsui" to "commonsui",
-        ":desktop" to "desktop",
-        ":architecture-tests" to "tools/architecture-tests",
-        ":unused-code" to "tools/unused-code",
-        ":detekt-rules" to "tools/detekt-rules",
-        ":fuzz-tests" to "tools/fuzz-tests",
-    )
-    val taskBaselines = modules.map { (path, _) ->
-        project(path).layout.buildDirectory.dir("detekt-baselines").get().asFile
-    }
-    val moduleBaselines = modules.map { (_, dir) -> File(rootDir, "$dir/detekt-baseline.xml") }
-    inputs.files(taskBaselines).withPropertyName("taskBaselines")
-    outputs.files(moduleBaselines).withPropertyName("moduleBaselines")
-
-    doLast {
-        val idPattern = Regex("<ID>(.*?)</ID>", RegexOption.DOT_MATCHES_ALL)
-        modules.indices.forEach { index ->
-            val taskDir = taskBaselines[index]
-            val current = sortedSetOf<String>()
-            val suppressed = sortedSetOf<String>()
-            taskDir.listFiles { entry -> entry.isFile && entry.extension == "xml" }
-                ?.sortedBy { it.name }
-                ?.forEach { baselineTaskFile ->
-                    val text = baselineTaskFile.readText()
-                    idPattern.findAll(text).forEach { current += it.groupValues[1] }
-                    // ManuallySuppressedIssues precedes CurrentIssues in the file.
-                    val manual = text.substringAfter("<ManuallySuppressedIssues>", "")
-                        .substringBefore("</ManuallySuppressedIssues>", "")
-                    idPattern.findAll(manual).forEach { suppressed += it.groupValues[1] }
-                }
-            val out = moduleBaselines[index]
-            out.parentFile.mkdirs()
-            out.writeText(
-                buildString {
-                    append("<?xml version=\"1.0\" ?>\n")
-                    append("<SmellBaseline>\n")
-                    if (suppressed.isEmpty()) {
-                        append("  <ManuallySuppressedIssues/>\n")
-                    } else {
-                        append("  <ManuallySuppressedIssues>\n")
-                        suppressed.forEach { append("    <ID>$it</ID>\n") }
-                        append("  </ManuallySuppressedIssues>\n")
-                    }
-                    append("  <CurrentIssues>\n")
-                    current.forEach { append("    <ID>$it</ID>\n") }
-                    append("  </CurrentIssues>\n")
-                    append("</SmellBaseline>\n")
-                },
-            )
-        }
-    }
 }
 
 project(":app") {
@@ -274,11 +192,8 @@ subprojects {
             baseline.set(baselineFile)
             exclude { it.file.startsWith(generatedSources) }
         }
-        // detekt writes a baseline from scratch (it does not merge), so each
-        // baseline task gets its own file under build/, and detektBaselineAll
-        // unions them into the committed one.
         tasks.withType<DetektCreateBaselineTask>().configureEach {
-            baseline.set(project.layout.buildDirectory.file("detekt-baselines/${name}.xml"))
+            baseline.set(baselineFile)
             exclude { it.file.startsWith(generatedSources) }
         }
     }

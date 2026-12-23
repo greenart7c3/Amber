@@ -47,7 +47,6 @@ class UnusedCodeAnalyzerTest {
                 """
                 interface Base { fun call() }
                 class Impl : Base { override fun call() {} }
-                private fun privateHelper() {}
                 operator fun Impl.invoke() {}
                 fun main() {}
                 enum class Kind { ONE }
@@ -94,5 +93,68 @@ class UnusedCodeAnalyzerTest {
             ).let { Source(it.path, it.text, declares = false) },
         )
         assertEquals(listOf("catch parameter 'e' is never used; name it _"), result)
+    }
+
+    @Test
+    fun reportsUnusedPrivateFunctionsPropertiesAndConstructorPropertiesPerFile() {
+        val result = findings(
+            main(
+                """
+                class Holder(private val usedCtor: Int, private val unusedCtor: Int) {
+                    private val usedProp = usedCtor
+                    private val unusedProp = 1
+                    private fun usedFun() = usedProp
+                    private fun unusedFun() = 2
+                    fun entry() = usedFun()
+                }
+                """.trimIndent(),
+            ),
+            Source(
+                "app/src/main/Other.kt",
+                """
+                fun other() {
+                    val unusedCtor = 0
+                    val unusedProp = 0
+                    val unusedFun = 0
+                    Holder(unusedCtor + unusedProp + unusedFun, 0).entry()
+                }
+                """.trimIndent(),
+                declares = false,
+            ),
+        )
+        assertEquals(
+            listOf(
+                "property 'unusedCtor' is never used",
+                "property 'unusedProp' is never used",
+                "function 'unusedFun' is never used",
+            ),
+            result,
+        )
+    }
+
+    @Test
+    fun reportsUnusedPrivateHelpersInTestFilesAndHonorsExclusions() {
+        val result = findings(
+            Source(
+                "app/src/test/SampleTest.kt",
+                """
+                data class DataHolder(private val keptDataField: Int)
+                class SampleTest {
+                    private val serialVersionUID = 1L
+                    private val ignored = 2
+                    private val expected = 3
+                    @Suppress("UnusedPrivateProperty")
+                    private val suppressedProp = 4
+                    @Preview
+                    private fun previewFn() {}
+                    private fun deadTestHelper() {}
+                    @Test
+                    fun run() { DataHolder(1) }
+                }
+                """.trimIndent(),
+                declares = false,
+            ),
+        )
+        assertEquals(listOf("function 'deadTestHelper' is never used"), result)
     }
 }

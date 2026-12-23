@@ -9,3 +9,12 @@
 amber:
   NoComments:
     active: true
+  NoComposeLocaleCase:
+    active: true
+  LongParameterList:
+    active: true
+    allowedFunctionParameters: 8
+    allowedConstructorParameters: 8
+    ignoreDefaultParameters: true
+    ignoreDataClasses: true
+    ignoreAnnotatedParameter: ['Composable']

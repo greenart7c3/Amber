@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
-  ktlint:
+  static-analysis:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -38,8 +38,8 @@ jobs:
       - name: Create keystore.properties
         run: touch keystore.properties
 
-      - name: ktlint and unused code (gradle)
-        run: ./gradlew ktlintCheck :unusedCode
+      - name: ktlint and Detekt (gradle)
+        run: ./gradlew ktlintCheck detektAll
 
   lint:
     runs-on: ubuntu-latest
@@ -67,114 +67,6 @@ jobs:
 
       - name: Android Lint (gradle)
         run: ./gradlew lint
-
-  detekt-android:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: 'temurin'
-          java-version: 21
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-read-only: true
-          cache-cleanup: never
-
-      - name: Create keystore.properties
-        run: touch keystore.properties
-
-      - name: Android main Detekt (gradle)
-        run: ./gradlew :app:detektFreeDebug :app:detektOfflineDebug
-
-  detekt-android-tests:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: 'temurin'
-          java-version: 21
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-read-only: true
-          cache-cleanup: never
-
-      - name: Create keystore.properties
-        run: touch keystore.properties
-
-      - name: Android test Detekt (gradle)
-        run: ./gradlew :app:detektFreeDebugUnitTest :app:detektFreeDebugAndroidTest
-
-  detekt-desktop:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: 'temurin'
-          java-version: 21
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-read-only: true
-          cache-cleanup: never
-
-      - name: Create keystore.properties
-        run: touch keystore.properties
-
-      - name: Desktop and shared Detekt (gradle)
-        run: ./gradlew :common:detektMain :common:detektTest :commonsui:detektMainJvm :commonsui:detektTestJvm :desktop:detektMain :desktop:detektTest
-
-  detekt-cli-tools:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: 'temurin'
-          java-version: 21
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-read-only: true
-          cache-cleanup: never
-
-      - name: Create keystore.properties
-        run: touch keystore.properties
-
-      - name: CLI and tools Detekt (gradle)
-        run: ./gradlew :cli:detektMain :cli:detektTest :architecture-tests:detektTest :unused-code:detektMain :unused-code:detektTest :detekt-rules:detektMain :detekt-rules:detektTest :fuzz-tests:detektTest
 
   test-android:
     runs-on: ubuntu-latest
@@ -282,12 +174,30 @@ jobs:
         run: touch keystore.properties
 
       # Populate release-only (compose-group-mapping, R8, etc.), desktop, CLI,
-      # and fuzz configurations into modules-2 on master so read-only Linux jobs
+      # and fuzz configurations into modules-2 on master when dependency or build
+      # files change (or if the warmed cache was evicted) so read-only Linux jobs
       # (benchmark-apk, create-release, unsigned-release, desktop, cli) do not
       # hit Maven Central on every run.
+      - name: Check Linux dependency warm marker
+        id: deps-warm-cache
+        if: github.ref_name == github.event.repository.default_branch
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ci-deps-warmed
+          key: deps-warmed-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle/verification-metadata.xml', 'gradle/magpie.lock', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts', 'build.gradle.kts', '*/build.gradle.kts', 'tools/*/build.gradle.kts', '.github/gradle/ci-warm-dependencies.init.gradle') }}
+
       - name: Warm Linux dependency cache (gradle)
         if: github.ref_name == github.event.repository.default_branch
-        run: ./gradlew warmCiDependencyCache --no-configuration-cache --init-script .github/gradle/ci-warm-dependencies.init.gradle
+        env:
+          WARM_CACHE_HIT: ${{ steps.deps-warm-cache.outputs.cache-hit }}
+        run: |
+          GRADLE_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          if [ "$WARM_CACHE_HIT" = "true" ] && [ -d "$GRADLE_HOME/caches/modules-2/files-2.1/org.jetbrains.kotlin/compose-group-mapping" ]; then
+            echo "Dependency cache already warmed for current build/lock files; skipping warmCiDependencyCache."
+          else
+            ./gradlew warmCiDependencyCache --no-configuration-cache --init-script .github/gradle/ci-warm-dependencies.init.gradle
+            date -u > "$RUNNER_TEMP/ci-deps-warmed"
+          fi
 
       - name: Build Free Debug APK (gradle)
         env:
@@ -297,6 +207,21 @@ jobs:
             ./gradlew assembleFreeDebug --init-script .github/gradle/ci-cache-retention.init.gradle
           else
             ./gradlew assembleFreeDebug
+          fi
+
+      - name: Prune stale Gradle wrapper distributions
+        if: github.ref_name == github.event.repository.default_branch
+        run: |
+          GRADLE_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          current_dist=$(sed -nE 's|^distributionUrl=.*/(gradle-[^/]+)\.zip$|\1|p' gradle/wrapper/gradle-wrapper.properties | tr -d '\r' | head -1)
+          if [ -n "$current_dist" ] && [ -d "$GRADLE_HOME/wrapper/dists" ]; then
+            for d in "$GRADLE_HOME/wrapper/dists"/gradle-*; do
+              [ -e "$d" ] || continue
+              if [ "$(basename "$d")" != "$current_dist" ]; then
+                echo "Pruning stale Gradle wrapper dist: $d"
+                rm -rf "$d"
+              fi
+            done
           fi
 
       - name: Upload APK
@@ -329,8 +254,51 @@ jobs:
       - name: Create keystore.properties
         run: touch keystore.properties
 
-      - name: Build Offline Debug APK (gradle)
-        run: ./gradlew assembleOfflineDebug
+      - name: Build Offline Debug APK and manifests (gradle)
+        run: ./gradlew assembleOfflineDebug processOfflineZapstoreDebugManifest
+
+      - name: Check for network permissions in offline merged manifests
+        run: |
+          FAILED=0
+          # Both flavors are the offline app (the Zapstore one only adds an
+          # applicationId suffix), so both must ship without the network stack.
+          for FLAVOR in offline offlinezapstore; do
+            MANIFEST=$(find app/build/intermediates/merged_manifests -name "AndroidManifest.xml" | grep -E "/(${FLAVOR}Debug|${FLAVOR}/debug)/" | head -1)
+            if [ -z "$MANIFEST" ]; then
+              echo "ERROR: Could not find merged manifest for offline build ($FLAVOR)"
+              exit 1
+            fi
+            echo "Checking ($FLAVOR): $MANIFEST"
+            for PERMISSION in android.permission.INTERNET android.permission.CHANGE_NETWORK_STATE android.permission.ACCESS_NETWORK_STATE android.permission.ACCESS_LOCAL_NETWORK; do
+              if grep -q "$PERMISSION" "$MANIFEST"; then
+                echo ""
+                echo "ERROR: $PERMISSION found in the $FLAVOR build manifest!"
+                echo "The offline flavors must not include network permissions."
+                echo ""
+                echo "Offending lines:"
+                grep "$PERMISSION" "$MANIFEST"
+                FAILED=1
+              else
+                echo "OK: No $PERMISSION in the $FLAVOR build manifest"
+              fi
+            done
+            for COMPONENT in androidx.work.WorkManagerInitializer androidx.work.impl.background.systemjob.SystemJobService; do
+              if grep -q "$COMPONENT" "$MANIFEST"; then
+                echo ""
+                echo "ERROR: $COMPONENT found in the $FLAVOR build manifest!"
+                echo "WorkManager must never initialize in the offline flavor: it tracks"
+                echo "network-constrained work via ConnectivityManager, which crashes with"
+                echo "SecurityException because ACCESS_NETWORK_STATE is removed."
+                echo ""
+                echo "Offending lines:"
+                grep "$COMPONENT" "$MANIFEST"
+                FAILED=1
+              else
+                echo "OK: No $COMPONENT in the $FLAVOR build manifest"
+              fi
+            done
+          done
+          exit $FAILED
 
   # The README's coverage badges read the JSON files on the coverage-badges branch (shields.io endpoint badges).
   # The branch holds a single commit, replaced on every master push; master itself is never written to.

@@ -9,6 +9,6 @@ beforeSettings { settings ->
         downloadedResources.setRemoveUnusedEntriesAfterDays(90)
         releasedWrappers.setRemoveUnusedEntriesAfterDays(90)
         createdResources.setRemoveUnusedEntriesAfterDays(7)
-        buildCache.setRemoveUnusedEntriesAfterDays(1)
+        buildCache.setRemoveUnusedEntriesAfterDays(7)
     }
 }

@@ -252,7 +252,7 @@ class DesktopCoreTest {
     @Test
     fun logWritesAreDebouncedUntilFlush() = runBlocking {
         val npub = KeyPair().pubKey.toNpub()
-        val store = AmberDesktop.store(npub)
+        val store = AccountStore(npub, flushDebounceMs = 60_000L)
         try {
             store.addLog("wss://relay", "bunker", "volatile line")
             store.addHistory(HistoryRecord("app-key", "ping", null, TimeUtils.now(), true))
@@ -265,7 +265,6 @@ class DesktopCoreTest {
             assertEquals(listOf("ping"), AccountStore(npub).history.value.map { it.type })
         } finally {
             store.deleteAllFiles()
-            AmberDesktop.evictAccount(npub)
         }
     }
 

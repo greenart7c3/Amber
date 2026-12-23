@@ -25,6 +25,8 @@ import org.jetbrains.kotlin.psi.KtNamedDeclaration
 import org.jetbrains.kotlin.psi.KtNamedFunction
 import org.jetbrains.kotlin.psi.KtObjectDeclaration
 import org.jetbrains.kotlin.psi.KtPackageDirective
+import org.jetbrains.kotlin.psi.KtParameter
+import org.jetbrains.kotlin.psi.KtPrimaryConstructor
 import org.jetbrains.kotlin.psi.KtProperty
 import org.jetbrains.kotlin.psi.KtPsiFactory
 import org.jetbrains.kotlin.psi.KtSimpleNameExpression
@@ -55,18 +57,23 @@ class UnusedCodeAnalyzer {
 
     fun analyze(sources: List<Source>, otherTokens: Set<String>): List<Finding> {
         val files = sources.map { it to factory.createFile(it.path.substringAfterLast('/'), it.text.replace("\r\n", "\n")) }
+        val fileRefs = files.map { (_, file) -> referencedNames(file) }
         val references = HashSet(otherTokens)
-        files.forEach { (_, file) -> references += referencedNames(file) }
+        fileRefs.forEach { references += it }
         val listedEnums = files.flatMapTo(HashSet()) { (_, file) -> enumsReachedWithoutEntryNames(file) }
 
         val findings = mutableListOf<Finding>()
-        for ((source, file) in files) {
+        files.forEachIndexed { index, (source, file) ->
             if (source.declares) {
                 declarations(file)
                     .filter { it.name !in references }
                     .filter { it !is KtEnumEntry || it.getStrictParentOfType<KtClass>()?.name !in listedEnums }
                     .forEach { findings += Finding(source.path, lineOf(file, it), "${kindOf(it)} '${it.name}' is never used") }
             }
+            val localRefs = fileRefs[index]
+            privateDeclarations(file)
+                .filter { it.name !in localRefs }
+                .forEach { findings += Finding(source.path, lineOf(file, it), "${kindOf(it)} '${it.name}' is never used") }
             unusedCatchParameters(file).forEach { findings += Finding(source.path, lineOf(file, it), "catch parameter '${it.name}' is never used; name it _") }
         }
         Disposer.dispose(disposable)
@@ -138,20 +145,60 @@ class UnusedCodeAnalyzer {
         return result
     }
 
+    private fun privateDeclarations(file: KtFile): List<KtNamedDeclaration> {
+        val result = mutableListOf<KtNamedDeclaration>()
+        file.accept(
+            object : KtTreeVisitorVoid() {
+                override fun visitNamedFunction(function: KtNamedFunction) {
+                    if (!function.isLocal && function.name != "main" && function.isPrivate()) consider(function)
+                    super.visitNamedFunction(function)
+                }
+
+                override fun visitProperty(property: KtProperty) {
+                    if (!property.isLocal && property.isPrivate()) consider(property)
+                    super.visitProperty(property)
+                }
+
+                override fun visitPrimaryConstructor(constructor: KtPrimaryConstructor) {
+                    val owner = constructor.getContainingClassOrObject()
+                    val isDataClass = owner is KtClass && owner.isData()
+                    if (!isDataClass && !owner.isReadByRoomOrSerializer()) {
+                        constructor.valueParameters
+                            .filter { it.hasValOrVar() && it.isPrivate() }
+                            .forEach(::consider)
+                    }
+                    super.visitPrimaryConstructor(constructor)
+                }
+
+                private fun consider(declaration: KtNamedDeclaration) {
+                    if (declaration.name != null && isReportablePrivate(declaration)) result += declaration
+                }
+            },
+        )
+        return result
+    }
+
     private fun isReportable(declaration: KtNamedDeclaration): Boolean {
-        if (isLeftToDetektUnusedPrivateRules(declaration)) return false
+        if (declaration.isPrivate()) return false
         if (ENTRY_POINT_MODIFIERS.any { declaration.hasModifier(it) }) return false
         if (declaration.annotationNames().any { it in ENTRY_POINT_ANNOTATIONS || "Preview" in it }) return false
-        if (declaration is KtEnumEntry && declaration.getStrictParentOfType<KtClass>()?.annotationNames()?.any { it in READ_BY_ROOM_OR_SERIALIZER_ANNOTATIONS } == true) return false
+        if (declaration is KtEnumEntry && declaration.getStrictParentOfType<KtClass>()?.isReadByRoomOrSerializer() == true) return false
         if (declaration is KtProperty && declaration.name == "serialVersionUID") return false
-        if (declaration is KtProperty) {
-            val owner = declaration.getStrictParentOfType<KtClassOrObject>()
-            if (owner != null && owner.annotationNames().any { it in READ_BY_ROOM_OR_SERIALIZER_ANNOTATIONS }) return false
-        }
+        if (declaration is KtProperty && declaration.getStrictParentOfType<KtClassOrObject>()?.isReadByRoomOrSerializer() == true) return false
         return !isSuppressed(declaration)
     }
 
-    private fun isLeftToDetektUnusedPrivateRules(declaration: KtNamedDeclaration): Boolean = declaration.hasModifier(KtTokens.PRIVATE_KEYWORD)
+    private fun isReportablePrivate(declaration: KtNamedDeclaration): Boolean {
+        if (ENTRY_POINT_MODIFIERS.any { declaration.hasModifier(it) }) return false
+        if (declaration.annotationNames().any { it in ENTRY_POINT_ANNOTATIONS || "Preview" in it }) return false
+        if ((declaration is KtProperty || declaration is KtParameter) && declaration.name in IGNORED_PRIVATE_PROPERTY_NAMES) return false
+        if (declaration is KtProperty && declaration.getStrictParentOfType<KtClassOrObject>()?.isReadByRoomOrSerializer() == true) return false
+        return !isSuppressed(declaration)
+    }
+
+    private fun KtDeclaration.isPrivate(): Boolean = hasModifier(KtTokens.PRIVATE_KEYWORD)
+
+    private fun KtClassOrObject.isReadByRoomOrSerializer(): Boolean = annotationNames().any { it in READ_BY_ROOM_OR_SERIALIZER_ANNOTATIONS }
 
     private fun isSuppressed(declaration: KtDeclaration): Boolean {
         val scopes = sequenceOf<PsiElement>(declaration) + declaration.parents.filter { it is KtDeclaration }
@@ -180,6 +227,7 @@ class UnusedCodeAnalyzer {
         is KtEnumEntry -> "enum entry"
         is KtNamedFunction -> "function"
         is KtProperty -> "property"
+        is KtParameter -> "property"
         is KtObjectDeclaration -> "object"
         is KtClass -> if (declaration.isInterface()) "interface" else "class"
         is KtTypeAlias -> "typealias"
@@ -197,6 +245,8 @@ class UnusedCodeAnalyzer {
         val ENTRY_POINT_ANNOTATIONS = setOf("Test", "Before", "After", "BeforeClass", "AfterClass", "TypeConverter", "JsonCreator", "JsonValue", "JsonProperty", "SerialName", "Keep")
 
         val READ_BY_ROOM_OR_SERIALIZER_ANNOTATIONS = setOf("Entity", "Serializable", "Fts4")
+
+        val IGNORED_PRIVATE_PROPERTY_NAMES = setOf("ignored", "expected", "serialVersionUID")
 
         val ENUM_LISTINGS = setOf("valueOf", "entries", "values")
 

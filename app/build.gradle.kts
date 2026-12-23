@@ -259,24 +259,50 @@ android {
 // launcher name. The offline flavors get their own name the same way, so an offline
 // install is not mistaken for the online one.
 androidComponents {
-    val freeDebugOnly = gradle.startParameter.taskNames.isNotEmpty() &&
-        gradle.startParameter.taskNames.any { task ->
-            task.contains("kover", ignoreCase = true) ||
-                task == "lint" ||
-                task.endsWith(":lint") ||
-                task.contains("FreeDebug", ignoreCase = true)
+    val requestedTasks = gradle.startParameter.taskNames
+    val shortTaskNames = requestedTasks.map { it.substringAfterLast(':') }
+    val enabledVariants: Set<String>? = when {
+        requestedTasks.isEmpty() -> null
+        shortTaskNames.any {
+            it.contains("kover", ignoreCase = true) ||
+                it == "lint" ||
+                it == "detekt" ||
+                it == "detektAll" ||
+                it == "detektBaseline" ||
+                it == "detektBaselineAll" ||
+                it.contains("FreeDebug", ignoreCase = true)
         } &&
-        gradle.startParameter.taskNames.all { task ->
-            val shortName = task.substringAfterLast(':')
-            shortName.contains("kover", ignoreCase = true) ||
-                shortName == "test" ||
-                shortName == "lint" ||
-                shortName == "unusedCode" ||
-                shortName.contains("FreeDebug", ignoreCase = true)
+            shortTaskNames.all {
+                it.contains("kover", ignoreCase = true) ||
+                    it == "test" ||
+                    it == "lint" ||
+                    it == "detekt" ||
+                    it == "detektAll" ||
+                    it == "detektBaseline" ||
+                    it == "detektBaselineAll" ||
+                    it == "unusedCode" ||
+                    it.contains("FreeDebug", ignoreCase = true)
+            } -> setOf("freeDebug")
+        shortTaskNames.all {
+            !it.startsWith("detekt", ignoreCase = true) &&
+                (it.contains("OfflineDebug", ignoreCase = true) || it.contains("OfflinezapstoreDebug", ignoreCase = true))
+        } -> buildSet {
+            if (shortTaskNames.any { it.contains("OfflineDebug", ignoreCase = true) }) {
+                add("offlineDebug")
+            }
+            if (shortTaskNames.any { it.contains("OfflinezapstoreDebug", ignoreCase = true) }) {
+                add("offlinezapstoreDebug")
+            }
         }
-    if (freeDebugOnly) {
+        shortTaskNames.all {
+            !it.startsWith("detekt", ignoreCase = true) &&
+                it.contains("BenchmarkRelease", ignoreCase = true)
+        } -> setOf("benchmarkRelease")
+        else -> null
+    }
+    if (enabledVariants != null) {
         beforeVariants(selector().all()) { variantBuilder ->
-            if (variantBuilder.name != "freeDebug") {
+            if (variantBuilder.name !in enabledVariants) {
                 variantBuilder.enable = false
             }
         }
@@ -284,7 +310,7 @@ androidComponents {
     // benchmark is only built as a release APK (benchmark-apk.yml) and compiles the
     // exact same sources as `free`; offlinezapstore compiles the exact same sources
     // as `offline` (only adding an applicationId suffix, with its debug manifest
-    // checked by check-offline-permissions.yml). Skip their duplicate debug/test
+    // checked by build.yml's build-offline job). Skip their duplicate debug/test
     // variants so `./gradlew test` and `./gradlew assembleDebug` do not repeat work.
     beforeVariants(selector().withFlavor("version" to "benchmark")) { variantBuilder ->
         if (variantBuilder.buildType == "debug") {
@@ -303,54 +329,6 @@ androidComponents {
     beforeVariants(selector().withFlavor("version" to "offlinezapstore")) { variantBuilder ->
         variantBuilder.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = false
         variantBuilder.deviceTests[com.android.build.api.variant.DeviceTestBuilder.ANDROID_TEST_TYPE]?.enable = false
-    }
-    onVariants(selector().all()) { variant ->
-        variant.components.forEach { component ->
-            val variantCap = component.name.replaceFirstChar { it.uppercaseChar() }
-            val kotlinCompileName = "compile${variantCap}Kotlin"
-            val javaCompileName = "compile${variantCap}JavaWithJavac"
-            val detektTaskName = "detekt$variantCap"
-            val baselineTaskName = "detektBaseline$variantCap"
-            val isOfflineMain = component.name == "offlineDebug"
-            val resolvedKotlinCompileName = if (isOfflineMain) "compileFreeDebugKotlin" else kotlinCompileName
-            val resolvedJavaCompileName = if (isOfflineMain) "compileFreeDebugJavaWithJavac" else javaCompileName
-            tasks.withType<dev.detekt.gradle.Detekt>()
-                .matching { it.name == detektTaskName }
-                .configureEach {
-                    val kotlin = tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>(resolvedKotlinCompileName)
-                    if (isOfflineMain) {
-                        val offlineDir = layout.projectDirectory.dir("src/offline/java").asFile
-                        val torStatusFile = layout.projectDirectory.file("src/main/java/com/greenart7c3/nostrsigner/service/TorStatus.kt").asFile
-                        include { details ->
-                            details.isDirectory || details.file.startsWith(offlineDir) || details.file == torStatusFile
-                        }
-                        classpath.setFrom(kotlin.map { it.libraries })
-                    } else {
-                        classpath.setFrom(
-                            kotlin.map { it.libraries },
-                            tasks.named<JavaCompile>(resolvedJavaCompileName).flatMap { it.destinationDirectory },
-                        )
-                    }
-                }
-            tasks.withType<dev.detekt.gradle.DetektCreateBaselineTask>()
-                .matching { it.name == baselineTaskName }
-                .configureEach {
-                    val kotlin = tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>(resolvedKotlinCompileName)
-                    if (isOfflineMain) {
-                        val offlineDir = layout.projectDirectory.dir("src/offline/java").asFile
-                        val torStatusFile = layout.projectDirectory.file("src/main/java/com/greenart7c3/nostrsigner/service/TorStatus.kt").asFile
-                        include { details ->
-                            details.isDirectory || details.file.startsWith(offlineDir) || details.file == torStatusFile
-                        }
-                        classpath.setFrom(kotlin.map { it.libraries })
-                    } else {
-                        classpath.setFrom(
-                            kotlin.map { it.libraries },
-                            tasks.named<JavaCompile>(resolvedJavaCompileName).flatMap { it.destinationDirectory },
-                        )
-                    }
-                }
-        }
     }
     onVariants(selector().withFlavor("version" to "benchmark")) { variant ->
         variant.resValues.put(

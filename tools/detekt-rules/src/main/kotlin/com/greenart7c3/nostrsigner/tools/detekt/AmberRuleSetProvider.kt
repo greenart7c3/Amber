@@ -9,5 +9,12 @@ import dev.detekt.api.RuleSetProvider
 class AmberRuleSetProvider : RuleSetProvider {
     override val ruleSetId = RuleSetId("amber")
 
-    override fun instance() = RuleSet(ruleSetId, mapOf(RuleName("NoComments") to ::NoComments))
+    override fun instance() = RuleSet(
+        ruleSetId,
+        mapOf(
+            RuleName("NoComments") to ::NoComments,
+            RuleName("NoComposeLocaleCase") to ::NoComposeLocaleCase,
+            RuleName("LongParameterList") to ::LongParameterList,
+        ),
+    )
 }

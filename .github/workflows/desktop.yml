@@ -49,6 +49,7 @@ env:
 
 jobs:
   lint:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -72,7 +73,7 @@ jobs:
         run: touch keystore.properties
 
       - name: Linter (gradle)
-        run: ./gradlew :common:ktlintCheck :common:detektMain :common:detektTest :desktop:ktlintCheck :desktop:detektMain :desktop:detektTest :unusedCode
+        run: ./gradlew :common:ktlintCheck :common:detekt :desktop:ktlintCheck :desktop:detekt :unusedCode
 
   build:
     name: build (${{ matrix.name }})
@@ -82,15 +83,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: linux-x86_64
-            os: ubuntu-latest
-          - name: windows-x64
-            os: windows-latest
-          - name: macos-arm64
-            os: macos-latest
-          - name: macos-x64
-            os: macos-15-intel
+        include: ${{ fromJSON((startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch') && '[{"name":"linux-x86_64","os":"ubuntu-latest"},{"name":"windows-x64","os":"windows-latest"},{"name":"macos-arm64","os":"macos-latest"},{"name":"macos-x64","os":"macos-15-intel"}]' || '[{"name":"linux-x86_64","os":"ubuntu-latest"},{"name":"windows-x64","os":"windows-latest"}]') }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -130,25 +123,64 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends rpm xvfb
 
-      # Populate :cli configurations into Windows/macOS caches on master so
-      # read-only cli.yml jobs on those OSes do not re-download dependencies.
+      # Populate :cli configurations into Windows/macOS caches on master when
+      # dependency or build files change (or if the warmed cache was evicted)
+      # so read-only cli.yml jobs on those OSes do not re-download dependencies.
+      - name: Check desktop/CLI dependency warm marker
+        id: deps-warm-cache
+        if: matrix.os != 'ubuntu-latest' && github.ref_name == github.event.repository.default_branch
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ci-deps-warmed
+          key: deps-warmed-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle/verification-metadata.xml', 'gradle/magpie.lock', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts', 'build.gradle.kts', '*/build.gradle.kts', 'tools/*/build.gradle.kts', '.github/gradle/ci-warm-dependencies.init.gradle') }}
+
       - name: Warm desktop/CLI dependency cache (gradle)
         if: matrix.os != 'ubuntu-latest' && github.ref_name == github.event.repository.default_branch
-        run: ./gradlew warmCiDependencyCache -PwarmDesktopOnly=true --no-configuration-cache --init-script .github/gradle/ci-warm-dependencies.init.gradle
+        env:
+          WARM_CACHE_HIT: ${{ steps.deps-warm-cache.outputs.cache-hit }}
+        run: |
+          GRADLE_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          if [ "$WARM_CACHE_HIT" = "true" ] && [ -d "$GRADLE_HOME/caches/modules-2/files-2.1/com.github.javakeyring" ]; then
+            echo "Dependency cache already warmed for current build/lock files; skipping warmCiDependencyCache."
+          else
+            ./gradlew warmCiDependencyCache -PwarmDesktopOnly=true --no-configuration-cache --init-script .github/gradle/ci-warm-dependencies.init.gradle
+            date -u > "$RUNNER_TEMP/ci-deps-warmed"
+          fi
 
       - name: Test and Package (gradle)
         env:
           IS_CACHE_WRITER: ${{ matrix.os != 'ubuntu-latest' && github.ref_name == github.event.repository.default_branch }}
           IS_LINUX: ${{ runner.os == 'Linux' }}
+          IS_RELEASE_OR_DISPATCH: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch' }}
         run: |
-          TASKS=":common:test :desktop:test :desktop:packageDistributionForCurrentOs"
-          if [ "$IS_LINUX" = "true" ]; then
-            TASKS="$TASKS :desktop:createDistributable"
+          if [ "$IS_LINUX" = "true" ] && [ "$IS_RELEASE_OR_DISPATCH" != "true" ]; then
+            # Linux :common:test and :desktop:test already run in build.yml (test-jvm).
+            TASKS=":desktop:packageDistributionForCurrentOs :desktop:createDistributable"
+          else
+            TASKS=":common:test :desktop:test :desktop:packageDistributionForCurrentOs"
+            if [ "$IS_LINUX" = "true" ]; then
+              TASKS="$TASKS :desktop:createDistributable"
+            fi
           fi
           if [ "$IS_CACHE_WRITER" = "true" ]; then
             ./gradlew $TASKS --init-script .github/gradle/ci-cache-retention.init.gradle
           else
             ./gradlew $TASKS
+          fi
+
+      - name: Prune stale Gradle wrapper distributions
+        if: matrix.os != 'ubuntu-latest' && github.ref_name == github.event.repository.default_branch
+        run: |
+          GRADLE_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          current_dist=$(sed -nE 's|^distributionUrl=.*/(gradle-[^/]+)\.zip$|\1|p' gradle/wrapper/gradle-wrapper.properties | tr -d '\r' | head -1)
+          if [ -n "$current_dist" ] && [ -d "$GRADLE_HOME/wrapper/dists" ]; then
+            for d in "$GRADLE_HOME/wrapper/dists"/gradle-*; do
+              [ -e "$d" ] || continue
+              if [ "$(basename "$d")" != "$current_dist" ]; then
+                echo "Pruning stale Gradle wrapper dist: $d"
+                rm -rf "$d"
+              fi
+            done
           fi
 
       # Distro-independent bundles from the standalone app image (packageDeb/Rpm

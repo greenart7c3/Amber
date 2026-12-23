@@ -43,15 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: linux-x86_64
-            os: ubuntu-latest
-          - name: windows-x64
-            os: windows-latest
-          - name: macos-arm64
-            os: macos-latest
-          - name: macos-x64
-            os: macos-15-intel
+        include: ${{ fromJSON((startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch') && '[{"name":"linux-x86_64","os":"ubuntu-latest"},{"name":"windows-x64","os":"windows-latest"},{"name":"macos-arm64","os":"macos-latest"},{"name":"macos-x64","os":"macos-15-intel"}]' || '[{"name":"linux-x86_64","os":"ubuntu-latest"},{"name":"windows-x64","os":"windows-latest"}]') }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -76,10 +68,11 @@ jobs:
       - name: Create keystore.properties
         run: touch keystore.properties
 
-      # Unit tests, static checks, plus jpackage app image + archive:
-      # amber-cli-<version>-<os>-<arch> in one warm Gradle invocation.
+      # Unit tests plus jpackage app image + archive:
+      # amber-cli-<version>-<os>-<arch> in one warm Gradle invocation
+      # (ktlint and detekt run in build.yml).
       - name: Test and Package (gradle)
-        run: ./gradlew :cli:ktlintCheck :cli:detektMain :cli:detektTest :cli:test :cli:packageCli
+        run: ./gradlew :cli:test :cli:packageCli
 
       # Runs the packaged launcher, not java: it carries its own runtime.
       - name: Smoke test the archive

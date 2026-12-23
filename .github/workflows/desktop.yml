@@ -128,7 +128,7 @@ jobs:
 
       - name: Install Linux packaging tools
         if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm xvfb
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends rpm xvfb
 
       # Populate :cli configurations into Windows/macOS caches on master so
       # read-only cli.yml jobs on those OSes do not re-download dependencies.

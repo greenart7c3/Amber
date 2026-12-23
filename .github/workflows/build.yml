@@ -38,10 +38,10 @@ jobs:
       - name: Create keystore.properties
         run: touch keystore.properties
 
-      - name: ktlint and Android Lint (gradle)
-        run: ./gradlew ktlintCheck lint
+      - name: Android Lint (gradle)
+        run: ./gradlew lint
 
-  detekt:
+  detekt-android:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -65,10 +65,10 @@ jobs:
       - name: Create keystore.properties
         run: touch keystore.properties
 
-      - name: Detekt and unused code (gradle)
-        run: ./gradlew detektAll
+      - name: Android Detekt and unused code (gradle)
+        run: ./gradlew :app:detektFreeDebug :app:detektOfflineDebug :app:detektFreeDebugUnitTest :app:detektFreeDebugAndroidTest :unusedCode
 
-  test:
+  detekt-jvm:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -92,15 +92,42 @@ jobs:
       - name: Create keystore.properties
         run: touch keystore.properties
 
-      - name: Test and Coverage (gradle)
-        run: ./gradlew test koverXmlReport koverHtmlReport :app:koverXmlReport :cli:koverXmlReport :common:koverXmlReport :commonsui:koverXmlReport :desktop:koverXmlReport :app:koverVerify :cli:koverVerify :common:koverVerify :commonsui:koverVerify :desktop:koverVerify
+      - name: ktlint and JVM Detekt (gradle)
+        run: ./gradlew ktlintCheck :cli:detektMain :cli:detektTest :common:detektMain :common:detektTest :commonsui:detektMainJvm :commonsui:detektTestJvm :desktop:detektMain :desktop:detektTest :architecture-tests:detektTest :unused-code:detektMain :unused-code:detektTest :detekt-rules:detektMain :detekt-rules:detektTest :fuzz-tests:detektTest
 
-      - name: Upload coverage
-        if: always()
+  test-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+          cache-cleanup: never
+
+      - name: Create keystore.properties
+        run: touch keystore.properties
+
+      - name: Android Tests and Coverage (gradle)
+        run: ./gradlew :app:testFreeDebugUnitTest :app:koverXmlReport :app:koverVerify
+
+      - name: Upload Android coverage XML
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: Coverage report
-          path: build/reports/kover
+          name: kover-xml-android
+          path: app/build/reports/kover/report.xml
 
       - name: Upload Test Results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -108,16 +135,43 @@ jobs:
           name: Build Reports
           path: app/build/reports
 
-      - name: Coverage badges
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-        run: bash .github/scripts/coverage-badges.sh build/coverage-badges
+  test-jvm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
 
-      - name: Upload coverage badges
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+          cache-cleanup: never
+
+      - name: Create keystore.properties
+        run: touch keystore.properties
+
+      - name: JVM Tests and Coverage (gradle)
+        run: ./gradlew :common:test :commonsui:jvmTest :cli:test :desktop:test :architecture-tests:test :unused-code:test :detekt-rules:test :fuzz-tests:test :common:koverXmlReport :commonsui:koverXmlReport :cli:koverXmlReport :desktop:koverXmlReport :common:koverVerify :commonsui:koverVerify :cli:koverVerify :desktop:koverVerify
+
+      - name: Upload JVM coverage XMLs
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: coverage-badges
-          path: build/coverage-badges
+          name: kover-xml-jvm
+          path: |
+            cli/build/reports/kover/report.xml
+            common/build/reports/kover/report.xml
+            commonsui/build/reports/kover/report.xml
+            desktop/build/reports/kover/report.xml
 
   build:
     runs-on: ubuntu-latest
@@ -159,9 +213,9 @@ jobs:
           IS_DEFAULT_BRANCH: ${{ github.ref_name == github.event.repository.default_branch }}
         run: |
           if [ "$IS_DEFAULT_BRANCH" = "true" ]; then
-            ./gradlew assembleFreeDebug assembleOfflineDebug --max-workers=2 --init-script .github/gradle/ci-cache-retention.init.gradle
+            ./gradlew assembleFreeDebug assembleOfflineDebug --init-script .github/gradle/ci-cache-retention.init.gradle
           else
-            ./gradlew assembleFreeDebug assembleOfflineDebug --max-workers=2
+            ./gradlew assembleFreeDebug assembleOfflineDebug
           fi
 
       - name: Upload APK
@@ -173,7 +227,7 @@ jobs:
   # The README's coverage badges read the JSON files on the coverage-badges branch (shields.io endpoint badges).
   # The branch holds a single commit, replaced on every master push; master itself is never written to.
   publish-coverage:
-    needs: test
+    needs: [test-android, test-jvm]
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -184,13 +238,25 @@ jobs:
       cancel-in-progress: true
 
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: coverage-badges
-          path: coverage-badges
+          name: kover-xml-android
+          path: app/build/reports/kover
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: kover-xml-jvm
+          path: .
+
+      - name: Coverage badges
+        run: bash .github/scripts/coverage-badges.sh build/coverage-badges
 
       - name: Push coverage badges
-        working-directory: coverage-badges
+        working-directory: build/coverage-badges
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}

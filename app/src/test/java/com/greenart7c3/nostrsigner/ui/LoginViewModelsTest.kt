@@ -49,13 +49,13 @@ class LoginViewModelsTest {
     fun `nsec, hex and ncryptsec keys give the same key pair`() {
         assertEquals(pubHex, parseLoginKey(keyPair.privKey!!.toNsec(), "").first?.pubKey?.toHexKey())
         assertEquals(pubHex, parseLoginKey(privHex, "").first?.pubKey?.toHexKey())
-        val ncryptsec = Nip49().encrypt(privHex, "hunter2")
+        val ncryptsec = Nip49().encrypt(privHex, "hunter2", logn = TEST_LOG_N)
         assertEquals(pubHex, parseLoginKey(ncryptsec, "hunter2").first?.pubKey?.toHexKey())
     }
 
     @Test
     fun `a wrong password or garbage is refused with a reason`() {
-        val wrongPassword = parseLoginKey(Nip49().encrypt(privHex, "hunter2"), "nope")
+        val wrongPassword = parseLoginKey(Nip49().encrypt(privHex, "hunter2", logn = TEST_LOG_N), "nope")
         assertNull(wrongPassword.first)
         assertTrue(wrongPassword.second.isNotBlank())
         assertNull(parseLoginKey("not a key", "").first)
@@ -183,5 +183,9 @@ class LoginViewModelsTest {
         } finally {
             unmockkObject(SavedAccounts, AccountStorage, AccountExportService)
         }
+    }
+
+    private companion object {
+        const val TEST_LOG_N = 10
     }
 }

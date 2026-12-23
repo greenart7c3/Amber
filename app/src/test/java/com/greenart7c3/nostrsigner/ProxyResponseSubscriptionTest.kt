@@ -9,20 +9,22 @@ import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip01Core.relay.client.NostrClient
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.mockkObject
-import io.mockk.unmockkAll
+import io.mockk.unmockkObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
-import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assume.assumeFalse
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 class ProxyResponseSubscriptionTest {
@@ -37,10 +39,23 @@ class ProxyResponseSubscriptionTest {
         private val NORMAL_LOCAL_PUB = "ef".repeat(32)
         private val UNKNOWN_PUB = "01".repeat(32)
         private val BUNKER_PUB = "ab".repeat(32)
+
+        @JvmStatic
+        @BeforeClass
+        fun setUpClass() {
+            mockkObject(AccountStorage)
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun tearDownClass() {
+            unmockkObject(AccountStorage)
+        }
     }
 
     @Before
     fun setUp() {
+        clearMocks(AccountStorage, answers = true, recordedCalls = true, childMocks = false)
         subscription = ProxyResponseSubscription(client, context, CoroutineScope(Dispatchers.Unconfined))
 
         proxyAccount = accountFor(
@@ -53,13 +68,7 @@ class ProxyResponseSubscriptionTest {
         )
         normalAccount = accountFor(NORMAL_LOCAL_PUB, proxy = null)
 
-        mockkObject(AccountStorage)
         coEvery { AccountStorage.all(any()) } returns listOf(proxyAccount, normalAccount)
-    }
-
-    @After
-    fun tearDown() {
-        unmockkAll()
     }
 
     private fun accountFor(localPubHex: String, proxy: ProxyAccountMetadata?): Account = Account(

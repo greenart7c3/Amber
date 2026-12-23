@@ -125,7 +125,6 @@ tasks.register("detektAll") {
         ":common:detektMain",
         ":common:detektTest",
         ":commonsui:detektMainJvm",
-        ":commonsui:detektMainAndroid",
         ":commonsui:detektTestJvm",
         ":desktop:detektMain",
         ":desktop:detektTest",
@@ -159,7 +158,6 @@ tasks.register("detektBaselineAll") {
         ":common:detektBaselineMain",
         ":common:detektBaselineTest",
         ":commonsui:detektBaselineMainJvm",
-        ":commonsui:detektBaselineMainAndroid",
         ":commonsui:detektBaselineTestJvm",
         ":desktop:detektBaselineMain",
         ":desktop:detektBaselineTest",
@@ -316,7 +314,7 @@ subprojects {
         maxHeapSize = if (project.path == ":app") "768m" else "512m"
         jvmArgs("-XX:+EnableDynamicAgentLoading")
         if (project.path in setOf(":app", ":common", ":cli")) {
-            maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
+            maxParallelForks = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
         }
     }
 

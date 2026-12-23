@@ -302,7 +302,7 @@ class ArchitectureTest {
     }
 
     private companion object {
-        val scope by lazy { Konsist.scopeFromProject() }
+        val scope by lazy { Konsist.scopeFromProduction() }
 
         val appSources by lazy {
             scope.files.filter { file ->

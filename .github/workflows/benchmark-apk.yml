@@ -19,6 +19,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: benchmark-apk-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -62,7 +66,7 @@ jobs:
         run: touch keystore.properties
 
       - name: Build benchmark release APK
-        run: ./gradlew assembleBenchmarkRelease --no-daemon --stacktrace
+        run: ./gradlew assembleBenchmarkRelease -PenableAbiSplits=false --stacktrace
 
       - name: Sign benchmark APK
         uses: r0adkll/sign-android-release@349ebdef58775b1e0d8099458af0816dc79b6407 # v1
@@ -79,6 +83,6 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: amber-benchmark-${{ github.sha }}
-          path: app/build/outputs/apk/benchmark/release/app-benchmark-universal-release-unsigned-signed.apk
+          path: app/build/outputs/apk/benchmark/release/app-benchmark-release-unsigned-signed.apk
           retention-days: 14
           if-no-files-found: error

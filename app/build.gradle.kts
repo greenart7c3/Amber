@@ -259,15 +259,23 @@ android {
 // launcher name. The offline flavors get their own name the same way, so an offline
 // install is not mistaken for the online one.
 androidComponents {
-    val koverSingleVariantOnly = gradle.startParameter.taskNames.isNotEmpty() &&
-        gradle.startParameter.taskNames.any { it.contains("kover", ignoreCase = true) } &&
-        gradle.startParameter.taskNames.all { task ->
+    val freeDebugOnly = gradle.startParameter.taskNames.isNotEmpty() &&
+        gradle.startParameter.taskNames.any { task ->
             task.contains("kover", ignoreCase = true) ||
-                task == "test" ||
-                task.endsWith(":test") ||
+                task == "lint" ||
+                task.endsWith(":lint") ||
                 task.contains("FreeDebug", ignoreCase = true)
+        } &&
+        gradle.startParameter.taskNames.all { task ->
+            val shortName = task.substringAfterLast(':')
+            shortName.contains("kover", ignoreCase = true) ||
+                shortName == "test" ||
+                shortName == "lint" ||
+                shortName == "unusedCode" ||
+                shortName.startsWith("ktlint") ||
+                shortName.contains("FreeDebug", ignoreCase = true)
         }
-    if (koverSingleVariantOnly) {
+    if (freeDebugOnly) {
         beforeVariants(selector().all()) { variantBuilder ->
             if (variantBuilder.name != "freeDebug") {
                 variantBuilder.enable = false
@@ -304,23 +312,44 @@ androidComponents {
             val javaCompileName = "compile${variantCap}JavaWithJavac"
             val detektTaskName = "detekt$variantCap"
             val baselineTaskName = "detektBaseline$variantCap"
+            val isOfflineMain = component.name == "offlineDebug"
+            val resolvedKotlinCompileName = if (isOfflineMain) "compileFreeDebugKotlin" else kotlinCompileName
+            val resolvedJavaCompileName = if (isOfflineMain) "compileFreeDebugJavaWithJavac" else javaCompileName
             tasks.withType<dev.detekt.gradle.Detekt>()
                 .matching { it.name == detektTaskName }
                 .configureEach {
-                    val kotlin = tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>(kotlinCompileName)
-                    classpath.setFrom(
-                        kotlin.map { it.libraries },
-                        tasks.named<JavaCompile>(javaCompileName).flatMap { it.destinationDirectory },
-                    )
+                    val kotlin = tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>(resolvedKotlinCompileName)
+                    if (isOfflineMain) {
+                        val offlineDir = layout.projectDirectory.dir("src/offline/java").asFile
+                        val torStatusFile = layout.projectDirectory.file("src/main/java/com/greenart7c3/nostrsigner/service/TorStatus.kt").asFile
+                        include { details ->
+                            details.isDirectory || details.file.startsWith(offlineDir) || details.file == torStatusFile
+                        }
+                        classpath.setFrom(kotlin.map { it.libraries })
+                    } else {
+                        classpath.setFrom(
+                            kotlin.map { it.libraries },
+                            tasks.named<JavaCompile>(resolvedJavaCompileName).flatMap { it.destinationDirectory },
+                        )
+                    }
                 }
             tasks.withType<dev.detekt.gradle.DetektCreateBaselineTask>()
                 .matching { it.name == baselineTaskName }
                 .configureEach {
-                    val kotlin = tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>(kotlinCompileName)
-                    classpath.setFrom(
-                        kotlin.map { it.libraries },
-                        tasks.named<JavaCompile>(javaCompileName).flatMap { it.destinationDirectory },
-                    )
+                    val kotlin = tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>(resolvedKotlinCompileName)
+                    if (isOfflineMain) {
+                        val offlineDir = layout.projectDirectory.dir("src/offline/java").asFile
+                        val torStatusFile = layout.projectDirectory.file("src/main/java/com/greenart7c3/nostrsigner/service/TorStatus.kt").asFile
+                        include { details ->
+                            details.isDirectory || details.file.startsWith(offlineDir) || details.file == torStatusFile
+                        }
+                        classpath.setFrom(kotlin.map { it.libraries })
+                    } else {
+                        classpath.setFrom(
+                            kotlin.map { it.libraries },
+                            tasks.named<JavaCompile>(resolvedJavaCompileName).flatMap { it.destinationDirectory },
+                        )
+                    }
                 }
         }
     }

@@ -19,7 +19,6 @@ import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -43,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
+import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.add
 import com.greenart7c3.nostrsigner.commonsui.cancel
@@ -145,7 +145,7 @@ private fun ApplicationsToolbar(
         AmberOutlinedButton(text = stringResource(Res.string.d_create_bunker), onClick = onCreateBunkerClick)
         IconButton(onClick = onToggleSort) {
             Icon(
-                imageVector = Icons.Default.SortByAlpha,
+                imageVector = AmberIcons.Filled.SortByAlpha,
                 contentDescription = stringResource(
                     if (sortAlphabetically) Res.string.d_sort_most_recent else Res.string.d_sort_alphabetically,
                 ),

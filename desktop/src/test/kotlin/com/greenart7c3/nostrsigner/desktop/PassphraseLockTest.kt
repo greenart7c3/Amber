@@ -12,6 +12,7 @@ import com.greenart7c3.nostrsigner.desktop.core.CrashReporter
 import com.greenart7c3.nostrsigner.desktop.core.DesktopAccount
 import com.greenart7c3.nostrsigner.desktop.core.DesktopKeyStore
 import com.greenart7c3.nostrsigner.desktop.core.DesktopMasterKey
+import com.greenart7c3.nostrsigner.desktop.core.OsCredentialStore
 import com.greenart7c3.nostrsigner.desktop.core.PassphraseLock
 import com.greenart7c3.nostrsigner.desktop.core.PasswordStore
 import com.greenart7c3.nostrsigner.desktop.core.StoreGenerations
@@ -24,6 +25,7 @@ import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.runBlocking
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -72,6 +74,7 @@ class PassphraseLockTest {
         private const val PASS = "new passphrase 42"
         private const val FLAKY_KEYRING_PASS = "flaky keyring 77"
         private val fastKdf = PassphraseLock.KdfParams(memoryKb = 1024, iterations = 1, parallelism = 1)
+        private val masterKeyStore = MemorySecretStore()
         private val keyring = MemorySecretStore()
         private val generations = HashMap<String, MemorySecretStore>()
 
@@ -84,9 +87,21 @@ class PassphraseLockTest {
                 deleteOnExit()
             }
             System.setProperty("user.home", tmp.absolutePath)
+            DesktopMasterKey.osCredentialStoreFactory = { masterKeyStore }
+            PassphraseLock.onKdfComplete = {}
             PassphraseLock.osSecretStore = keyring
             StoreGenerations.storeFor = { context -> generations.getOrPut(context) { MemorySecretStore() } }
             PassphraseLock.targetKdfParams = fastKdf
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun restoreDefaults() {
+            DesktopMasterKey.osCredentialStoreFactory = ::OsCredentialStore
+            PassphraseLock.onKdfComplete = System::gc
+            PassphraseLock.osSecretStore = OsCredentialStore(account = PassphraseLock.OS_SECRET_ACCOUNT)
+            PassphraseLock.targetKdfParams = PassphraseLock.KdfParams.recommended()
+            StoreGenerations.storeFor = { context -> OsCredentialStore(account = "store-generation:$context") }
         }
 
         private fun encryptInPreV2FormatWithoutContextBinding(key: SecretKey, plainText: String): String {

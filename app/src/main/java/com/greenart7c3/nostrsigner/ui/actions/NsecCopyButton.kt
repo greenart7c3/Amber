@@ -7,8 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
@@ -17,6 +15,7 @@ import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.copy_to_clipboard
 import com.greenart7c3.nostrsigner.commonsui.encrypt_and_copy_to_clipboard
@@ -61,7 +60,7 @@ internal fun NSecCopyButton(
 
     BackupIconButton(
         modifier = modifier,
-        icon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp)) },
+        icon = { Icon(AmberIcons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp)) },
         text = text,
         onClick = {
             authenticate(

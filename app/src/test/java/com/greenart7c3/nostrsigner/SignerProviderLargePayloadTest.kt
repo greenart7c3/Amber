@@ -15,6 +15,8 @@ import com.greenart7c3.nostrsigner.models.AmberSettings
 import com.greenart7c3.nostrsigner.service.EphemeralPayloadStore
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.utils.TimeUtils
+import io.mockk.clearConstructorMockk
+import io.mockk.clearMocks
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -23,15 +25,17 @@ import io.mockk.mockkObject
 import io.mockk.unmockkConstructor
 import io.mockk.unmockkObject
 import io.mockk.verify
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 class SignerProviderLargePayloadTest {
@@ -43,7 +47,9 @@ class SignerProviderLargePayloadTest {
 
     @Before
     fun setUp() {
-        mockkObject(AmberLog)
+        clearMocks(AmberLog, LocalPreferences, AccountStorage, SavedAccounts, AccountPreferences, answers = true, recordedCalls = true)
+        clearConstructorMockk(MatrixCursor::class)
+        every { context.filesDir } returns File(System.getProperty("java.io.tmpdir") ?: "/tmp")
         every { AmberLog.d(any(), any<String>()) } returns Unit
         every { AmberLog.d(any(), any(), any()) } returns Unit
         every { AmberLog.w(any(), any<String>()) } returns Unit
@@ -65,15 +71,8 @@ class SignerProviderLargePayloadTest {
         every { account.hexKey } returns HEX
         every { account.isProxy } returns false
 
-        mockkObject(LocalPreferences, AccountStorage, SavedAccounts, AccountPreferences)
         every { AccountStorage.loadSync(any(), any()) } returns account
         every { SavedAccounts.all(any()) } returns emptyList()
-    }
-
-    @After
-    fun tearDown() {
-        unmockkObject(LocalPreferences, AccountStorage, SavedAccounts, AccountPreferences)
-        unmockkObject(AmberLog)
     }
 
     @Test
@@ -272,32 +271,27 @@ class SignerProviderLargePayloadTest {
         val query = SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope)
         val args = arrayOf("""{"kind":1,"tags":[],"content":"$largeContent"}""", "", NPUB)
 
-        mockkConstructor(MatrixCursor::class)
         every { anyConstructed<MatrixCursor>().addRow(any<Array<Any>>()) } returns Unit
-        try {
-            val refused = query.query(context, "com.example.app", null, uri, args, acceptResultUri = false, maxCursorRowBytes = 256)
-            assertNull(refused)
-            verify(exactly = 1) { AmberLog.w(any(), any<String>()) }
-            coVerify(exactly = 0) { historyDao.addHistory(any(), any()) }
+        val refused = query.query(context, "com.example.app", null, uri, args, acceptResultUri = false, maxCursorRowBytes = 256)
+        assertNull(refused)
+        verify(exactly = 1) { AmberLog.w(any(), any<String>()) }
+        coVerify(exactly = 0) { historyDao.addHistory(any(), any()) }
 
-            val inProcess = query.query(context, "com.example.app", null, uri, args, acceptResultUri = false, maxCursorRowBytes = null)
-            assertTrue(inProcess != null)
+        val inProcess = query.query(context, "com.example.app", null, uri, args, acceptResultUri = false, maxCursorRowBytes = null)
+        assertTrue(inProcess != null)
 
-            val spilled = query.query(
-                context = context,
-                requesterId = "com.example.app",
-                callerPackageName = null,
-                operationUri = uri,
-                arguments = args,
-                acceptResultUri = true,
-                inlineThresholdBytes = 100,
-                spillResponse = { "content://pkg.PAYLOADS/tok-1" },
-                maxCursorRowBytes = 512,
-            )
-            assertTrue(spilled != null)
-        } finally {
-            unmockkConstructor(MatrixCursor::class)
-        }
+        val spilled = query.query(
+            context = context,
+            requesterId = "com.example.app",
+            callerPackageName = null,
+            operationUri = uri,
+            arguments = args,
+            acceptResultUri = true,
+            inlineThresholdBytes = 100,
+            spillResponse = { "content://pkg.PAYLOADS/tok-1" },
+            maxCursorRowBytes = 512,
+        )
+        assertTrue(spilled != null)
     }
 
     @Test
@@ -330,8 +324,22 @@ class SignerProviderLargePayloadTest {
         assertNull(result)
     }
 
-    private companion object {
-        const val NPUB = "npub1test000000000000000000000000000000000000000000000000000000"
-        val HEX = "ab".repeat(32)
+    companion object {
+        private const val NPUB = "npub1test000000000000000000000000000000000000000000000000000000"
+        private val HEX = "ab".repeat(32)
+
+        @JvmStatic
+        @BeforeClass
+        fun setUpMocks() {
+            mockkObject(AmberLog, LocalPreferences, AccountStorage, SavedAccounts, AccountPreferences)
+            mockkConstructor(MatrixCursor::class)
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun tearDownMocks() {
+            unmockkConstructor(MatrixCursor::class)
+            unmockkObject(AmberLog, LocalPreferences, AccountStorage, SavedAccounts, AccountPreferences)
+        }
     }
 }

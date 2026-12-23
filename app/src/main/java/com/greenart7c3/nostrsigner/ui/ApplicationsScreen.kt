@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +44,7 @@ import com.greenart7c3.nostrsigner.AccountStorage
 import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.LocalPreferences
 import com.greenart7c3.nostrsigner.SavedAccounts
+import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.activity
 import com.greenart7c3.nostrsigner.commonsui.backup
@@ -259,7 +258,7 @@ private fun ApplicationsHeader(
             onClick = onToggleSort,
         ) {
             Icon(
-                imageVector = Icons.Default.SortByAlpha,
+                imageVector = AmberIcons.Filled.SortByAlpha,
                 contentDescription = stringResource(
                     if (sortAlphabetically) {
                         Res.string.sort_applications_most_recent

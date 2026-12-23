@@ -21,6 +21,7 @@ import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.nip46RemoteSigner.NostrConnectEvent
 import com.vitorpamplona.quartz.utils.TimeUtils
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -36,7 +37,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 class EventNotificationConsumerRateLimitTest {
@@ -64,8 +67,23 @@ class EventNotificationConsumerRateLimitTest {
     private lateinit var consumer: EventNotificationConsumer
     private lateinit var accountHex: String
 
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun setUpMocks() {
+            mockkObject(LocalPreferences, AccountStorage, SavedAccounts, AccountPreferences, NotificationUtils, AmberLog)
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun tearDownMocks() {
+            unmockkObject(LocalPreferences, AccountStorage, SavedAccounts, AccountPreferences, NotificationUtils, AmberLog)
+        }
+    }
+
     @Before
     fun setUp() {
+        clearMocks(LocalPreferences, AccountStorage, SavedAccounts, AccountPreferences, NotificationUtils, AmberLog, answers = true, recordedCalls = true)
         EventNotificationConsumer.senderRateLimiter.resetForTest()
         val db = mockk<AppDatabase>(relaxed = true)
         every { db.bunkerEventDao() } returns bunkerEventDao
@@ -80,7 +98,6 @@ class EventNotificationConsumerRateLimitTest {
 
         val account = newTestAccount(scope)
         accountHex = account.hexKey
-        mockkObject(LocalPreferences, AccountStorage, SavedAccounts, AccountPreferences, NotificationUtils, AmberLog)
         every { AmberLog.d(any(), any<String>()) } returns Unit
         every { AmberLog.d(any(), any(), any()) } returns Unit
         every { AccountStorage.loadSync(any(), any()) } returns account
@@ -106,7 +123,6 @@ class EventNotificationConsumerRateLimitTest {
 
     @After
     fun tearDown() {
-        unmockkObject(LocalPreferences, AccountStorage, SavedAccounts, AccountPreferences, NotificationUtils, AmberLog)
         EventNotificationConsumer.senderRateLimiter.resetForTest()
         scope.cancel()
     }

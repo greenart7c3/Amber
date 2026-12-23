@@ -10,7 +10,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -34,6 +33,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.greenart7c3.nostrsigner.LocalPreferences
 import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
+import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.add
 import com.greenart7c3.nostrsigner.commonsui.add_relay_to_whitelist
@@ -201,7 +201,7 @@ private fun AuthWhitelistInput(
                 onClick = onPaste,
             ) {
                 Icon(
-                    Icons.Default.ContentPaste,
+                    AmberIcons.Filled.ContentPaste,
                     contentDescription = stringResource(Res.string.paste_from_clipboard),
                 )
             }

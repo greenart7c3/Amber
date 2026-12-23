@@ -18,6 +18,8 @@ import com.greenart7c3.nostrsigner.ui.ToastManager
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequest
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerResponse
+import io.mockk.clearMocks
+import io.mockk.clearStaticMockk
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -34,16 +36,39 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 class BunkerRequestUtilsTest {
 
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun setUpMocks() {
+            mockkObject(AmberLog, AmberUtils, ToastManager)
+            mockkStatic("com.greenart7c3.nostrsigner.commonsui.StringsKt", "com.greenart7c3.nostrsigner.common.Nip46RepliesKt")
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun tearDownMocks() {
+            unmockkStatic("com.greenart7c3.nostrsigner.commonsui.StringsKt", "com.greenart7c3.nostrsigner.common.Nip46RepliesKt")
+            unmockkObject(AmberLog, AmberUtils, ToastManager)
+        }
+    }
+
     @Before
     fun setUp() {
+        clearMocks(AmberLog, AmberUtils, ToastManager, answers = true, recordedCalls = true)
+        clearStaticMockk(
+            Class.forName("com.greenart7c3.nostrsigner.commonsui.StringsKt").kotlin,
+            Class.forName("com.greenart7c3.nostrsigner.common.Nip46RepliesKt").kotlin,
+        )
         BunkerRequestUtils.clearRequests()
     }
 
@@ -207,19 +232,14 @@ class BunkerRequestUtilsTest {
 
     @Test
     fun `addRequest drops requests once MAX_QUEUED_REQUESTS is reached`() {
-        mockkObject(AmberLog)
-        try {
-            every { AmberLog.w(any(), any<String>()) } returns Unit
-            repeat(BunkerRequestUtils.MAX_QUEUED_REQUESTS + 25) { i ->
-                BunkerRequestUtils.addRequest(createAmberBunkerRequest("req-$i"))
-            }
-            val queued = BunkerRequestUtils.getBunkerRequests()
-            assertEquals(BunkerRequestUtils.MAX_QUEUED_REQUESTS, queued.size)
-            assertEquals("req-0", queued.first().request.id)
-            assertEquals("req-${BunkerRequestUtils.MAX_QUEUED_REQUESTS - 1}", queued.last().request.id)
-        } finally {
-            unmockkObject(AmberLog)
+        every { AmberLog.w(any(), any<String>()) } returns Unit
+        repeat(BunkerRequestUtils.MAX_QUEUED_REQUESTS + 25) { i ->
+            BunkerRequestUtils.addRequest(createAmberBunkerRequest("req-$i"))
         }
+        val queued = BunkerRequestUtils.getBunkerRequests()
+        assertEquals(BunkerRequestUtils.MAX_QUEUED_REQUESTS, queued.size)
+        assertEquals("req-0", queued.first().request.id)
+        assertEquals("req-${BunkerRequestUtils.MAX_QUEUED_REQUESTS - 1}", queued.last().request.id)
     }
 
     @Test
@@ -363,74 +383,62 @@ class BunkerRequestUtilsTest {
     @Test
     fun `rejecting a queued request for a deleted app does not recreate it`() = runBlocking {
         val (amber, daos) = amberWithDao(getByKeyReturnsNull = true)
-
-        mockkObject(AmberUtils)
-        try {
-            val errors = mutableListOf<AmberBunkerRequest>()
-            coEvery {
-                AmberUtils.sendBunkerError(any(), any(), any(), any(), any(), any())
-            } answers {
-                errors += arg<AmberBunkerRequest>(2)
-            }
-
-            responder(amber).sendRejection(
-                key = "localKey",
-                account = newTestAccount(CoroutineScope(SupervisorJob() + Dispatchers.Default)),
-                bunkerRequest = createAmberBunkerRequest(id = "stale-reject"),
-                appName = "TestApp",
-                rememberType = RememberType.ALWAYS,
-                signerType = SignerType.GET_PUBLIC_KEY,
-                kind = null,
-                onLoading = {},
-            )
-
-            coVerify(timeout = 5_000) {
-                AmberUtils.sendBunkerError(any(), any(), any(), any(), any(), any())
-            }
-            coVerify(exactly = 0) { daos.permissionWriteDao.insertApplicationWithPermissions(any()) }
-            coVerify(exactly = 0) { daos.permissionWriteDao.insertPermissions(any()) }
-            coVerify(exactly = 0) { daos.permissionWriteDao.insertPermissions2(any()) }
-            coVerify(exactly = 0) {
-                AmberUtils.acceptOrRejectPermission(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
-            }
-            assertEquals(1, errors.size)
-        } finally {
-            unmockkObject(AmberUtils)
+        val errors = mutableListOf<AmberBunkerRequest>()
+        coEvery {
+            AmberUtils.sendBunkerError(any(), any(), any(), any(), any(), any())
+        } answers {
+            errors += arg<AmberBunkerRequest>(2)
         }
+
+        responder(amber).sendRejection(
+            key = "localKey",
+            account = newTestAccount(CoroutineScope(SupervisorJob() + Dispatchers.Default)),
+            bunkerRequest = createAmberBunkerRequest(id = "stale-reject"),
+            appName = "TestApp",
+            rememberType = RememberType.ALWAYS,
+            signerType = SignerType.GET_PUBLIC_KEY,
+            kind = null,
+            onLoading = {},
+        )
+
+        coVerify(timeout = 5_000) {
+            AmberUtils.sendBunkerError(any(), any(), any(), any(), any(), any())
+        }
+        coVerify(exactly = 0) { daos.permissionWriteDao.insertApplicationWithPermissions(any()) }
+        coVerify(exactly = 0) { daos.permissionWriteDao.insertPermissions(any()) }
+        coVerify(exactly = 0) { daos.permissionWriteDao.insertPermissions2(any()) }
+        coVerify(exactly = 0) {
+            AmberUtils.acceptOrRejectPermission(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        }
+        assertEquals(1, errors.size)
     }
 
     @Test
     fun `approving a queued request for a deleted app sends an error and inserts nothing`() = runBlocking {
         val (amber, daos) = amberWithDao(getByKeyReturnsNull = true)
-
-        mockkObject(AmberUtils)
-        try {
-            val errors = mutableListOf<AmberBunkerRequest>()
-            coEvery {
-                AmberUtils.sendBunkerError(any(), any(), any(), any(), any(), any())
-            } answers {
-                errors += arg<AmberBunkerRequest>(2)
-            }
-
-            responder(amber).sendResult(
-                account = newTestAccount(CoroutineScope(SupervisorJob() + Dispatchers.Default)),
-                key = "localKey",
-                response = "sig",
-                bunkerRequest = createAmberBunkerRequest(id = "stale-approve"),
-                kind = null,
-                onLoading = {},
-                rememberType = RememberType.ALWAYS,
-            )
-
-            coVerify(timeout = 5_000) {
-                AmberUtils.sendBunkerError(any(), any(), any(), any(), any(), any())
-            }
-            coVerify(exactly = 0) { daos.permissionWriteDao.insertApplicationWithPermissions(any()) }
-            coVerify(exactly = 0) { daos.permissionWriteDao.insertPermissions(any()) }
-            assertEquals(1, errors.size)
-        } finally {
-            unmockkObject(AmberUtils)
+        val errors = mutableListOf<AmberBunkerRequest>()
+        coEvery {
+            AmberUtils.sendBunkerError(any(), any(), any(), any(), any(), any())
+        } answers {
+            errors += arg<AmberBunkerRequest>(2)
         }
+
+        responder(amber).sendResult(
+            account = newTestAccount(CoroutineScope(SupervisorJob() + Dispatchers.Default)),
+            key = "localKey",
+            response = "sig",
+            bunkerRequest = createAmberBunkerRequest(id = "stale-approve"),
+            kind = null,
+            onLoading = {},
+            rememberType = RememberType.ALWAYS,
+        )
+
+        coVerify(timeout = 5_000) {
+            AmberUtils.sendBunkerError(any(), any(), any(), any(), any(), any())
+        }
+        coVerify(exactly = 0) { daos.permissionWriteDao.insertApplicationWithPermissions(any()) }
+        coVerify(exactly = 0) { daos.permissionWriteDao.insertPermissions(any()) }
+        assertEquals(1, errors.size)
     }
 
     @Test
@@ -438,29 +446,24 @@ class BunkerRequestUtilsTest {
         val (amber, daos) = amberWithDao(getByKeyReturnsNull = false)
         coEvery { daos.applicationDao.getByKey(any()) } returns mockk<com.greenart7c3.nostrsigner.database.ApplicationWithPermissions>(relaxed = true)
 
-        mockkObject(AmberUtils, com.greenart7c3.nostrsigner.AmberLog)
-        try {
-            every { com.greenart7c3.nostrsigner.AmberLog.e(any(), any(), any()) } returns Unit
-            coEvery { AmberUtils.sendBunkerError(any(), any(), any(), any(), any(), any()) } returns Unit
-            coEvery {
-                AmberUtils.acceptOrRejectPermission(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
-            } throws IllegalStateException("boom")
+        every { AmberLog.e(any(), any(), any()) } returns Unit
+        coEvery { AmberUtils.sendBunkerError(any(), any(), any(), any(), any(), any()) } returns Unit
+        coEvery {
+            AmberUtils.acceptOrRejectPermission(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } throws IllegalStateException("boom")
 
-            responder(amber).sendRejection(
-                key = "localKey",
-                account = newTestAccount(CoroutineScope(SupervisorJob() + Dispatchers.Default)),
-                bunkerRequest = createAmberBunkerRequest(id = "failing-reject"),
-                appName = "TestApp",
-                rememberType = RememberType.ALWAYS,
-                signerType = SignerType.GET_PUBLIC_KEY,
-                kind = null,
-                onLoading = {},
-            )
+        responder(amber).sendRejection(
+            key = "localKey",
+            account = newTestAccount(CoroutineScope(SupervisorJob() + Dispatchers.Default)),
+            bunkerRequest = createAmberBunkerRequest(id = "failing-reject"),
+            appName = "TestApp",
+            rememberType = RememberType.ALWAYS,
+            signerType = SignerType.GET_PUBLIC_KEY,
+            kind = null,
+            onLoading = {},
+        )
 
-            coVerify(timeout = 5_000) { AmberUtils.sendBunkerError(any(), any(), any(), any(), any(), any()) }
-        } finally {
-            unmockkObject(AmberUtils, com.greenart7c3.nostrsigner.AmberLog)
-        }
+        coVerify(timeout = 5_000) { AmberUtils.sendBunkerError(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -475,31 +478,25 @@ class BunkerRequestUtilsTest {
         val (amber, daos) = amberWithDao(getByKeyReturnsNull = false)
         val liveApp = mockk<com.greenart7c3.nostrsigner.database.ApplicationWithPermissions>(relaxed = true)
         coEvery { daos.applicationDao.getByKey(any()) } returns liveApp
+        coEvery {
+            AmberUtils.sendBunkerError(any(), any(), any(), any(), any(), any())
+        } returns Unit
 
-        mockkObject(AmberUtils)
-        try {
-            coEvery {
-                AmberUtils.sendBunkerError(any(), any(), any(), any(), any(), any())
-            } returns Unit
+        responder(amber).sendRejection(
+            key = "localKey",
+            account = newTestAccount(CoroutineScope(SupervisorJob() + Dispatchers.Default)),
+            bunkerRequest = createAmberBunkerRequest(id = "live-reject"),
+            appName = "TestApp",
+            rememberType = RememberType.NEVER,
+            signerType = SignerType.GET_PUBLIC_KEY,
+            kind = null,
+            onLoading = {},
+        )
 
-            responder(amber).sendRejection(
-                key = "localKey",
-                account = newTestAccount(CoroutineScope(SupervisorJob() + Dispatchers.Default)),
-                bunkerRequest = createAmberBunkerRequest(id = "live-reject"),
-                appName = "TestApp",
-                rememberType = RememberType.NEVER,
-                signerType = SignerType.GET_PUBLIC_KEY,
-                kind = null,
-                onLoading = {},
-            )
-
-            coVerify(timeout = 5_000, atLeast = 1) { daos.permissionWriteDao.insertApplicationWithPermissions(any()) }
-            coVerify(timeout = 5_000, atLeast = 1) { AmberUtils.sendBunkerError(any(), any(), any(), any(), any(), any()) }
-            coVerify(exactly = 1) { daos.permissionWriteDao.insertApplicationWithPermissions(any()) }
-            coVerify(exactly = 1) { AmberUtils.sendBunkerError(any(), any(), any(), any(), any(), any()) }
-        } finally {
-            unmockkObject(AmberUtils)
-        }
+        coVerify(timeout = 5_000, atLeast = 1) { daos.permissionWriteDao.insertApplicationWithPermissions(any()) }
+        coVerify(timeout = 5_000, atLeast = 1) { AmberUtils.sendBunkerError(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { daos.permissionWriteDao.insertApplicationWithPermissions(any()) }
+        coVerify(exactly = 1) { AmberUtils.sendBunkerError(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -578,49 +575,42 @@ class BunkerRequestUtilsTest {
         every { relayClient.isSocksProxyAlive(any(), any()) } returns false
         every { relayClient.ensureConnected() } returns Unit
 
-        mockkObject(AmberLog, ToastManager)
-        mockkStatic("com.greenart7c3.nostrsigner.commonsui.StringsKt", "com.greenart7c3.nostrsigner.common.Nip46RepliesKt")
-        try {
-            every { AmberLog.d(any(), any<String>()) } returns Unit
-            every { ToastManager.toast(any(), any()) } returns Unit
-            every { getStringBlocking(any(), *anyVararg()) } returns ""
-            coEvery { publishNip46Reply(any(), any(), any(), any(), any(), any(), any()) } returns true
+        every { AmberLog.d(any(), any<String>()) } returns Unit
+        every { ToastManager.toast(any(), any()) } returns Unit
+        every { getStringBlocking(any(), *anyVararg()) } returns ""
+        coEvery { publishNip46Reply(any(), any(), any(), any(), any(), any(), any()) } returns true
 
-            val account = newTestAccount(CoroutineScope(SupervisorJob() + Dispatchers.Default))
-            val request = createAmberBunkerRequest(id = "lan-reply")
-            val response = BunkerResponse(id = "lan-reply", result = "pong", error = null)
+        val account = newTestAccount(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val request = createAmberBunkerRequest(id = "lan-reply")
+        val response = BunkerResponse(id = "lan-reply", result = "pong", error = null)
 
-            var lanDone: Boolean? = null
-            responder(amber).sendBunkerResponse(
-                account = account,
-                bunkerRequest = request,
-                bunkerResponse = response,
-                relays = listOf(NormalizedRelayUrl("ws://10.0.0.5:7777/")),
-                onLoading = {},
-                onDone = { lanDone = it },
-                attempts = 1,
-            )
-            assertEquals(true, lanDone)
-            verify(exactly = 0) { relayClient.isSocksProxyAlive(any(), any()) }
-            coVerify(exactly = 1) { publishNip46Reply(any(), any(), any(), any(), any(), any(), any()) }
+        var lanDone: Boolean? = null
+        responder(amber).sendBunkerResponse(
+            account = account,
+            bunkerRequest = request,
+            bunkerResponse = response,
+            relays = listOf(NormalizedRelayUrl("ws://10.0.0.5:7777/")),
+            onLoading = {},
+            onDone = { lanDone = it },
+            attempts = 1,
+        )
+        assertEquals(true, lanDone)
+        verify(exactly = 0) { relayClient.isSocksProxyAlive(any(), any()) }
+        coVerify(exactly = 1) { publishNip46Reply(any(), any(), any(), any(), any(), any(), any()) }
 
-            var publicDone: Boolean? = null
-            responder(amber).sendBunkerResponse(
-                account = account,
-                bunkerRequest = request,
-                bunkerResponse = response,
-                relays = listOf(NormalizedRelayUrl("wss://relay.example.com/")),
-                onLoading = {},
-                onDone = { publicDone = it },
-                attempts = 1,
-            )
-            assertEquals(false, publicDone)
-            verify(exactly = 1) { relayClient.isSocksProxyAlive("127.0.0.1", 9050) }
-            verify(exactly = 1) { ToastManager.toast(any(), any()) }
-        } finally {
-            unmockkStatic("com.greenart7c3.nostrsigner.commonsui.StringsKt", "com.greenart7c3.nostrsigner.common.Nip46RepliesKt")
-            unmockkObject(AmberLog, ToastManager)
-        }
+        var publicDone: Boolean? = null
+        responder(amber).sendBunkerResponse(
+            account = account,
+            bunkerRequest = request,
+            bunkerResponse = response,
+            relays = listOf(NormalizedRelayUrl("wss://relay.example.com/")),
+            onLoading = {},
+            onDone = { publicDone = it },
+            attempts = 1,
+        )
+        assertEquals(false, publicDone)
+        verify(exactly = 1) { relayClient.isSocksProxyAlive("127.0.0.1", 9050) }
+        verify(exactly = 1) { ToastManager.toast(any(), any()) }
     }
 
     @Test
@@ -632,26 +622,19 @@ class BunkerRequestUtilsTest {
         every { amber.settings } returns AmberSettings(privacyMode = true)
         every { amber.relayClient.ensureConnected() } returns Unit
 
-        mockkObject(AmberLog)
-        mockkStatic("com.greenart7c3.nostrsigner.common.Nip46RepliesKt")
-        try {
-            every { AmberLog.d(any(), any<String>()) } returns Unit
-            coEvery { publishNip46Reply(any(), any(), any(), any(), any(), any(), any()) } returns true
+        every { AmberLog.d(any(), any<String>()) } returns Unit
+        coEvery { publishNip46Reply(any(), any(), any(), any(), any(), any(), any()) } returns true
 
-            responder(amber).sendBunkerResponse(
-                account = newTestAccount(CoroutineScope(SupervisorJob() + Dispatchers.Default)),
-                bunkerRequest = createAmberBunkerRequest(id = "priv-reply"),
-                bunkerResponse = BunkerResponse(id = "priv-reply", result = "pong", error = null),
-                relays = listOf(NormalizedRelayUrl("wss://relay.example.com/")),
-                onLoading = {},
-                onDone = {},
-                attempts = 1,
-            )
+        responder(amber).sendBunkerResponse(
+            account = newTestAccount(CoroutineScope(SupervisorJob() + Dispatchers.Default)),
+            bunkerRequest = createAmberBunkerRequest(id = "priv-reply"),
+            bunkerResponse = BunkerResponse(id = "priv-reply", result = "pong", error = null),
+            relays = listOf(NormalizedRelayUrl("wss://relay.example.com/")),
+            onLoading = {},
+            onDone = {},
+            attempts = 1,
+        )
 
-            coVerify(exactly = 0) { logDao.insertLogIfEnabled(any()) }
-        } finally {
-            unmockkStatic("com.greenart7c3.nostrsigner.common.Nip46RepliesKt")
-            unmockkObject(AmberLog)
-        }
+        coVerify(exactly = 0) { logDao.insertLogIfEnabled(any()) }
     }
 }

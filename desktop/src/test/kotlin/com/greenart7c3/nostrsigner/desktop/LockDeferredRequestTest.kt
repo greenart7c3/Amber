@@ -13,9 +13,8 @@ import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.RelayUrlNormalizer
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.utils.TimeUtils
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertFalse
@@ -38,7 +37,7 @@ class LockDeferredRequestTest {
     }
 
     @Test
-    fun aDeferredRequestIsHandledWhenRedelivered() = runBlocking {
+    fun aDeferredRequestIsHandledWhenRedelivered(): Unit = runBlocking {
         val engine = AmberDesktop.engine
         val account = AccountManager.addAccount(KeyPair(), name = "deferred", signPolicy = 1)
         val clientKp = KeyPair()
@@ -53,17 +52,16 @@ class LockDeferredRequestTest {
         fun queued() = engine.pending.value.any { it.request.id == REQUEST_ID }
 
         engine.consume(event, relay)
-        withTimeout(20.seconds) { while (!queued()) delay(50.milliseconds) }
+        withTimeout(20.seconds) { engine.pending.first { list -> list.any { it.request.id == REQUEST_ID } } }
         engine.pending.value.filter { it.request.id == REQUEST_ID }.forEach { engine.removePending(it) }
 
         engine.consume(event, relay)
-        delay(500.milliseconds)
         assertFalse("a redelivery of an already seen request is ignored", queued())
 
         engine.deferUntilUnlock(event)
         assertTrue("since reaches back to a request the lock deferred", engine.computeSince() <= createdAt)
         engine.consume(event, relay)
-        withTimeout(20.seconds) { while (!queued()) delay(50.milliseconds) }
+        withTimeout(20.seconds) { engine.pending.first { list -> list.any { it.request.id == REQUEST_ID } } }
     }
 
     private companion object {

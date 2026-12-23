@@ -16,6 +16,8 @@ import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.nip01Core.relay.sockets.WebSocket
 import com.vitorpamplona.quartz.nip01Core.relay.sockets.WebSocketListener
 import com.vitorpamplona.quartz.nip01Core.relay.sockets.WebsocketBuilder
+import io.mockk.clearMocks
+import io.mockk.clearStaticMockk
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -45,26 +47,57 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.jetbrains.compose.resources.StringResource
-import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 class BunkerRelayProbeTest {
     private val testRelay = NormalizedRelayUrl("ws://10.0.0.5:7777/")
     private lateinit var context: Context
 
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun setUpMocks() {
+            mockkObject(AmberLog, ToastManager, LocalNetworkAccess)
+            mockkStatic(android.util.Log::class)
+            mockkStatic(
+                "com.greenart7c3.nostrsigner.MainThreadCheckerKt",
+                "com.greenart7c3.nostrsigner.commonsui.StringsKt",
+                "com.greenart7c3.nostrsigner.service.LocalNetworkAccessKt",
+            )
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun tearDownMocks() {
+            unmockkStatic(
+                "com.greenart7c3.nostrsigner.MainThreadCheckerKt",
+                "com.greenart7c3.nostrsigner.commonsui.StringsKt",
+                "com.greenart7c3.nostrsigner.service.LocalNetworkAccessKt",
+            )
+            unmockkStatic(android.util.Log::class)
+            unmockkObject(AmberLog, ToastManager, LocalNetworkAccess)
+        }
+    }
+
     @Before
     fun setUp() {
+        clearMocks(AmberLog, ToastManager, LocalNetworkAccess, answers = true, recordedCalls = true)
+        clearStaticMockk(
+            android.util.Log::class,
+            Class.forName("com.greenart7c3.nostrsigner.MainThreadCheckerKt").kotlin,
+            Class.forName("com.greenart7c3.nostrsigner.commonsui.StringsKt").kotlin,
+            Class.forName("com.greenart7c3.nostrsigner.service.LocalNetworkAccessKt").kotlin,
+        )
         context = mockk(relaxed = true)
-        mockkObject(AmberLog)
         every { AmberLog.d(any(), any<String>()) } returns Unit
         every { AmberLog.e(any(), any<String>()) } returns Unit
         every { AmberLog.e(any(), any<String>(), any()) } returns Unit
-        mockkStatic(android.util.Log::class)
-        mockkStatic("com.greenart7c3.nostrsigner.MainThreadCheckerKt")
         every { android.util.Log.d(any(), any()) } returns 0
         every { android.util.Log.e(any(), any()) } returns 0
         every { android.util.Log.e(any(), any(), any()) } returns 0
@@ -72,13 +105,6 @@ class BunkerRelayProbeTest {
         every { android.util.Log.w(any<String>(), any<String>(), any()) } returns 0
         every { android.util.Log.i(any(), any()) } returns 0
         every { checkNotInMainThread() } returns Unit
-    }
-
-    @After
-    fun tearDown() {
-        unmockkStatic("com.greenart7c3.nostrsigner.MainThreadCheckerKt")
-        unmockkStatic(android.util.Log::class)
-        unmockkObject(AmberLog)
     }
 
     private fun fakeBuilder(
@@ -294,8 +320,6 @@ class BunkerRelayProbeTest {
     fun onAddRelayDeduplicatesAcceptedOffer() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val acceptedCallback = AtomicReference<(() -> Unit)?>(null)
-        mockkObject(ToastManager)
-        mockkStatic("com.greenart7c3.nostrsigner.commonsui.StringsKt")
         try {
             every { getStringBlocking(any(), *anyVararg()) } returns ""
             every { ToastManager.toast(any(), any(), any(), any()) } answers {
@@ -334,8 +358,6 @@ class BunkerRelayProbeTest {
             assertEquals(1, doneCount.get())
         } finally {
             scope.cancel()
-            unmockkStatic("com.greenart7c3.nostrsigner.commonsui.StringsKt")
-            unmockkObject(ToastManager)
         }
     }
 
@@ -630,8 +652,6 @@ class BunkerRelayProbeTest {
     @Test
     fun onAddRelayPreservesInputFieldWhenLocalNetworkPermissionIsDenied() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        mockkStatic("com.greenart7c3.nostrsigner.service.LocalNetworkAccessKt")
-        mockkObject(LocalNetworkAccess)
         try {
             every { hasLocalNetworkPermission(any()) } returns false
             coEvery { LocalNetworkAccess.requestInteractive("10.0.0.5") } returns false
@@ -666,8 +686,6 @@ class BunkerRelayProbeTest {
             assertTrue(relays.isEmpty())
         } finally {
             scope.cancel()
-            unmockkObject(LocalNetworkAccess)
-            unmockkStatic("com.greenart7c3.nostrsigner.service.LocalNetworkAccessKt")
         }
     }
 }

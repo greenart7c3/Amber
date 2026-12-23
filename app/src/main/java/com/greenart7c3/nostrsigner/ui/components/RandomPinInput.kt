@@ -17,10 +17,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.ui.theme.AmberPreview
 import com.greenart7c3.nostrsigner.ui.theme.PreviewsLightDark
 
@@ -156,7 +154,7 @@ private fun PinDisplay(
             onClick = onToggleObscure,
         ) {
             Icon(
-                imageVector = if (obscureText) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                imageVector = if (obscureText) AmberIcons.Filled.Visibility else AmberIcons.Filled.VisibilityOff,
                 contentDescription = "Show/Hide",
             )
         }
@@ -186,7 +184,7 @@ private fun ColumnScope.PinKeypad(
 
         item {
             PinIconButton(
-                imageVector = Icons.AutoMirrored.Filled.Backspace,
+                imageVector = AmberIcons.AutoMirrored.Backspace,
                 contentDescription = "Erase",
                 onClick = onErase,
                 modifier = Modifier

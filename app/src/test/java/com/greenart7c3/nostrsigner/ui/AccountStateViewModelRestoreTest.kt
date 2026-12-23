@@ -14,6 +14,7 @@ import com.greenart7c3.nostrsigner.service.ApplicationBackup
 import com.greenart7c3.nostrsigner.service.ApplicationBackupRestore
 import com.greenart7c3.nostrsigner.service.RestoreResult
 import com.greenart7c3.nostrsigner.service.newTestAccount
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -29,24 +30,66 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountStateViewModelRestoreTest {
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun setUpClass() {
+            mockkObject(
+                BuildFlavorChecker,
+                LocalPreferences,
+                AccountStorage,
+                SavedAccounts,
+                AccountPreferences,
+                ApplicationBackup,
+                ApplicationBackupRestore,
+            )
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun tearDownClass() {
+            unmockkObject(
+                BuildFlavorChecker,
+                LocalPreferences,
+                AccountStorage,
+                SavedAccounts,
+                AccountPreferences,
+                ApplicationBackup,
+                ApplicationBackupRestore,
+            )
+        }
+    }
+
     private val callingThreadScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val amber = mockk<Amber>(relaxed = true)
 
     @Before
     fun setUp() {
         Dispatchers.setMain(Dispatchers.Unconfined)
-        mockkObject(BuildFlavorChecker)
+        clearMocks(
+            BuildFlavorChecker,
+            LocalPreferences,
+            AccountStorage,
+            SavedAccounts,
+            AccountPreferences,
+            ApplicationBackup,
+            ApplicationBackupRestore,
+            answers = true,
+            recordedCalls = true,
+            childMocks = false,
+        )
         every { BuildFlavorChecker.isOfflineFlavor() } returns false
 
-        mockkObject(LocalPreferences, AccountStorage, SavedAccounts, AccountPreferences)
         every { SavedAccounts.current(any()) } returns null
         every { SavedAccounts.all(any()) } returns emptyList()
         coEvery { AccountStorage.all(any()) } returns emptyList()
@@ -60,7 +103,6 @@ class AccountStateViewModelRestoreTest {
         every { amber.applicationIOScope } returns callingThreadScope
         every { amber.accountDatabases.daos(any()) } returns relaxedApplicationDaos(applicationDao = dao)
 
-        mockkObject(ApplicationBackup, ApplicationBackupRestore)
         coEvery { ApplicationBackup.resolveReadRelays(any(), any(), any()) } returns setOf(mockk())
         coEvery { ApplicationBackup.fetchLatestBackupEvent(any(), any(), any()) } returns null
     }
@@ -68,9 +110,6 @@ class AccountStateViewModelRestoreTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
-        unmockkObject(BuildFlavorChecker)
-        unmockkObject(LocalPreferences, AccountStorage, SavedAccounts, AccountPreferences)
-        unmockkObject(ApplicationBackup, ApplicationBackupRestore)
     }
 
     @Test

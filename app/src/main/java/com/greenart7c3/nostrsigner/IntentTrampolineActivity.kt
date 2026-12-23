@@ -100,6 +100,7 @@ class IntentTrampolineKeepAliveService : Service() {
 internal class IntentTrampolineWarmup(
     private val appContext: Context,
     private val scope: CoroutineScope,
+    private val rebindDelayMs: Long = REBIND_DELAY_MS,
 ) {
     private val lock = Any()
 
@@ -143,7 +144,7 @@ internal class IntentTrampolineWarmup(
     private fun scheduleRebindLocked() {
         if (rebindJob?.isActive == true) return
         rebindJob = scope.launch {
-            delay(REBIND_DELAY_MS)
+            delay(rebindDelayMs)
             synchronized(lock) {
                 rebindJob = null
                 if (connected) return@synchronized

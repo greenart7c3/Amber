@@ -146,7 +146,7 @@ fun EditPermission(
     }
 }
 
-private fun bunkerUriOf(
+internal fun bunkerUriOf(
     app: PermissionsApp,
     accountHex: String,
 ): String {
@@ -155,7 +155,7 @@ private fun bunkerUriOf(
     return "bunker://${app.localPubKey.ifEmpty { accountHex }}?$relays$secret"
 }
 
-private fun alwaysAllowed(added: List<Permission>): List<PermissionGrant> = added.map {
+internal fun alwaysAllowed(added: List<Permission>): List<PermissionGrant> = added.map {
     PermissionGrant(
         null,
         it.type.uppercase(),
@@ -374,7 +374,7 @@ fun PermissionRow(
     }
 }
 
-private fun permissionLabel(permission: PermissionGrant): String {
+internal fun permissionLabel(permission: PermissionGrant): String {
     val localPermission = Permission(permission.type.lowercase(), permission.kind)
     return if (permission.type == "SIGN_EVENT" || permission.type == "NIP") {
         getStringBlocking(Res.string.sign, localPermission.localizedBlocking())
@@ -383,7 +383,7 @@ private fun permissionLabel(permission: PermissionGrant): String {
     }
 }
 
-private fun actionOption(permission: PermissionGrant): Int = when {
+internal fun actionOption(permission: PermissionGrant): Int = when {
     permission.acceptable && permission.acceptUntil > 0 -> 0
     !permission.acceptable && permission.rejectUntil > 0 -> 1
     else -> 2

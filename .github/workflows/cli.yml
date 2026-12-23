@@ -76,14 +76,10 @@ jobs:
       - name: Create keystore.properties
         run: touch keystore.properties
 
-      # Unit tests plus the end-to-end ones (a local relay and a fake signer, no
-      # network, no Amber).
-      - name: Test (gradle)
-        run: ./gradlew :cli:ktlintCheck :cli:detektMain :cli:detektTest :cli:test --no-daemon
-
-      # jpackage app image + its archive: amber-cli-<version>-<os>-<arch>.
-      - name: Package (gradle)
-        run: ./gradlew :cli:packageCli --no-daemon
+      # Unit tests, static checks, plus jpackage app image + archive:
+      # amber-cli-<version>-<os>-<arch> in one warm Gradle invocation.
+      - name: Test and Package (gradle)
+        run: ./gradlew :cli:ktlintCheck :cli:detektMain :cli:detektTest :cli:test :cli:packageCli
 
       # Runs the packaged launcher, not java: it carries its own runtime.
       - name: Smoke test the archive

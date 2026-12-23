@@ -419,7 +419,7 @@ fun RestoreBackupDialog(
     )
 }
 
-private class BackupSelection(val applications: List<BackupApplication>) {
+internal class BackupSelection(val applications: List<BackupApplication>) {
     val checked = mutableStateListOf<Boolean>().apply { repeat(applications.size) { add(true) } }
 
     val hasSelection: Boolean get() = checked.any { it }

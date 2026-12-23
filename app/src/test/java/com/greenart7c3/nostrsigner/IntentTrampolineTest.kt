@@ -14,11 +14,12 @@ import io.mockk.mockkObject
 import io.mockk.slot
 import io.mockk.unmockkObject
 import io.mockk.verify
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -69,9 +70,13 @@ class IntentTrampolineTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val context = mockk<Context>(relaxed = true)
         val connectionSlot = slot<ServiceConnection>()
-        every { context.bindService(any(), capture(connectionSlot), Context.BIND_AUTO_CREATE) } returns true
+        val boundTwice = CountDownLatch(2)
+        every { context.bindService(any(), capture(connectionSlot), Context.BIND_AUTO_CREATE) } answers {
+            boundTwice.countDown()
+            true
+        }
 
-        val warmup = IntentTrampolineWarmup(context, scope)
+        val warmup = IntentTrampolineWarmup(context, scope, rebindDelayMs = 10L)
         try {
             warmup.ensureWarm()
             warmup.ensureWarm()
@@ -82,7 +87,7 @@ class IntentTrampolineTest {
             verify(exactly = 1) { context.bindService(any(), any(), Context.BIND_AUTO_CREATE) }
 
             connectionSlot.captured.onServiceDisconnected(null)
-            delay(700)
+            assertTrue(boundTwice.await(3, TimeUnit.SECONDS))
             verify(exactly = 1) { context.unbindService(connectionSlot.captured) }
             verify(exactly = 2) { context.bindService(any(), any(), Context.BIND_AUTO_CREATE) }
         } finally {

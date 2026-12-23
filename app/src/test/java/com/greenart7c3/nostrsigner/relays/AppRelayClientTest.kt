@@ -15,6 +15,7 @@ import com.greenart7c3.nostrsigner.okhttp.HttpClientManager
 import com.greenart7c3.nostrsigner.service.TorManager
 import com.vitorpamplona.quartz.nip01Core.relay.filters.Filter
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
+import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -30,13 +31,30 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 class AppRelayClientTest {
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun setUpClass() {
+            mockkObject(AmberLog, TorManager, HttpClientManager)
+            mockkStatic(ContextCompat::class, android.util.Log::class)
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun tearDownClass() {
+            unmockkStatic(ContextCompat::class, android.util.Log::class)
+            unmockkObject(AmberLog, TorManager, HttpClientManager)
+        }
+    }
     private val publicRelay = NormalizedRelayUrl("wss://relay.example.com/")
     private val localRelay = NormalizedRelayUrl("ws://127.0.0.1:7777/")
 
@@ -64,7 +82,7 @@ class AppRelayClientTest {
             override val themeMode = MutableStateFlow(ThemeMode.SYSTEM)
         }
 
-        mockkObject(AmberLog, TorManager, HttpClientManager)
+        clearMocks(AmberLog, TorManager, HttpClientManager, answers = true, recordedCalls = true, childMocks = false)
         every { AmberLog.d(any(), any()) } returns Unit
         every { AmberLog.d(any(), any(), any()) } returns Unit
         every { AmberLog.e(any(), any()) } returns Unit
@@ -74,7 +92,6 @@ class AppRelayClientTest {
         every { HttpClientManager.getHttpClient(any()) } returns mockk(relaxed = true)
         every { HttpClientManager.getLocalHttpClient() } returns mockk(relaxed = true)
 
-        mockkStatic(ContextCompat::class, android.util.Log::class)
         every { ContextCompat.checkSelfPermission(any(), any()) } returns PackageManager.PERMISSION_DENIED
         every { appContext.getSystemService(Context.NOTIFICATION_SERVICE) } returns mockk<NotificationManager>(relaxed = true)
         every { android.util.Log.d(any(), any()) } returns 0
@@ -89,8 +106,6 @@ class AppRelayClientTest {
         relayClient?.client?.close()
         scope.cancel()
         RelayHealthTracker.reset()
-        unmockkStatic(ContextCompat::class, android.util.Log::class)
-        unmockkObject(AmberLog, TorManager, HttpClientManager)
     }
 
     private fun buildClient(): AppRelayClient = AppRelayClient(

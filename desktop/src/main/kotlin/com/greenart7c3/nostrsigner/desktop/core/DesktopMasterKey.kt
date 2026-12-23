@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.withLock
 object DesktopMasterKey {
     private const val KEY_ALIAS = "AMBER_AES_KEY"
     internal val mutex = Mutex()
+    internal var osCredentialStoreFactory: () -> PasswordStore = ::OsCredentialStore
 
     private val keyStoreFile: File get() = File(AppDirs.dataDir, "amber.keystore")
     private val passwordFile: File get() = File(AppDirs.dataDir, "keystore.pass")
@@ -40,12 +41,12 @@ object DesktopMasterKey {
     internal fun removeUnprotectedCopies() {
         keyStoreFile.delete()
         FilePasswordStore(passwordFile).delete()
-        OsCredentialStore().delete()
+        osCredentialStoreFactory().delete()
     }
 
     internal fun cleanupUnprotectedCopiesIfWrapped() {
         if (!PassphraseLock.isEnabled()) return
-        if (keyStoreFile.exists() || passwordFile.exists() || OsCredentialStore().load() != null) {
+        if (keyStoreFile.exists() || passwordFile.exists() || osCredentialStoreFactory().load() != null) {
             AmberLogger.d("DesktopKeyStore", "Deleting unprotected key copies left behind by an interrupted passphrase setup")
             removeUnprotectedCopies()
         }
@@ -92,7 +93,7 @@ object DesktopMasterKey {
         cachedKey?.let { return it }
 
         val resolved = KeystorePassword.resolve(
-            osStore = OsCredentialStore(),
+            osStore = osCredentialStoreFactory(),
             fileStore = FilePasswordStore(passwordFile),
             keystoreExists = keyStoreFile.exists(),
             opens = ::canOpen,

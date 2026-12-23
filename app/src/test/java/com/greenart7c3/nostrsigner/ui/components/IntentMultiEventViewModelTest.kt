@@ -174,7 +174,8 @@ class IntentMultiEventViewModelTest {
 
         viewModel.confirm(listOf(approved), activity, { _, _ -> }, {})
 
-        verify(timeout = 5_000, exactly = 1) { showResponseErrorDialog(Res.string.response_too_large_for_intent, any()) }
+        verify(timeout = 5_000, atLeast = 1) { showResponseErrorDialog(Res.string.response_too_large_for_intent, any()) }
+        verify(exactly = 1) { showResponseErrorDialog(Res.string.response_too_large_for_intent, any()) }
         verify { activity.setResult(Activity.RESULT_CANCELED) }
         verify(exactly = 0) { activity.setResult(Activity.RESULT_OK, any()) }
         verify(exactly = 0) { activity.finishAndRemoveTask() }

@@ -27,12 +27,13 @@ rm -rf "$work"
 mkdir -p "$work"
 
 # The tarball is the app image plus install-desktop-entry.sh, which adds it to
-# the user's app launcher.
+# the user's app launcher. Compress in parallel with building the AppImage.
 tarroot="$work/tarball"
 mkdir -p "$tarroot"
 cp -a "$image" "$tarroot/Amber"
 install -m 755 "$here/install-desktop-entry.sh" "$tarroot/Amber/install-desktop-entry.sh"
-tar -C "$tarroot" -cJf "$out/Amber-$version-linux-x86_64.tar.xz" Amber
+XZ_OPT="${XZ_OPT:--T0}" tar -C "$tarroot" -cJf "$out/Amber-$version-linux-x86_64.tar.xz" Amber &
+tar_pid=$!
 
 appdir="$work/Amber.AppDir"
 mkdir -p "$appdir/usr/lib"
@@ -71,4 +72,5 @@ echo "$APPIMAGETOOL_SHA256  $tool" | sha256sum -c -
 chmod +x "$tool"
 ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --no-appstream "$appdir" "$out/Amber-$version-x86_64.AppImage"
 
+wait "$tar_pid"
 ls -l "$out"

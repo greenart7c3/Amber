@@ -18,8 +18,12 @@ import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,38 +65,36 @@ class BunkerSingleEventViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
-    fun `a connect with a secret loads the app saved under that secret`() {
+    fun `a connect with a secret loads the app saved under that secret`() = runBlocking {
         coEvery { dao.getBySecret("s3cret") } returns saved
         val request = connect(secret = "s3cret")
         val viewModel = viewModel()
 
         viewModel.load(request, "npub1")
 
-        coVerify(timeout = 5_000) { dao.getBySecret("s3cret") }
-        Thread.sleep(100)
-        assertSame(request, viewModel.loaded.value?.request)
-        assertEquals("Damus", viewModel.loaded.value?.application?.application?.name)
+        val loaded = withTimeout(5_000) { viewModel.loaded.first { it?.request === request } }!!
+        assertSame(request, loaded.request)
+        assertEquals("Damus", loaded.application?.application?.name)
+        coVerify(exactly = 1) { dao.getBySecret("s3cret") }
         coVerify(exactly = 0) { dao.getByKey(any()) }
     }
 
     @Test
-    fun `a later request reusing the JSON-RPC id is judged on the grants saved now, not on the first load`() {
+    fun `a later request reusing the JSON-RPC id is judged on the grants saved now, not on the first load`() = runBlocking {
         coEvery { dao.getByKey(clientKey) } returns saved
         val first = connect(isNostrConnectUri = false)
         val viewModel = viewModel()
         viewModel.load(first, "npub1")
-        coVerify(timeout = 5_000) { dao.getByKey(clientKey) }
-        Thread.sleep(100)
+        withTimeout(5_000) { viewModel.loaded.first { it?.request === first } }
 
         coEvery { dao.getByKey(clientKey) } returns null
         val second = connect(isNostrConnectUri = false)
         viewModel.load(second, "npub1")
 
-        coVerify(timeout = 5_000, atLeast = 2) { dao.getByKey(clientKey) }
+        val loaded = withTimeout(5_000) { viewModel.loaded.first { it?.request === second } }!!
         coVerify(exactly = 2) { dao.getByKey(clientKey) }
-        Thread.sleep(100)
-        assertSame(second, viewModel.loaded.value?.request)
-        assertNull(viewModel.loaded.value?.application)
+        assertSame(second, loaded.request)
+        assertNull(loaded.application)
     }
 
     @Test
@@ -109,16 +111,15 @@ class BunkerSingleEventViewModelTest {
     }
 
     @Test
-    fun `a nostrconnect URI reusing a saved key asks before replacing it`() {
+    fun `a nostrconnect URI reusing a saved key asks before replacing it`() = runBlocking {
         coEvery { dao.getByKey(clientKey) } returns saved
         val request = connect()
         val viewModel = viewModel()
 
         viewModel.approveConnect(BunkerSingleRequest(request, account, null), approval, onLoading = {})
 
-        coVerify(timeout = 5_000) { dao.getByKey(clientKey) }
-        Thread.sleep(100)
-        val prompt = viewModel.replacePrompt.value!!
+        val prompt = withTimeout(5_000) { viewModel.replacePrompt.filterNotNull().first() }
+        coVerify(exactly = 1) { dao.getByKey(clientKey) }
         assertEquals("Damus", prompt.existingName)
         assertFalse(prompt.canCreateNew)
         verify(exactly = 0) { responder.sendResult(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }

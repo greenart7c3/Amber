@@ -1,5 +1,8 @@
 package com.greenart7c3.nostrsigner.cli
 
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -218,6 +221,7 @@ internal object FreedesktopSecretService {
             return existing
         }
         runCatching { existing?.close() }
+        ensureUnixSocketExists(desired)
         val built = if (desired != null) {
             DBusConnectionBuilder.forAddress(desired).withShared(false).build()
         } else {
@@ -226,6 +230,59 @@ internal object FreedesktopSecretService {
         connection = built
         connectionAddress = desired
         return built
+    }
+
+    private fun ensureUnixSocketExists(address: String?) {
+        val effectiveAddress = address
+            ?: System.getProperty("DBUS_SESSION_BUS_ADDRESS")
+            ?: System.getenv("DBUS_SESSION_BUS_ADDRESS")
+            ?: return
+        val socketPath = unixSocketPathFromAddress(effectiveAddress) ?: return
+        if (!File(socketPath).exists()) {
+            throw IOException("D-Bus session socket does not exist: $socketPath")
+        }
+    }
+
+    private fun unixSocketPathFromAddress(address: String): String? {
+        if (address.contains(';')) return null
+        val colonIndex = address.indexOf(':')
+        if (colonIndex < 0) return null
+        if (!address.substring(0, colonIndex).trim().equals("unix", ignoreCase = true)) return null
+        val params = address.substring(colonIndex + 1).split(',')
+        if (params.any { it.substringBefore('=').trim().equals("abstract", ignoreCase = true) }) {
+            return null
+        }
+        val pathParam = params.firstOrNull {
+            it.substringBefore('=').trim().equals("path", ignoreCase = true)
+        } ?: return null
+        val rawPath = pathParam.substringAfter('=', "").trim()
+        if (rawPath.isEmpty()) return null
+        return decodeDbusPercentEncoding(rawPath)
+    }
+
+    private fun decodeDbusPercentEncoding(value: String): String {
+        if (!value.contains('%')) return value
+        val out = ByteArrayOutputStream(value.length)
+        var i = 0
+        while (i < value.length) {
+            if (value[i] == '%' && i + 2 < value.length) {
+                val hi = Character.digit(value[i + 1], 16)
+                val lo = Character.digit(value[i + 2], 16)
+                if (hi >= 0 && lo >= 0) {
+                    out.write((hi shl 4) or lo)
+                    i += 3
+                    continue
+                }
+            }
+            val ch = value[i]
+            if (ch.code < 0x80) {
+                out.write(ch.code)
+            } else {
+                out.write(ch.toString().toByteArray(Charsets.UTF_8))
+            }
+            i++
+        }
+        return out.toString(Charsets.UTF_8)
     }
 
     private fun defaultCollectionPath(serviceProxy: SecretServiceProxy): DBusPath {

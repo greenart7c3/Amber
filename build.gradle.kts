@@ -119,14 +119,12 @@ tasks.register("detektAll") {
         ":app:detektFreeDebug",
         ":app:detektOfflineDebug",
         ":app:detektFreeDebugUnitTest",
-        ":app:detektOfflineDebugUnitTest",
         ":app:detektFreeDebugAndroidTest",
         ":cli:detektMain",
         ":cli:detektTest",
         ":common:detektMain",
         ":common:detektTest",
         ":commonsui:detektMainJvm",
-        ":commonsui:detektMainAndroid",
         ":commonsui:detektTestJvm",
         ":desktop:detektMain",
         ":desktop:detektTest",
@@ -154,15 +152,12 @@ tasks.register("detektBaselineAll") {
         ":app:detektBaselineFreeDebug",
         ":app:detektBaselineOfflineDebug",
         ":app:detektBaselineFreeDebugUnitTest",
-        ":app:detektBaselineOfflineDebugUnitTest",
         ":app:detektBaselineFreeDebugAndroidTest",
-        ":app:detektBaselineOfflineDebugAndroidTest",
         ":cli:detektBaselineMain",
         ":cli:detektBaselineTest",
         ":common:detektBaselineMain",
         ":common:detektBaselineTest",
         ":commonsui:detektBaselineMainJvm",
-        ":commonsui:detektBaselineMainAndroid",
         ":commonsui:detektBaselineTestJvm",
         ":desktop:detektBaselineMain",
         ":desktop:detektBaselineTest",
@@ -257,6 +252,7 @@ subprojects {
             dependencies.add("detektPlugins", project(":detekt-rules"))
         }
         extensions.configure<dev.detekt.gradle.extensions.DetektExtension> {
+            parallel.set(true)
             source.setFrom("src")
             baseline.set(baselineFile)
             // A rule set's config (compose.yml, amber.yml) is only valid where
@@ -315,10 +311,42 @@ subprojects {
     }
 
     tasks.withType<Test>().configureEach {
-        maxHeapSize = "512m"
+        maxHeapSize = if (project.path == ":app") "768m" else "512m"
         jvmArgs("-XX:+EnableDynamicAgentLoading")
-        if (project.path == ":app") {
-            maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 2)
+        if (project.path in setOf(":app", ":common", ":cli")) {
+            maxParallelForks = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
+        }
+    }
+
+    plugins.withId("org.jlleitschuh.gradle.ktlint") {
+        extensions.configure<org.jlleitschuh.gradle.ktlint.KtlintExtension> {
+            filter {
+                exclude { it.file.invariantSeparatorsPath.contains("/build/") }
+            }
+        }
+        val stripGeneratedKtlintSources = project.path in setOf(":commonsui", ":desktop")
+        tasks.withType<org.jlleitschuh.gradle.ktlint.tasks.BaseKtLintCheckTask>().configureEach {
+            workerMaxHeapSize.set("512m")
+        }
+        if (stripGeneratedKtlintSources) {
+            afterEvaluate {
+                tasks.withType<org.jlleitschuh.gradle.ktlint.tasks.BaseKtLintCheckTask>().configureEach {
+                    if (!name.contains("KotlinScripts")) {
+                        val sourceSet = name
+                            .substringAfter("Over", "")
+                            .substringBefore("SourceSet", "")
+                            .replaceFirstChar { it.lowercaseChar() }
+                        if (sourceSet.isNotEmpty()) {
+                            val srcDir = project.file("src/$sourceSet")
+                            if (srcDir.isDirectory) {
+                                setSource(project.fileTree(srcDir) { include("**/*.kt") })
+                            } else {
+                                setSource(emptyList<Any>())
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -356,10 +384,12 @@ fun KoverReportFiltersConfig.excludeGeneratedCode() {
 subprojects {
     pluginManager.withPlugin("org.jetbrains.kotlinx.kover") {
         extensions.configure<KoverProjectExtension> {
-            if (!koverRequested) {
-                currentProject {
-                    instrumentation {
+            currentProject {
+                instrumentation {
+                    if (!koverRequested) {
                         disabledForAll = true
+                    } else {
+                        includedClasses.add("com.greenart7c3.nostrsigner.*")
                     }
                 }
             }

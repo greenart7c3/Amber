@@ -2,7 +2,6 @@ package com.greenart7c3.nostrsigner.ui.components
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
@@ -10,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.greenart7c3.nostrsigner.SavedAccounts
+import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.favorite_account
 import org.jetbrains.compose.resources.stringResource
@@ -29,7 +29,7 @@ fun FavoriteAccountButton(
         modifier = modifier,
     ) {
         Icon(
-            imageVector = if (isFavorite) Icons.Filled.Star else Icons.Filled.StarBorder,
+            imageVector = if (isFavorite) Icons.Filled.Star else AmberIcons.Filled.StarBorder,
             contentDescription = stringResource(Res.string.favorite_account),
             tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )

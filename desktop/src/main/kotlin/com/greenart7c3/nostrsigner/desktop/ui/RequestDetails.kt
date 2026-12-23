@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -38,6 +36,7 @@ import com.greenart7c3.nostrsigner.common.psbt.DecodedPsbt
 import com.greenart7c3.nostrsigner.common.psbt.DecodedPsbtOutput
 import com.greenart7c3.nostrsigner.common.psbt.PsbtDecoder
 import com.greenart7c3.nostrsigner.common.textOf
+import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.content
@@ -263,7 +262,7 @@ private fun ColumnScope.DetailSection(
                 Toaster.toast(getStringBlocking(Res.string.d_copied_clipboard))
             },
         ) {
-            Icon(Icons.Default.ContentCopy, contentDescription = stringResource(Res.string.copy).trim(), modifier = Modifier.size(18.dp))
+            Icon(AmberIcons.Filled.ContentCopy, contentDescription = stringResource(Res.string.copy).trim(), modifier = Modifier.size(18.dp))
         }
     }
     HorizontalDivider()

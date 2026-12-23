@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -39,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
+import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.mnemonic_12_words
 import com.greenart7c3.nostrsigner.commonsui.mnemonic_24_words
@@ -113,7 +112,7 @@ private fun WordCountRow(
         Spacer(Modifier.weight(1f))
         IconButton(onClick = onPaste) {
             Icon(
-                imageVector = Icons.Outlined.ContentPaste,
+                imageVector = AmberIcons.Outlined.ContentPaste,
                 contentDescription = stringResource(Res.string.paste_from_clipboard),
                 tint = MaterialTheme.colorScheme.primary,
             )

@@ -30,6 +30,7 @@ import com.greenart7c3.nostrsigner.routeBackStack
 import com.greenart7c3.nostrsigner.service.AutoSignNotificationDispatcher.sendAutoSignNotification
 import com.greenart7c3.nostrsigner.ui.navigation.Route
 import com.greenart7c3.nostrsigner.ui.navigation.externalRoute
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -49,16 +50,32 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AutoSignNotifierTest {
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun setUpClass() {
+            mockkObject(AmberLog, SavedAccounts)
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun tearDownClass() {
+            unmockkObject(AmberLog, SavedAccounts)
+        }
+    }
+
     private val context = mockk<Context>(relaxed = true)
     private val settingsStore = mockk<SettingsStore>()
     private val accountRepository = mockk<AccountRepository>()
@@ -70,7 +87,7 @@ class AutoSignNotifierTest {
     @Before
     fun setUp() {
         AutoSignNotificationDispatcher.resetForTest()
-        mockkObject(AmberLog, SavedAccounts)
+        clearMocks(AmberLog, SavedAccounts, answers = true, recordedCalls = true, childMocks = false)
         every { AmberLog.d(any(), any<String>()) } returns Unit
         every { AmberLog.e(any(), any(), any()) } returns Unit
         every { SavedAccounts.all(any()) } returns emptyList()
@@ -87,7 +104,6 @@ class AutoSignNotifierTest {
     @After
     fun tearDown() {
         AutoSignNotificationDispatcher.resetForTest()
-        unmockkObject(AmberLog, SavedAccounts)
     }
 
     private fun sampleContent(

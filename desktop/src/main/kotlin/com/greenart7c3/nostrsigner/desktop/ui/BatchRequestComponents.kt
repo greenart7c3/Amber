@@ -32,7 +32,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.greenart7c3.nostrsigner.common.nip44v3SignerTypes
+import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.approve
 import com.greenart7c3.nostrsigner.commonsui.batch_approve_all
@@ -569,7 +569,7 @@ private fun DesktopGroupHeaderRow(
                 Text(header.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 DesktopCountPill(header.approvedCount, header.totalCount, header.state)
                 if (header.collapsible) {
-                    Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp).rotate(rotation))
+                    Icon(AmberIcons.Filled.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp).rotate(rotation))
                 }
             }
             DesktopApproveDenyToggle(state = header.state, onApproveChange = onApproveChange)
@@ -586,7 +586,7 @@ private fun DesktopGroupHeaderRow(
             }
             DesktopApproveDenyToggle(state = header.state, onApproveChange = onApproveChange)
             if (header.collapsible) {
-                Icon(Icons.Default.ExpandMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp).rotate(rotation))
+                Icon(AmberIcons.Filled.ExpandMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp).rotate(rotation))
             }
         }
     }

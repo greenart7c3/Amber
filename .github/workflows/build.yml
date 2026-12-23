@@ -9,10 +9,254 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
 jobs:
+  ktlint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+          cache-cleanup: never
+
+      - name: Create keystore.properties
+        run: touch keystore.properties
+
+      - name: ktlint and unused code (gradle)
+        run: ./gradlew ktlintCheck :unusedCode
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+          cache-cleanup: never
+
+      - name: Create keystore.properties
+        run: touch keystore.properties
+
+      - name: Android Lint (gradle)
+        run: ./gradlew lint
+
+  detekt-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+          cache-cleanup: never
+
+      - name: Create keystore.properties
+        run: touch keystore.properties
+
+      - name: Android main Detekt (gradle)
+        run: ./gradlew :app:detektFreeDebug :app:detektOfflineDebug
+
+  detekt-android-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+          cache-cleanup: never
+
+      - name: Create keystore.properties
+        run: touch keystore.properties
+
+      - name: Android test Detekt (gradle)
+        run: ./gradlew :app:detektFreeDebugUnitTest :app:detektFreeDebugAndroidTest
+
+  detekt-desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+          cache-cleanup: never
+
+      - name: Create keystore.properties
+        run: touch keystore.properties
+
+      - name: Desktop and shared Detekt (gradle)
+        run: ./gradlew :common:detektMain :common:detektTest :commonsui:detektMainJvm :commonsui:detektTestJvm :desktop:detektMain :desktop:detektTest
+
+  detekt-cli-tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+          cache-cleanup: never
+
+      - name: Create keystore.properties
+        run: touch keystore.properties
+
+      - name: CLI and tools Detekt (gradle)
+        run: ./gradlew :cli:detektMain :cli:detektTest :architecture-tests:detektTest :unused-code:detektMain :unused-code:detektTest :detekt-rules:detektMain :detekt-rules:detektTest :fuzz-tests:detektTest
+
+  test-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+          cache-cleanup: never
+
+      - name: Create keystore.properties
+        run: touch keystore.properties
+
+      - name: Android Tests and Coverage (gradle)
+        run: ./gradlew :app:testFreeDebugUnitTest :app:koverXmlReport :app:koverVerify
+
+      - name: Upload Android coverage XML
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: kover-xml-android
+          path: app/build/reports/kover/report.xml
+
+      - name: Upload Test Results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Build Reports
+          path: app/build/reports
+
+  test-jvm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+          cache-cleanup: never
+
+      - name: Create keystore.properties
+        run: touch keystore.properties
+
+      - name: JVM Tests and Coverage (gradle)
+        run: ./gradlew :common:test :commonsui:jvmTest :cli:test :desktop:test :architecture-tests:test :unused-code:test :detekt-rules:test :fuzz-tests:test :common:koverXmlReport :commonsui:koverXmlReport :cli:koverXmlReport :desktop:koverXmlReport :common:koverVerify :commonsui:koverVerify :cli:koverVerify :desktop:koverVerify
+
+      - name: Upload JVM coverage XMLs
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: kover-xml-jvm
+          path: |
+            cli/build/reports/kover/report.xml
+            common/build/reports/kover/report.xml
+            commonsui/build/reports/kover/report.xml
+            desktop/build/reports/kover/report.xml
+
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -37,72 +281,61 @@ jobs:
       - name: Create keystore.properties
         run: touch keystore.properties
 
-      - name: Linter (gradle)
-        run: ./gradlew ktlintCheck detektAll --no-daemon
-
-      - name: Android Lint (gradle)
-        run: ./gradlew lint --no-daemon
-
-      - name: Test (gradle)
-        run: ./gradlew test -PenableKover=true --no-daemon
-
-      - name: Coverage (gradle)
-        run: ./gradlew koverXmlReport koverHtmlReport :app:koverXmlReport :cli:koverXmlReport :common:koverXmlReport :commonsui:koverXmlReport :desktop:koverXmlReport :app:koverVerify :cli:koverVerify :common:koverVerify :commonsui:koverVerify :desktop:koverVerify --no-daemon
-
-      - name: Upload coverage
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: Coverage report
-          path: build/reports/kover
-
       # Populate release-only (compose-group-mapping, R8, etc.), desktop, CLI,
       # and fuzz configurations into modules-2 on master so read-only Linux jobs
       # (benchmark-apk, create-release, unsigned-release, desktop, cli) do not
       # hit Maven Central on every run.
       - name: Warm Linux dependency cache (gradle)
         if: github.ref_name == github.event.repository.default_branch
-        run: ./gradlew warmCiDependencyCache --no-daemon --no-configuration-cache --init-script .github/gradle/ci-warm-dependencies.init.gradle
+        run: ./gradlew warmCiDependencyCache --no-configuration-cache --init-script .github/gradle/ci-warm-dependencies.init.gradle
 
-      # Serialize debug APK packaging: parallel ApkFlinger + apksig tasks across
-      # 4 flavors x 5 ABI splits can deadlock ForkJoinPool.commonPool() on 4-core runners.
-      - name: Build APK (gradle)
+      - name: Build Free Debug APK (gradle)
         env:
           IS_DEFAULT_BRANCH: ${{ github.ref_name == github.event.repository.default_branch }}
         run: |
           if [ "$IS_DEFAULT_BRANCH" = "true" ]; then
-            ./gradlew assembleDebug --no-daemon --max-workers=1 --init-script .github/gradle/ci-cache-retention.init.gradle
+            ./gradlew assembleFreeDebug --init-script .github/gradle/ci-cache-retention.init.gradle
           else
-            ./gradlew assembleDebug --no-daemon --max-workers=1
+            ./gradlew assembleFreeDebug
           fi
 
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Debug APK
-          path: app/build/outputs/apk/free/debug/app-free-universal-debug.apk
+          path: app/build/outputs/apk/free/debug/app-free-debug.apk
 
-      - name: Upload Test Results
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+  build-offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          name: Build Reports
-          path: app/build/reports
+          persist-credentials: false
 
-      - name: Coverage badges
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-        run: bash .github/scripts/coverage-badges.sh build/coverage-badges
-
-      - name: Upload coverage badges
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          name: coverage-badges
-          path: build/coverage-badges
+          distribution: 'temurin'
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+          cache-cleanup: never
+
+      - name: Create keystore.properties
+        run: touch keystore.properties
+
+      - name: Build Offline Debug APK (gradle)
+        run: ./gradlew assembleOfflineDebug
 
   # The README's coverage badges read the JSON files on the coverage-badges branch (shields.io endpoint badges).
   # The branch holds a single commit, replaced on every master push; master itself is never written to.
   publish-coverage:
-    needs: build
+    needs: [test-android, test-jvm]
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -113,13 +346,25 @@ jobs:
       cancel-in-progress: true
 
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: coverage-badges
-          path: coverage-badges
+          name: kover-xml-android
+          path: app/build/reports/kover
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: kover-xml-jvm
+          path: .
+
+      - name: Coverage badges
+        run: bash .github/scripts/coverage-badges.sh build/coverage-badges
 
       - name: Push coverage badges
-        working-directory: coverage-badges
+        working-directory: build/coverage-badges
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}

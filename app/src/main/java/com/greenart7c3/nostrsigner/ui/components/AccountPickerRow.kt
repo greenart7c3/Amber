@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.greenart7c3.nostrsigner.SavedAccounts
+import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.select_account
 import com.greenart7c3.nostrsigner.commonsui.switch_account
@@ -170,7 +170,7 @@ private fun SwitchAccountPill(modifier: Modifier = Modifier) {
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.CompareArrows,
+            imageVector = AmberIcons.AutoMirrored.CompareArrows,
             contentDescription = null,
             tint = pillContent,
             modifier = Modifier.size(14.dp),

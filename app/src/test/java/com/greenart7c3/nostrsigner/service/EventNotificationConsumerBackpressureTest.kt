@@ -30,6 +30,9 @@ import com.vitorpamplona.quartz.nip01Core.tags.people.taggedUsers
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerResponse
 import com.vitorpamplona.quartz.nip46RemoteSigner.NostrConnectEvent
 import com.vitorpamplona.quartz.utils.TimeUtils
+import io.mockk.clearConstructorMockk
+import io.mockk.clearMocks
+import io.mockk.clearStaticMockk
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -51,9 +54,11 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 class EventNotificationConsumerBackpressureTest {
@@ -65,11 +70,40 @@ class EventNotificationConsumerBackpressureTest {
     private lateinit var dao: ApplicationDao
     private lateinit var notificationCache: LruCache<String, Long>
 
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun setUpMocks() {
+            mockkStatic("com.vitorpamplona.quartz.nip01Core.crypto.EventExtKt")
+            mockkStatic("com.vitorpamplona.quartz.nip01Core.tags.people.EventExtKt")
+            mockkStatic("com.vitorpamplona.quartz.nip40Expiration.EventExtKt")
+            mockkStatic(Uri::class)
+            mockkConstructor(MatrixCursor::class)
+            mockkObject(AmberLog, LocalPreferences, AccountStorage, NotificationUtils)
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun tearDownMocks() {
+            unmockkConstructor(MatrixCursor::class)
+            unmockkStatic(Uri::class)
+            unmockkObject(NotificationUtils, AmberLog, LocalPreferences, AccountStorage)
+            unmockkStatic("com.vitorpamplona.quartz.nip01Core.crypto.EventExtKt")
+            unmockkStatic("com.vitorpamplona.quartz.nip01Core.tags.people.EventExtKt")
+            unmockkStatic("com.vitorpamplona.quartz.nip40Expiration.EventExtKt")
+        }
+    }
+
     @Before
     fun setUp() {
-        mockkStatic("com.vitorpamplona.quartz.nip01Core.crypto.EventExtKt")
-        mockkStatic("com.vitorpamplona.quartz.nip01Core.tags.people.EventExtKt")
-        mockkStatic("com.vitorpamplona.quartz.nip40Expiration.EventExtKt")
+        clearStaticMockk(
+            Class.forName("com.vitorpamplona.quartz.nip01Core.crypto.EventExtKt").kotlin,
+            Class.forName("com.vitorpamplona.quartz.nip01Core.tags.people.EventExtKt").kotlin,
+            Class.forName("com.vitorpamplona.quartz.nip40Expiration.EventExtKt").kotlin,
+            Uri::class,
+        )
+        clearConstructorMockk(MatrixCursor::class)
+        clearMocks(AmberLog, LocalPreferences, AccountStorage, NotificationUtils, answers = true, recordedCalls = true)
 
         bunkerEventDao = mockk(relaxed = true)
         coEvery { bunkerEventDao.insert(any()) } returns 1L
@@ -99,7 +133,6 @@ class EventNotificationConsumerBackpressureTest {
             ) { null },
         )
 
-        mockkObject(AmberLog, LocalPreferences, AccountStorage, NotificationUtils)
         every { AmberLog.d(any(), any<String>()) } returns Unit
         every { AmberLog.d(any(), any(), any()) } returns Unit
         every { AmberLog.w(any(), any<String>()) } returns Unit
@@ -126,10 +159,6 @@ class EventNotificationConsumerBackpressureTest {
 
     @After
     fun tearDown() {
-        unmockkObject(NotificationUtils, AmberLog, LocalPreferences, AccountStorage)
-        unmockkStatic("com.vitorpamplona.quartz.nip01Core.crypto.EventExtKt")
-        unmockkStatic("com.vitorpamplona.quartz.nip01Core.tags.people.EventExtKt")
-        unmockkStatic("com.vitorpamplona.quartz.nip40Expiration.EventExtKt")
         scope.cancel()
     }
 
@@ -175,8 +204,6 @@ class EventNotificationConsumerBackpressureTest {
     )
 
     private suspend fun withMockedSignEventCursor(block: suspend () -> Unit) {
-        mockkStatic(Uri::class)
-        mockkConstructor(MatrixCursor::class)
         try {
             every { Uri.parse(any()) } answers {
                 val raw = firstArg<String>()
@@ -195,8 +222,8 @@ class EventNotificationConsumerBackpressureTest {
             every { anyConstructed<MatrixCursor>().close() } returns Unit
             block()
         } finally {
-            unmockkConstructor(MatrixCursor::class)
-            unmockkStatic(Uri::class)
+            clearConstructorMockk(MatrixCursor::class)
+            clearStaticMockk(Uri::class)
         }
     }
 

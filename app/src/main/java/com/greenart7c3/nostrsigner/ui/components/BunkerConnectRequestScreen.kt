@@ -137,7 +137,7 @@ fun BunkerConnectRequestScreen(
 }
 
 @Stable
-private class ConnectRequestState(
+internal class ConnectRequestState(
     bunkerRequest: AmberBunkerRequest,
     account: Account,
     permissions: ImmutableList<Permission>?,

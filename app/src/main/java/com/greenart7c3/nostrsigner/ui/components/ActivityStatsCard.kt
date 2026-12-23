@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -39,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.filter_accepted
 import com.greenart7c3.nostrsigner.commonsui.filter_rejected
@@ -94,7 +93,7 @@ fun ActivityStatsCard(
                 fontWeight = FontWeight.Bold,
             )
             Icon(
-                imageVector = Icons.Default.ExpandMore,
+                imageVector = AmberIcons.Filled.ExpandMore,
                 contentDescription = null,
                 modifier = Modifier.rotate(chevronRotation),
             )

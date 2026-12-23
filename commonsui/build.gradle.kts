@@ -40,6 +40,9 @@ kotlin {
         commonMain.dependencies {
             api(libs.compose.multiplatform.resources)
             implementation(libs.compose.multiplatform.runtime)
+            implementation(libs.compose.multiplatform.ui)
+            implementation(libs.compose.multiplatform.ui.graphics)
+            implementation(libs.compose.multiplatform.ui.unit)
             // runBlocking in getStringBlocking.
             implementation(libs.kotlinx.coroutines.core)
             // Permission's JSON form.
@@ -55,6 +58,17 @@ compose.resources {
     publicResClass = true
     packageOfResClass = "com.greenart7c3.nostrsigner.commonsui"
     generateResClass = always
+}
+
+configurations.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "androidx.savedstate" && requested.version == "1.3.3") {
+            useVersion("1.5.0")
+        }
+        if (requested.group == "androidx.core" && requested.name == "core-ktx" && requested.version == "1.13.1") {
+            useVersion(libs.versions.coreKtx.get())
+        }
+    }
 }
 
 kover {

@@ -20,6 +20,8 @@ import com.greenart7c3.nostrsigner.service.NativeAppMetadataCapture
 import com.greenart7c3.nostrsigner.service.RemoteBunkerException
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.utils.TimeUtils
+import io.mockk.clearConstructorMockk
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -29,13 +31,16 @@ import io.mockk.mockkObject
 import io.mockk.unmockkConstructor
 import io.mockk.unmockkObject
 import io.mockk.verify
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 class SignerProviderQueryTest {
@@ -55,11 +60,27 @@ class SignerProviderQueryTest {
         private val HEX = "ab".repeat(32)
 
         private fun relayAuthJson(relayUrl: String) = """{"kind":22242,"tags":[["relay","$relayUrl"]],"content":""}"""
+
+        @JvmStatic
+        @BeforeClass
+        fun setUpMocks() {
+            mockkObject(AmberLog, LocalPreferences, AccountStorage, SavedAccounts, AccountPreferences, AmberUtils, NativeAppMetadataCapture)
+            mockkConstructor(MatrixCursor::class)
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun tearDownMocks() {
+            unmockkConstructor(MatrixCursor::class)
+            unmockkObject(AmberLog, LocalPreferences, AccountStorage, SavedAccounts, AccountPreferences, AmberUtils, NativeAppMetadataCapture)
+        }
     }
 
     @Before
     fun setUp() {
-        mockkObject(AmberLog)
+        clearMocks(AmberLog, LocalPreferences, AccountStorage, SavedAccounts, AccountPreferences, AmberUtils, NativeAppMetadataCapture, answers = true, recordedCalls = true)
+        clearConstructorMockk(MatrixCursor::class)
+        every { context.filesDir } returns File(System.getProperty("java.io.tmpdir") ?: "/tmp")
         every { AmberLog.d(any(), any<String>()) } returns Unit
         every { AmberLog.d(any(), any(), any()) } returns Unit
 
@@ -80,15 +101,13 @@ class SignerProviderQueryTest {
         every { account.hexKey } returns HEX
         every { account.isProxy } returns false
 
-        mockkObject(LocalPreferences, AccountStorage, SavedAccounts, AccountPreferences)
         every { AccountStorage.loadSync(any(), any()) } returns account
         every { SavedAccounts.all(any()) } returns emptyList()
     }
 
     @After
     fun tearDown() {
-        unmockkObject(LocalPreferences, AccountStorage, SavedAccounts, AccountPreferences)
-        unmockkObject(AmberLog)
+        NativeAppMetadataCapture.clear()
     }
 
     private fun signEventUri(): Uri {
@@ -214,34 +233,26 @@ class SignerProviderQueryTest {
     )
 
     private fun stubOnlyDecryptGrants(vararg rows: ApplicationPermissionsEntity) {
+        clearMocks(AmberUtils, answers = true, recordedCalls = true)
         every { amber.accountDatabases.getLogDatabase(any()) } returns mockk(relaxed = true)
         every { dao.getSignPolicy(REQUESTER) } returns null
         every { dao.getPermission(REQUESTER, any<String>()) } answers { rows.firstOrNull { it.type == secondArg<String>() } }
         every { dao.getPermission(REQUESTER, any<String>(), any<Int>()) } returns null
-        mockkObject(AmberUtils)
         coEvery { AmberUtils.encryptOrDecryptData(any(), any(), any(), any(), any(), any()) } returns "plaintext"
     }
 
     @Test
     fun `a caller holding only rejections is answered without decrypting`() {
         stubOnlyDecryptGrants(decryptRow("DECRYPT_EVENT", accept = false))
-        try {
-            assertNull(queryDecrypt())
-            coVerify(exactly = 0) { AmberUtils.encryptOrDecryptData(any(), any(), any(), any(), any(), any()) }
-        } finally {
-            unmockkObject(AmberUtils)
-        }
+        assertNull(queryDecrypt())
+        coVerify(exactly = 0) { AmberUtils.encryptOrDecryptData(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
     fun `a caller with an accepting grant still gets its request decrypted`() {
         stubOnlyDecryptGrants(decryptRow("DECRYPT_CLEAR_TEXT", accept = true))
-        try {
-            queryDecrypt()
-            coVerify(exactly = 1) { AmberUtils.encryptOrDecryptData("ciphertext", SignerType.NIP44_DECRYPT, any(), any(), any(), any()) }
-        } finally {
-            unmockkObject(AmberUtils)
-        }
+        queryDecrypt()
+        coVerify(exactly = 1) { AmberUtils.encryptOrDecryptData("ciphertext", SignerType.NIP44_DECRYPT, any(), any(), any(), any()) }
     }
 
     @Test
@@ -253,24 +264,16 @@ class SignerProviderQueryTest {
             if (grant.kind != null) {
                 every { dao.getPermission(REQUESTER, "NIP", 44) } returns grant
             }
-            try {
-                queryDecrypt()
-                coVerify(exactly = 1) { AmberUtils.encryptOrDecryptData("ciphertext", SignerType.NIP44_DECRYPT, any(), any(), any(), any()) }
-            } finally {
-                unmockkObject(AmberUtils)
-            }
+            queryDecrypt()
+            coVerify(exactly = 1) { AmberUtils.encryptOrDecryptData("ciphertext", SignerType.NIP44_DECRYPT, any(), any(), any(), any()) }
         }
     }
 
     @Test
     fun `a caller without any decrypt grant is answered without decrypting`() {
         stubOnlyDecryptGrants()
-        try {
-            assertNull(queryDecrypt())
-            coVerify(exactly = 0) { AmberUtils.encryptOrDecryptData(any(), any(), any(), any(), any(), any()) }
-        } finally {
-            unmockkObject(AmberUtils)
-        }
+        assertNull(queryDecrypt())
+        coVerify(exactly = 0) { AmberUtils.encryptOrDecryptData(any(), any(), any(), any(), any(), any()) }
     }
 
     private fun queryV3Decrypt(kind: Int) = SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope).query(
@@ -282,45 +285,36 @@ class SignerProviderQueryTest {
     )
 
     private fun stubRememberedV3DecryptGrantForKind30000() {
+        clearMocks(AmberUtils, answers = true, recordedCalls = true)
         val grant = decryptRow("NIP44_V3_DECRYPT", accept = true).copy(kind = 30_000)
         every { amber.accountDatabases.getLogDatabase(any()) } returns mockk(relaxed = true)
         every { dao.getSignPolicy(REQUESTER) } returns null
         every { dao.getPermission(REQUESTER, any<String>()) } answers { grant.takeIf { it.type == secondArg<String>() } }
         every { dao.getPermission(REQUESTER, any<String>(), any<Int>()) } answers { grant.takeIf { it.type == secondArg<String>() && it.kind == thirdArg<Int>() } }
         every { dao.getPermissionAllKinds(REQUESTER, any()) } returns null
-        mockkObject(AmberUtils)
         coEvery { AmberUtils.encryptOrDecryptData(any(), any(), any(), any(), any(), any()) } returns "plaintext"
     }
 
     @Test
     fun `a v3 grant for one kind does not let another kind be decrypted`() {
         stubRememberedV3DecryptGrantForKind30000()
-        try {
-            assertNull(queryV3Decrypt(kind = 1))
-            coVerify(exactly = 0) { AmberUtils.encryptOrDecryptData(any(), any(), any(), any(), any(), any()) }
-        } finally {
-            unmockkObject(AmberUtils)
-        }
+        assertNull(queryV3Decrypt(kind = 1))
+        coVerify(exactly = 0) { AmberUtils.encryptOrDecryptData(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
     fun `a v3 grant still decrypts its own kind`() {
         stubRememberedV3DecryptGrantForKind30000()
-        try {
-            queryV3Decrypt(kind = 30_000)
-            coVerify(exactly = 1) { AmberUtils.encryptOrDecryptData(any(), SignerType.NIP44_V3_DECRYPT, any(), any(), 30_000, "scope") }
-        } finally {
-            unmockkObject(AmberUtils)
-        }
+        queryV3Decrypt(kind = 30_000)
+        coVerify(exactly = 1) { AmberUtils.encryptOrDecryptData(any(), SignerType.NIP44_V3_DECRYPT, any(), any(), 30_000, "scope") }
     }
 
     private inline fun withMockedMatrixCursor(block: () -> Unit) {
-        mockkConstructor(MatrixCursor::class)
         every { anyConstructed<MatrixCursor>().addRow(any<Array<Any>>()) } returns Unit
         try {
             block()
         } finally {
-            unmockkConstructor(MatrixCursor::class)
+            clearConstructorMockk(MatrixCursor::class)
         }
     }
 
@@ -346,59 +340,47 @@ class SignerProviderQueryTest {
     fun `proxy account decrypts via content provider without looking up permissions`() = withMockedMatrixCursor {
         every { account.isProxy } returns true
         every { amber.accountDatabases.getLogDatabase(any()) } returns mockk(relaxed = true)
-        mockkObject(AmberUtils)
         coEvery { AmberUtils.encryptOrDecryptData(any(), any(), any(), any(), any(), any()) } returns "plaintext"
-        try {
-            val cursor = queryDecrypt()
 
-            assertNotNull(cursor)
-            coVerify(exactly = 1) { AmberUtils.encryptOrDecryptData("ciphertext", SignerType.NIP44_DECRYPT, account, "cd".repeat(32), null, "") }
-            verify(exactly = 0) { dao.getSignPolicy(any()) }
-            verify(exactly = 0) { dao.getPermission(any(), any<String>()) }
-            verify(exactly = 0) { dao.getPermission(any(), any<String>(), any<Int>()) }
-        } finally {
-            unmockkObject(AmberUtils)
-        }
+        val cursor = queryDecrypt()
+
+        assertNotNull(cursor)
+        coVerify(exactly = 1) { AmberUtils.encryptOrDecryptData("ciphertext", SignerType.NIP44_DECRYPT, account, "cd".repeat(32), null, "") }
+        verify(exactly = 0) { dao.getSignPolicy(any()) }
+        verify(exactly = 0) { dao.getPermission(any(), any<String>()) }
+        verify(exactly = 0) { dao.getPermission(any(), any<String>(), any<Int>()) }
     }
 
     @Test
     fun `proxy account encrypts via content provider without looking up permissions`() = withMockedMatrixCursor {
         every { account.isProxy } returns true
         every { amber.accountDatabases.getLogDatabase(any()) } returns mockk(relaxed = true)
-        mockkObject(AmberUtils)
         coEvery { AmberUtils.encryptOrDecryptData(any(), any(), any(), any(), any(), any()) } returns "ciphertext"
-        try {
-            val cursor = SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope).query(
-                context = context,
-                requesterId = REQUESTER,
-                callerPackageName = null,
-                operationUri = providerUri("NIP44_ENCRYPT"),
-                arguments = arrayOf("plaintext", "cd".repeat(32), NPUB),
-            )
 
-            assertNotNull(cursor)
-            coVerify(exactly = 1) { AmberUtils.encryptOrDecryptData("plaintext", SignerType.NIP44_ENCRYPT, account, "cd".repeat(32), null, "") }
-            verify(exactly = 0) { dao.getSignPolicy(any()) }
-            verify(exactly = 0) { dao.getPermission(any(), any<String>()) }
-        } finally {
-            unmockkObject(AmberUtils)
-        }
+        val cursor = SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope).query(
+            context = context,
+            requesterId = REQUESTER,
+            callerPackageName = null,
+            operationUri = providerUri("NIP44_ENCRYPT"),
+            arguments = arrayOf("plaintext", "cd".repeat(32), NPUB),
+        )
+
+        assertNotNull(cursor)
+        coVerify(exactly = 1) { AmberUtils.encryptOrDecryptData("plaintext", SignerType.NIP44_ENCRYPT, account, "cd".repeat(32), null, "") }
+        verify(exactly = 0) { dao.getSignPolicy(any()) }
+        verify(exactly = 0) { dao.getPermission(any(), any<String>()) }
     }
 
     @Test
     fun `proxy account rejects v3 crypto via content provider without looking up permissions`() = withMockedMatrixCursor {
         every { account.isProxy } returns true
-        mockkObject(AmberUtils)
-        try {
-            val cursor = queryV3Decrypt(kind = 30_000)
 
-            assertNotNull(cursor)
-            coVerify(exactly = 0) { AmberUtils.encryptOrDecryptData(any(), any(), any(), any(), any(), any()) }
-            verify(exactly = 0) { dao.getSignPolicy(any()) }
-            verify(exactly = 0) { dao.getPermission(any(), any<String>()) }
-        } finally {
-            unmockkObject(AmberUtils)
-        }
+        val cursor = queryV3Decrypt(kind = 30_000)
+
+        assertNotNull(cursor)
+        coVerify(exactly = 0) { AmberUtils.encryptOrDecryptData(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { dao.getSignPolicy(any()) }
+        verify(exactly = 0) { dao.getPermission(any(), any<String>()) }
     }
 
     @Test
@@ -542,28 +524,23 @@ class SignerProviderQueryTest {
                 recorded += request
             }
         }
-        mockkObject(AmberUtils)
-        try {
-            coEvery { AmberUtils.encryptOrDecryptData(any(), any(), any(), any(), any(), any()) } returns "ok"
-            val query = SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope, notifier)
+        coEvery { AmberUtils.encryptOrDecryptData(any(), any(), any(), any(), any(), any()) } returns "ok"
+        val query = SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope, notifier)
 
-            assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("NIP44_ENCRYPT"), arrayOf("plain", HEX, NPUB)))
-            assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("NIP44_DECRYPT"), arrayOf("cipher", HEX, NPUB)))
-            assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("NIP44_V3_ENCRYPT"), arrayOf("plain", HEX, NPUB, "30078", "scope")))
-            assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("NIP44_V3_DECRYPT"), arrayOf("cipher", HEX, NPUB, "30078", "scope")))
+        assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("NIP44_ENCRYPT"), arrayOf("plain", HEX, NPUB)))
+        assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("NIP44_DECRYPT"), arrayOf("cipher", HEX, NPUB)))
+        assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("NIP44_V3_ENCRYPT"), arrayOf("plain", HEX, NPUB, "30078", "scope")))
+        assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("NIP44_V3_DECRYPT"), arrayOf("cipher", HEX, NPUB, "30078", "scope")))
 
-            assertEquals(
-                listOf(
-                    SignerType.NIP44_ENCRYPT to null,
-                    SignerType.NIP44_DECRYPT to null,
-                    SignerType.NIP44_V3_ENCRYPT to 30078,
-                    SignerType.NIP44_V3_DECRYPT to 30078,
-                ),
-                recorded.map { it.type to it.kind },
-            )
-        } finally {
-            unmockkObject(AmberUtils)
-        }
+        assertEquals(
+            listOf(
+                SignerType.NIP44_ENCRYPT to null,
+                SignerType.NIP44_DECRYPT to null,
+                SignerType.NIP44_V3_ENCRYPT to 30078,
+                SignerType.NIP44_V3_DECRYPT to 30078,
+            ),
+            recorded.map { it.type to it.kind },
+        )
     }
 
     @Test
@@ -590,20 +567,15 @@ class SignerProviderQueryTest {
                 recorded += request
             }
         }
-        mockkObject(AmberUtils)
-        try {
-            coEvery { AmberUtils.encryptOrDecryptData(any(), any(), any(), any(), any(), any()) } returns "ok"
-            val query = SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope, notifier)
+        coEvery { AmberUtils.encryptOrDecryptData(any(), any(), any(), any(), any(), any()) } returns "ok"
+        val query = SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope, notifier)
 
-            assertNotNull(query.query(context, REQUESTER, REQUESTER, signEventUri(), arrayOf("""{"kind":1,"tags":[],"content":"hi"}""", "", NPUB)))
-            assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("NIP44_ENCRYPT"), arrayOf("plain", HEX, NPUB)))
-            assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("NIP44_DECRYPT"), arrayOf("cipher", HEX, NPUB)))
-            assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("SIGN_PSBT"), arrayOf("psbt-hex", "", NPUB)))
+        assertNotNull(query.query(context, REQUESTER, REQUESTER, signEventUri(), arrayOf("""{"kind":1,"tags":[],"content":"hi"}""", "", NPUB)))
+        assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("NIP44_ENCRYPT"), arrayOf("plain", HEX, NPUB)))
+        assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("NIP44_DECRYPT"), arrayOf("cipher", HEX, NPUB)))
+        assertNotNull(query.query(context, REQUESTER, REQUESTER, providerUri("SIGN_PSBT"), arrayOf("psbt-hex", "", NPUB)))
 
-            assertEquals(0, recorded.size)
-        } finally {
-            unmockkObject(AmberUtils)
-        }
+        assertEquals(0, recorded.size)
     }
 
     @Test
@@ -645,24 +617,18 @@ class SignerProviderQueryTest {
     @Test
     fun `captureCallerMetadataOffBinderThread skips launching when metadata is already captured`() = withMockedMatrixCursor {
         NativeAppMetadataCapture.clear()
-        mockkObject(NativeAppMetadataCapture)
-        try {
-            every { NativeAppMetadataCapture.launchIfNotCaptured(any(), any(), any(), any(), any(), any()) } returns false
-            every { dao.getSignPolicy(REQUESTER) } returns 2
-            every { dao.getPermission(REQUESTER, "PING") } returns null
+        every { NativeAppMetadataCapture.launchIfNotCaptured(any(), any(), any(), any(), any(), any()) } returns false
+        every { dao.getSignPolicy(REQUESTER) } returns 2
+        every { dao.getPermission(REQUESTER, "PING") } returns null
 
-            SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope).query(
-                context = context,
-                requesterId = REQUESTER,
-                callerPackageName = REQUESTER,
-                operationUri = providerUri("PING"),
-                arguments = arrayOf(NPUB),
-            )
+        SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope).query(
+            context = context,
+            requesterId = REQUESTER,
+            callerPackageName = REQUESTER,
+            operationUri = providerUri("PING"),
+            arguments = arrayOf(NPUB),
+        )
 
-            coVerify(exactly = 0) { NativeAppMetadataCapture.persistClaimed(any(), any(), any(), any()) }
-        } finally {
-            unmockkObject(NativeAppMetadataCapture)
-            NativeAppMetadataCapture.clear()
-        }
+        coVerify(exactly = 0) { NativeAppMetadataCapture.persistClaimed(any(), any(), any(), any()) }
     }
 }

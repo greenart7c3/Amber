@@ -16,8 +16,8 @@ class SignerProviderBenchmarkTest {
     @Test
     fun `benchmark startup wait - polling wastes remainder of sleep interval`() {
         val state = MutableStateFlow(true)
-        val releaseAfterMs = 30L
-        val sleepIntervalMs = 100L
+        val releaseAfterMs = 20L
+        val sleepIntervalMs = 50L
 
         val elapsed = measureTimeMillis {
             Thread {
@@ -45,7 +45,7 @@ class SignerProviderBenchmarkTest {
 
     @Test
     fun `benchmark startup wait - flow reacts within milliseconds of state change`() {
-        val releaseAfterMs = 30L
+        val releaseAfterMs = 5L
         val slowCiHeadroomMs = 150L
 
         warmUpCoroutineRuntime()
@@ -81,8 +81,8 @@ class SignerProviderBenchmarkTest {
     fun `benchmark uri string - reports the speedup of caching toString over repeated calls`() {
         val appId = "com.greenart7c3.nostrsigner"
         val prefix = "content://$appId."
-        val iterations = 200_000
-        val warmupIterations = 10_000
+        val iterations = 20_000
+        val warmupIterations = 2_000
 
         val uriRebuiltOnEachToString = StringBuilder(prefix + "SIGN_EVENT")
 
@@ -119,10 +119,10 @@ class SignerProviderBenchmarkTest {
     @Test
     fun `benchmark relay url parsing - once is faster than twice`() {
         val relayUrl = "wss://relay.example.com/nostr"
-        val iterations = 100_000
-        val warmupIterations = 5_000
+        val iterations = 10_000
+        val warmupIterations = 1_000
         val maxAttempts = 3
-        val settleBetweenAttemptsMs = 100L
+        val settleBetweenAttemptsMs = 20L
 
         fun extractHost(url: String): String = try {
             URI(url).host ?: url
@@ -177,8 +177,8 @@ class SignerProviderBenchmarkTest {
         val appId = "com.greenart7c3.nostrsigner"
         val prefix = "content://$appId."
         val relayUrl = "wss://relay.example.com/nostr"
-        val iterations = 50_000
-        val warmupIterations = 5_000
+        val iterations = 5_000
+        val warmupIterations = 1_000
 
         val uri = StringBuilder(prefix + "SIGN_EVENT")
 

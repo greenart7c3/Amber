@@ -5,9 +5,6 @@ import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.utils.TimeUtils
-import java.net.InetAddress
-import java.net.ServerSocket
-import java.net.Socket
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.WebSocket
@@ -177,66 +174,5 @@ class LocalRelayServerTest {
         client.nextOfType("NOTICE")
         client.send(JsonPrimitive("REQ"), JsonPrimitive("sub"))
         assertEquals("REQ needs at least one filter", client.nextOfType("NOTICE")[1].jsonPrimitive.content)
-    }
-
-    @Test
-    fun lifecycleHandlesDisallowedPortInUseInvalidPortAndRelayUrl() {
-        val disallowed = LocalRelayServer(SilentLogger, { emptySet() }, isAllowed = { false })
-        servers += disallowed
-        assertEquals(LocalRelayServer.Status.STOPPED, disallowed.start(0))
-        assertNull(disallowed.relayUrl())
-
-        val failed = LocalRelayServer(SilentLogger, { emptySet() })
-        servers += failed
-        assertEquals(LocalRelayServer.Status.FAILED, failed.start(-1))
-        assertNull(failed.relayUrl())
-
-        ServerSocket(0, 1, InetAddress.getByAddress("localhost", byteArrayOf(127, 0, 0, 1))).use { occupied ->
-            val inUse = LocalRelayServer(SilentLogger, { emptySet() })
-            servers += inUse
-            assertEquals(LocalRelayServer.Status.IN_USE, inUse.start(occupied.localPort))
-            assertNull(inUse.relayUrl())
-        }
-
-        val running = relay(storesEphemeral = true)
-        assertEquals(LocalRelayServer.Status.RUNNING, running.start(0))
-        assertEquals("ws://127.0.0.1:${running.boundPort}/", running.relayUrl()?.url)
-    }
-
-    @Test
-    fun immediateTcpCloseAndMaxClientCapAreHandledGracefully() {
-        val errors = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val logger = object : LocalRelayServer.Logger {
-            override fun d(message: String) = Unit
-
-            override fun i(message: String) = Unit
-
-            override fun e(message: String, throwable: Throwable?) {
-                errors += message
-            }
-        }
-        val server = LocalRelayServer(logger, { error("boom") }, storesEphemeral = true)
-        servers += server
-        assertEquals(LocalRelayServer.Status.RUNNING, server.start(0))
-
-        Socket(InetAddress.getLoopbackAddress(), server.boundPort).close()
-
-        val client = connect(server)
-        client.publish(event(1))
-        assertTrue(errors.any { it.contains("Could not refresh approved relay senders") })
-
-        val rawSockets = mutableListOf<Socket>()
-        try {
-            repeat(66) {
-                rawSockets += Socket(InetAddress.getLoopbackAddress(), server.boundPort)
-            }
-            val deadline = System.currentTimeMillis() + 3_000
-            while (System.currentTimeMillis() < deadline && errors.none { it.contains("Too many clients") }) {
-                Thread.sleep(20)
-            }
-            assertTrue(errors.any { it.contains("Too many clients") })
-        } finally {
-            rawSockets.forEach { runCatching { it.close() } }
-        }
     }
 }

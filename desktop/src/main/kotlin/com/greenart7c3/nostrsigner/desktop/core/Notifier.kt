@@ -8,69 +8,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
-internal enum class NotifierPlatform {
-    LINUX,
-    WINDOWS,
-    MAC,
-    OTHER,
-}
-
-internal class NotifierBackend(
-    val platform: NotifierPlatform = detectPlatform(),
-    val runCommand: (List<String>) -> Boolean = { cmd -> execCommand(cmd) },
-    val gdbus: (String, String, String, Array<out String>) -> String? = ::execGdbus,
-    val readProcCmdline: (Long) -> String = { pid -> File("/proc/$pid/cmdline").readText() },
-    val xdgConfigHome: () -> String? = { System.getenv("XDG_CONFIG_HOME") },
-    val userHome: () -> String = { System.getProperty("user.home") },
-    val startNotifySend: (List<String>) -> Process = { cmd ->
-        ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start()
-    },
-    val dbusShow: (String, String, String, List<Pair<String, String>>, Int, Long, (String) -> Unit) -> Long = DbusNotifications::show,
-    val dbusClose: (Long) -> Boolean = DbusNotifications::close,
-    val windowsShow: (String, String, List<Pair<String, String>>, (String) -> Unit) -> () -> Unit = WindowsToasts::show,
-    val macShow: (String, String, List<Pair<String, String>>, String, (String) -> Unit) -> () -> Unit = MacNotifications::show,
-    val macUsable: () -> Boolean = MacNotifications::usable,
-    val macAuthorized: () -> Boolean = { MacNotifications.authorized() },
-) {
-    companion object {
-        private fun detectPlatform(): NotifierPlatform {
-            val os = System.getProperty("os.name").lowercase()
-            return when {
-                os.contains("linux") || os.contains("nix") || os.contains("nux") -> NotifierPlatform.LINUX
-                os.contains("win") -> NotifierPlatform.WINDOWS
-                os.contains("mac") -> NotifierPlatform.MAC
-                else -> NotifierPlatform.OTHER
-            }
-        }
-
-        private fun execGdbus(dest: String, path: String, method: String, args: Array<out String>): String? {
-            val process = ProcessBuilder(
-                listOf("gdbus", "call", "--session", "--dest", dest, "--object-path", path, "--method", method) + args,
-            ).redirectError(ProcessBuilder.Redirect.DISCARD).start()
-            val reply = process.inputStream.bufferedReader().use { it.readText() }
-            return if (process.waitFor(4, TimeUnit.SECONDS) && process.exitValue() == 0) reply else null
-        }
-
-        private fun execCommand(command: List<String>): Boolean = try {
-            val process = ProcessBuilder(command)
-                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                .redirectError(ProcessBuilder.Redirect.DISCARD)
-                .start()
-            !process.waitFor(4, TimeUnit.SECONDS) || process.exitValue() == 0
-        } catch (e: Exception) {
-            AmberLogger.d("Notifier", "notification command failed: ${command.firstOrNull()} — ${e.message}")
-            false
-        }
-    }
-}
-
 object Notifier {
-    internal var backend: NotifierBackend = NotifierBackend()
-
-    internal fun resetForTest() {
-        backend = NotifierBackend()
-        omarchyShellDir = null
-    }
     data class Action(val key: String, val label: String, val onInvoke: () -> Unit)
 
     class Notification internal constructor(
@@ -106,6 +44,8 @@ object Notifier {
         Runtime.getRuntime().addShutdownHook(Thread({ open.toList().forEach { it.closeOnCallingThread() } }, "amber-notify-shutdown"))
     }
 
+    private val os = System.getProperty("os.name").lowercase()
+
     fun notify(
         title: String,
         message: String,
@@ -114,18 +54,23 @@ object Notifier {
         replaceKey: String? = null,
         replaces: Notification? = null,
         onActivate: (() -> Unit)? = null,
-    ): Notification? = when (backend.platform) {
-        NotifierPlatform.LINUX -> linux(title, message, actions, onActivate, tracked, replaces)
-        NotifierPlatform.WINDOWS -> if (actions.isEmpty() && onActivate == null) null else windows(title, message, actions, onActivate, tracked, replaces)
-        NotifierPlatform.MAC -> if (actions.isEmpty() && onActivate == null) null else mac(title, message, actions, onActivate, tracked, replaceKey)
-        NotifierPlatform.OTHER -> null
+    ): Notification? = when {
+        isLinux -> linux(title, message, actions, onActivate, tracked, replaces)
+        actions.isEmpty() && onActivate == null -> null
+        isWindows -> windows(title, message, actions, onActivate, tracked, replaces)
+        isMac -> mac(title, message, actions, onActivate, tracked, replaceKey)
+        else -> null
     }
 
-    fun nativeButtons(): Boolean = when (backend.platform) {
-        NotifierPlatform.LINUX -> linuxDaemonShowsButtons()
-        NotifierPlatform.WINDOWS -> true
-        NotifierPlatform.MAC -> backend.macUsable() && backend.macAuthorized()
-        NotifierPlatform.OTHER -> false
+    private val isLinux = os.contains("linux") || os.contains("nix") || os.contains("nux")
+    private val isWindows = os.contains("win")
+    private val isMac = os.contains("mac")
+
+    fun nativeButtons(): Boolean = when {
+        isLinux -> linuxDaemonShowsButtons()
+        isWindows -> true
+        isMac -> MacNotifications.usable() && MacNotifications.authorized()
+        else -> false
     }
 
     private fun mac(
@@ -137,7 +82,7 @@ object Notifier {
         replaceKey: String?,
     ): Notification? = try {
         val identifier = replaceKey?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
-        val close = backend.macShow(title, message, actions.map { it.key to it.label }, identifier) { key ->
+        val close = MacNotifications.show(title, message, actions.map { it.key to it.label }, identifier = identifier) { key ->
             if (key == MacNotifications.DEFAULT_ACTION) onActivate?.invoke() else actions.firstOrNull { it.key == key }?.onInvoke?.invoke()
         }
         Notification(tracked = tracked, withdraw = close)
@@ -155,7 +100,7 @@ object Notifier {
         replaces: Notification?,
     ): Notification? = try {
         replaces?.dismissForReplacement()
-        val close = backend.windowsShow(title, message, actions.map { it.key to it.label }) { key ->
+        val close = WindowsToasts.show(title, message, actions.map { it.key to it.label }) { key ->
             if (key == WindowsToasts.DEFAULT_ACTION) onActivate?.invoke() else actions.firstOrNull { it.key == key }?.onInvoke?.invoke()
         }
         Notification(tracked = tracked, withdraw = close)
@@ -206,13 +151,13 @@ object Notifier {
             actions.forEach { add(it.key to it.label) }
         }
         val timeoutMs = if (tracked) ACTIONABLE_TIMEOUT_MS else INFORMATIONAL_TIMEOUT_MS
-        val id = backend.dbusShow(
-            BuildVariant.appName,
-            title,
-            message,
-            keys,
-            timeoutMs,
-            replaces?.dbusId ?: 0L,
+        val id = DbusNotifications.show(
+            appName = BuildVariant.appName,
+            title = title,
+            message = message,
+            actions = keys,
+            timeoutMs = timeoutMs,
+            replacesId = replaces?.dbusId ?: 0L,
         ) { key ->
             if (key == "default") onActivate?.invoke() else actions.firstOrNull { it.key == key }?.onInvoke?.invoke()
         }
@@ -223,7 +168,7 @@ object Notifier {
     }
 
     private fun withdraw(id: Long, title: String) {
-        if (!backend.dbusClose(id)) {
+        if (!DbusNotifications.close(id)) {
             run(
                 "gdbus", "call", "--session",
                 "--dest", "org.freedesktop.Notifications",
@@ -272,7 +217,7 @@ object Notifier {
         if (onActivate != null) command += "--action=default=Open"
         actions.forEach { command += "--action=${it.key}=${it.label}" }
         command += listOf(END_OF_OPTIONS, title, message)
-        val process = backend.startNotifySend(command)
+        val process = ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start()
         val output = process.inputStream.bufferedReader()
         val id = AtomicLong(0)
         val posted = Notification(tracked = tracked) {
@@ -330,8 +275,8 @@ object Notifier {
     private fun omarchyShell(): File? {
         val reply = gdbus("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.GetConnectionUnixProcessID", "org.freedesktop.Notifications")
         val pid = reply?.let { parsePidReply(it) } ?: return null
-        val argv = backend.readProcCmdline(pid).split('\u0000').filter { it.isNotEmpty() }
-        val configDir = quickshellConfigDir(argv, backend.xdgConfigHome(), backend.userHome()) ?: return null
+        val argv = File("/proc/$pid/cmdline").readText().split('\u0000').filter { it.isNotEmpty() }
+        val configDir = quickshellConfigDir(argv, System.getenv("XDG_CONFIG_HOME"), System.getProperty("user.home")) ?: return null
         return configDir.takeIf { drawsOmarchyButtons(it) }
     }
 
@@ -355,9 +300,24 @@ object Notifier {
 
     internal fun drawsOmarchyButtons(configDir: File): Boolean = File(configDir, "plugins/notifications/DeedButton.qml").isFile
 
-    private fun gdbus(dest: String, path: String, method: String, vararg args: String): String? = backend.gdbus(dest, path, method, args)
+    private fun gdbus(dest: String, path: String, method: String, vararg args: String): String? {
+        val process = ProcessBuilder(
+            listOf("gdbus", "call", "--session", "--dest", dest, "--object-path", path, "--method", method) + args,
+        ).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val reply = process.inputStream.bufferedReader().use { it.readText() }
+        return if (process.waitFor(4, TimeUnit.SECONDS) && process.exitValue() == 0) reply else null
+    }
 
     internal fun tryCommand(command: List<String>): Boolean = run(*command.toTypedArray())
 
-    private fun run(vararg command: String): Boolean = backend.runCommand(command.toList())
+    private fun run(vararg command: String): Boolean = try {
+        val process = ProcessBuilder(*command)
+            .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+            .redirectError(ProcessBuilder.Redirect.DISCARD)
+            .start()
+        !process.waitFor(4, TimeUnit.SECONDS) || process.exitValue() == 0
+    } catch (e: Exception) {
+        AmberLogger.d("Notifier", "notification command failed: ${command.firstOrNull()} — ${e.message}")
+        false
+    }
 }

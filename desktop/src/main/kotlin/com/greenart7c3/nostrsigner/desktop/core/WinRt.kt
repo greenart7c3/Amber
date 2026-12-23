@@ -48,36 +48,20 @@ internal object WinRt {
         fun RoActivateInstance(classId: Pointer?, instance: PointerByReference): Int
     }
 
-    private val defaultCombase: Combase by lazy { Native.load("combase", Combase::class.java) }
-
-    internal var combaseOverride: Combase? = null
-    internal var wrapCom: (Pointer) -> Com = ::Com
-    internal var readWideStringOverride: ((Pointer) -> String)? = null
-
-    val combase: Combase get() = combaseOverride ?: defaultCombase
-
-    internal fun resetForTest() {
-        combaseOverride = null
-        wrapCom = ::Com
-        readWideStringOverride = null
-    }
+    val combase: Combase by lazy { Native.load("combase", Combase::class.java) }
 
     internal val liveHandlers: MutableSet<WinRtCompletedHandler> = ConcurrentHashMap.newKeySet()
 
-    open class Com(pointer: Pointer) : Unknown(pointer) {
-        open fun call(slot: Int, vararg args: Any?): Int = _invokeNativeInt(slot, arrayOf(pointer, *args))
+    class Com(pointer: Pointer) : Unknown(pointer) {
+        fun call(slot: Int, vararg args: Any?): Int = _invokeNativeInt(slot, arrayOf(pointer, *args))
 
-        open fun query(iid: String): Com {
+        fun query(iid: String): Com {
             val out = PointerByReference()
             val iidObj = Guid.IID(iid)
             val hr = QueryInterface(Guid.REFIID(iidObj), out).toInt()
             Reference.reachabilityFence(iidObj)
             checkHresult(hr, "QueryInterface $iid")
-            return wrapCom(out.value)
-        }
-
-        open fun releaseCom() {
-            Release()
+            return Com(out.value)
         }
     }
 
@@ -104,9 +88,7 @@ internal object WinRt {
     }
 
     fun readAndDeleteHString(hstring: Pointer?): String = try {
-        combase.WindowsGetStringRawBuffer(hstring, null)?.let { ptr ->
-            readWideStringOverride?.invoke(ptr) ?: ptr.getWideString(0)
-        }.orEmpty()
+        combase.WindowsGetStringRawBuffer(hstring, null)?.getWideString(0).orEmpty()
     } finally {
         combase.WindowsDeleteString(hstring)
     }
@@ -117,13 +99,13 @@ internal object WinRt {
         val hr = combase.RoGetActivationFactory(name, Guid.REFIID(iidObj), out)
         Reference.reachabilityFence(iidObj)
         checkHresult(hr, "RoGetActivationFactory $className")
-        wrapCom(out.value)
+        Com(out.value)
     }
 
     fun activateInstance(className: String): Com = withHString(className) { name ->
         val out = PointerByReference()
         checkHresult(combase.RoActivateInstance(name, out), "RoActivateInstance $className")
-        wrapCom(out.value)
+        Com(out.value)
     }
 
     fun cancelAsyncInfo(op: Com) {
@@ -132,7 +114,7 @@ internal object WinRt {
             try {
                 asyncInfo.call(ASYNC_INFO_CANCEL)
             } finally {
-                asyncInfo.releaseCom()
+                asyncInfo.Release()
             }
         } catch (e: Throwable) {
             AmberLogger.d("WinRt", "IAsyncInfo::Cancel failed: ${e.message}")
@@ -190,7 +172,7 @@ internal class WinRtCompletedHandler(handlerIid: String) {
     val isDisposed: Boolean get() = disposed.get()
 
     init {
-        if (AutoStart.isWindows && WinRt.combaseOverride == null) {
+        if (AutoStart.isWindows) {
             vtable.setPointer(0L, CallbackReference.getFunctionPointer(queryInterface))
             vtable.setPointer(1L * Native.POINTER_SIZE, CallbackReference.getFunctionPointer(comAddRef))
             vtable.setPointer(2L * Native.POINTER_SIZE, CallbackReference.getFunctionPointer(comRelease))
@@ -200,14 +182,6 @@ internal class WinRtCompletedHandler(handlerIid: String) {
         // Pin until COM refCount reaches zero so GC cannot free native memory while Windows holds it.
         WinRt.liveHandlers.add(this)
     }
-
-    internal fun queryInterfaceForTest(iid: Pointer?, out: Pointer?): Int = queryInterface.invoke(self, iid, out)
-
-    internal fun comAddRefForTest(): Int = comAddRef.invoke(self)
-
-    internal fun comReleaseForTest(): Int = comRelease.invoke(self)
-
-    internal fun invokeForTest(status: Int): Int = invoke.invoke(self, null, status)
 
     fun addRef(): Int = refCount.incrementAndGet()
 

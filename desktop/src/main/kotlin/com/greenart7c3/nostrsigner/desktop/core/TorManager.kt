@@ -31,57 +31,12 @@ sealed class TorStatus {
     data class Failed(val message: String?) : TorStatus()
 }
 
-internal interface TorNativeBridge {
-    fun setLogCallback(callback: (String) -> Unit)
-
-    fun getVersion(): String
-
-    fun initialize(dataDir: String): Int
-
-    fun startSocksProxy(port: Int, username: String, password: String): Int
-
-    fun isBootstrapped(): Int
-
-    fun bootstrapProgressPermille(): Int
-
-    fun stopSocksProxy()
-
-    fun destroy()
-}
-
-private object ArtiNativeBridge : TorNativeBridge {
-    override fun setLogCallback(callback: (String) -> Unit) = ArtiNative.setLogCallback(callback)
-
-    override fun getVersion(): String = ArtiNative.getVersion()
-
-    override fun initialize(dataDir: String): Int = ArtiNative.initialize(dataDir)
-
-    override fun startSocksProxy(port: Int, username: String, password: String): Int = ArtiNative.startSocksProxy(port, username, password)
-
-    override fun isBootstrapped(): Int = ArtiNative.isBootstrapped()
-
-    override fun bootstrapProgressPermille(): Int = ArtiNative.bootstrapProgressPermille()
-
-    override fun stopSocksProxy() {
-        ArtiNative.stopSocksProxy()
-    }
-
-    override fun destroy() {
-        ArtiNative.destroy()
-    }
-}
-
 object TorManager {
     private const val TAG = "TorManager"
     private const val BOOTSTRAP_POLL_MS = 500L
     private const val BOOTSTRAP_TIMEOUT_MS = 120_000L
     private const val SOCKS_BIND_ATTEMPTS = 5
     private const val FAIL_CLOSED_SOCKS_PORT = 0
-
-    internal var nativeBridge: TorNativeBridge = ArtiNativeBridge
-    internal var bootstrapPollMs: Long = BOOTSTRAP_POLL_MS
-    internal var bootstrapTimeoutMs: Long = BOOTSTRAP_TIMEOUT_MS
-    internal var dataDirProvider: () -> File = { AppDirs.dataDir }
 
     private val startStopLock = Mutex()
 
@@ -122,34 +77,20 @@ object TorManager {
 
     fun shutdown() {
         bootstrapWatcher?.cancel()
-        if (nativeLibraryLoaded) nativeBridge.stopSocksProxy()
-    }
-
-    internal fun resetForTest() {
-        bootstrapWatcher?.cancel()
-        bootstrapWatcher = null
-        nativeLibraryLoaded = false
-        _isRunning.value = false
-        _socksPort.value = FAIL_CLOSED_SOCKS_PORT
-        _status.value = TorStatus.Stopped
-        TorSocksAuthenticator.clear()
-        nativeBridge = ArtiNativeBridge
-        bootstrapPollMs = BOOTSTRAP_POLL_MS
-        bootstrapTimeoutMs = BOOTSTRAP_TIMEOUT_MS
-        dataDirProvider = { AppDirs.dataDir }
+        if (nativeLibraryLoaded) ArtiNative.stopSocksProxy()
     }
 
     private fun startLocked(scope: CoroutineScope) {
         if (bootstrapWatcher != null) return
         updateStatus(TorStatus.Connecting(0))
         try {
-            nativeBridge.setLogCallback { line -> AmberLogger.d(TAG, line) }
+            ArtiNative.setLogCallback { line -> AmberLogger.d(TAG, line) }
             nativeLibraryLoaded = true
-            AmberLogger.i(TAG, "Starting built-in Tor: ${nativeBridge.getVersion()}")
+            AmberLogger.i(TAG, "Starting built-in Tor: ${ArtiNative.getVersion()}")
 
-            val dataDir = File(dataDirProvider(), "arti").apply { mkdirs() }
+            val dataDir = File(AppDirs.dataDir, "arti").apply { mkdirs() }
             AppDirs.restrictToOwner(dataDir)
-            val result = nativeBridge.initialize(dataDir.absolutePath)
+            val result = ArtiNative.initialize(dataDir.absolutePath)
             if (result != 0) {
                 fail("Arti failed to initialize ($result)")
                 return
@@ -171,14 +112,14 @@ object TorManager {
 
     private suspend fun awaitBootstrap() {
         try {
-            val bootstrapped = withTimeoutOrNull(bootstrapTimeoutMs.milliseconds) {
+            val bootstrapped = withTimeoutOrNull(BOOTSTRAP_TIMEOUT_MS.milliseconds) {
                 while (currentCoroutineContext().isActive) {
-                    if (nativeBridge.isBootstrapped() == 1) {
+                    if (ArtiNative.isBootstrapped() == 1) {
                         return@withTimeoutOrNull true
                     }
-                    val permille = nativeBridge.bootstrapProgressPermille()
+                    val permille = ArtiNative.bootstrapProgressPermille()
                     updateStatus(TorStatus.Connecting((permille / 10).coerceIn(0, 99)))
-                    delay(bootstrapPollMs.milliseconds)
+                    delay(BOOTSTRAP_POLL_MS.milliseconds)
                 }
                 false
             } ?: false
@@ -213,7 +154,7 @@ object TorManager {
         repeat(SOCKS_BIND_ATTEMPTS) {
             val port = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
             val (username, password) = TorSocksAuthenticator.newCredentials()
-            val result = nativeBridge.startSocksProxy(port, username, password)
+            val result = ArtiNative.startSocksProxy(port, username, password)
             if (result == 0) {
                 TorSocksAuthenticator.set(port, username, password)
                 return port
@@ -245,7 +186,7 @@ object TorManager {
     private fun destroyNativeClient() {
         if (!nativeLibraryLoaded) return
         try {
-            nativeBridge.destroy()
+            ArtiNative.destroy()
         } catch (e: Throwable) {
             AmberLogger.e(TAG, "Error destroying built-in Tor", e)
         }

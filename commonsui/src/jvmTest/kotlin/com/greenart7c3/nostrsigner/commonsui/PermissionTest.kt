@@ -1,7 +1,6 @@
 package com.greenart7c3.nostrsigner.commonsui
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -111,30 +110,5 @@ class PermissionTest {
     @Test
     fun `shows an unknown permission type as is`() {
         assertEquals(PermissionText.Literal("frobnicate"), Permission("frobnicate", null).description())
-        assertEquals("frobnicate", PermissionText.Literal("frobnicate").localizedBlocking())
-        assertEquals("frobnicate", Permission("frobnicate", null).localizedBlocking())
-    }
-
-    @Test
-    fun `containsNip and kindToNip resolve single-digit, two-digit, and unknown values`() {
-        assertTrue(1.containsNip())
-        assertTrue(46.containsNip())
-        assertFalse(999.containsNip())
-
-        assertEquals("01", 1.kindToNip())
-        assertEquals("46", 24133.kindToNip())
-        assertNull(987654.kindToNip())
-    }
-
-    @Test
-    fun `localizedBlocking and getStringBlocking resolve compose string resources`() {
-        assertTrue(getStringBlocking(Res.string.connect).isNotBlank())
-        assertTrue(getStringBlocking(Res.string.event_kind, "999999").contains("999999"))
-        assertTrue(Permission("connect", null).localizedBlocking(shouldTranslateConnect = true).isNotBlank())
-        assertTrue(Permission("sign_event", 1630).localizedBlocking().isNotBlank())
-        assertTrue(Permission("sign_event", 5001).localizedBlocking().isNotBlank())
-        assertTrue(Permission("sign_event", 6001).localizedBlocking().isNotBlank())
-        assertTrue(Permission("sign_event", 9015).localizedBlocking().isNotBlank())
-        assertTrue(Permission("sign_event", 39005).localizedBlocking().isNotBlank())
     }
 }

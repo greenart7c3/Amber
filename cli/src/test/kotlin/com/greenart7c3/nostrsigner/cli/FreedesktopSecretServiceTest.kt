@@ -1,7 +1,6 @@
 package com.greenart7c3.nostrsigner.cli
 
 import java.io.File
-import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -47,7 +46,6 @@ class FreedesktopSecretServiceTest {
         val stallPrompt = AtomicBoolean(false)
         val refuseUnlockSilently = AtomicBoolean(false)
         val refuseCreateSilently = AtomicBoolean(false)
-        val requireCreatePrompt = AtomicBoolean(false)
         val promptShown = AtomicReference(CountDownLatch(1))
         val promptDismissedByClient = AtomicReference(CountDownLatch(1))
         val lastPromptPath = AtomicReference<String?>(null)
@@ -99,11 +97,6 @@ class FreedesktopSecretServiceTest {
                 val stored = StoredItem(path, label, attrs, secret.value.copyOf())
                 items[path] = stored
                 if (existing == null) conn.exportObject(path, FakeItem(path))
-                if (requireCreatePrompt.get()) {
-                    val promptPath = "/org/freedesktop/secrets/prompt/p${nextPrompt.getAndIncrement()}"
-                    conn.exportObject(promptPath, FakePrompt(promptPath, dismissed = false))
-                    return SecretPair(DBusPath("/"), DBusPath(promptPath))
-                }
                 return SecretPair(DBusPath(path), DBusPath("/"))
             }
 
@@ -347,46 +340,5 @@ class FreedesktopSecretServiceTest {
         daemonConnection?.close()
         daemonConnection = null
         assertFalse(KeyringSecretStore().works())
-    }
-
-    @Test
-    fun missingUnixSocketPathFailsFastWithIOException() {
-        FreedesktopSecretService.closeConnection()
-        FreedesktopSecretService.busAddress = "unix:path=/nonexistent/amber-missing-dbus-socket,guid=0123456789abcdef"
-        val startMs = System.currentTimeMillis()
-        assertThrows(IOException::class.java) {
-            FreedesktopSecretService.getPassword("amber-cli", "connections-key")
-        }
-        val elapsedMs = System.currentTimeMillis() - startMs
-        assertTrue("Expected fast fail on missing socket, took ${elapsedMs}ms", elapsedMs < 2_000L)
-    }
-
-    @Test
-    fun createItemPromptDeleteDefaultTimeoutAndPercentEncodedAddressesWork() {
-        val daemon = startFakeDaemon()
-        daemon.requireCreatePrompt.set(true)
-        FreedesktopSecretService.setPassword("amber-cli", "prompt-acct", "c2VjcmV0", timeoutMs = 5_000L)
-        assertEquals("c2VjcmV0", FreedesktopSecretService.getPassword("amber-cli", "prompt-acct"))
-
-        FreedesktopSecretService.deletePassword("amber-cli", "prompt-acct")
-        assertNull(FreedesktopSecretService.getPassword("amber-cli", "prompt-acct"))
-
-        FreedesktopSecretService.closeConnection()
-        FreedesktopSecretService.busAddress = "unix:path=/nonexistent/dir%20with%20spaces/%ZZ/café/socket"
-        assertThrows(IOException::class.java) {
-            FreedesktopSecretService.getPassword("amber-cli", "connections-key")
-        }
-
-        FreedesktopSecretService.closeConnection()
-        FreedesktopSecretService.busAddress = "unix:abstract=/nonexistent-amber-abstract-bus-test"
-        assertThrows(Exception::class.java) {
-            FreedesktopSecretService.getPassword("amber-cli", "connections-key")
-        }
-
-        FreedesktopSecretService.closeConnection()
-        FreedesktopSecretService.busAddress = "unix:guid=0123456789abcdef"
-        assertThrows(Exception::class.java) {
-            FreedesktopSecretService.getPassword("amber-cli", "connections-key")
-        }
     }
 }

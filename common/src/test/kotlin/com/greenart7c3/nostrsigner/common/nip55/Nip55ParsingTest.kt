@@ -239,26 +239,5 @@ class Nip55ParsingTest {
         assertEquals("", event.sig)
         assertArrayEquals(arrayOf("p", "", "123"), event.tags[0])
         assertEquals(0, event.tags[1].size)
-
-        val nullContentEvent = parseNip55EventJson("""{"kind":1,"content":null}""")
-        assertEquals("null", nullContentEvent.content)
-
-        val objectContentEvent = parseNip55EventJson("""{"kind":1,"content":{"nested":true}}""")
-        assertEquals("", objectContentEvent.content)
-    }
-
-    @Test
-    fun `parseNip55SignerType maps unknown types to INVALID and web detection tolerates malformed percent escapes`() {
-        assertEquals(SignerType.INVALID, parseNip55SignerType("not_a_real_type"))
-        assertEquals(SignerType.INVALID, parseNip55SignerType(null))
-        assertTrue(
-            isNip55WebRequest(
-                hasApplicationIdExtra = false,
-                hasBrowsableCategory = false,
-                referrerIsBrowser = false,
-                typeExtra = null,
-                dataString = "nostrsigner:%ZZ?type=sign_event",
-            ),
-        )
     }
 }

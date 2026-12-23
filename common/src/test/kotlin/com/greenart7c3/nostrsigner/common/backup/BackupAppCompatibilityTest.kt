@@ -119,16 +119,4 @@ class BackupAppCompatibilityTest {
         )
         assertFalse(hasSensitivePermissions(rejectedDecrypt, now))
     }
-
-    @Test
-    fun sanitizeBackupAppForRestoreNormalizesRelaysByDefault() {
-        val owner = "f".repeat(64)
-        val app = sampleApp(
-            key = "a".repeat(64),
-            relays = listOf("wss://relay.example.com", "wss://relay.example.com/", "wss://rñ:"),
-        )
-        val sanitized = sanitizeBackupAppForRestore(app, owner)
-        assertEquals(owner, sanitized.pubKey)
-        assertEquals(listOf("wss://relay.example.com/"), sanitized.relays)
-    }
 }

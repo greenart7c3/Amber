@@ -46,7 +46,7 @@ internal object WindowsHelloNgc {
     private const val NTE_NOT_SUPPORTED = 0x80090029.toInt()
 
     @Suppress("FunctionName")
-    internal interface CryptNgc : StdCallLibrary {
+    private interface CryptNgc : StdCallLibrary {
         fun NgcGetDefaultDecryptionKeyName(
             pszSid: WString,
             dwReserved1: Int,
@@ -56,7 +56,7 @@ internal object WindowsHelloNgc {
     }
 
     @Suppress("FunctionName")
-    internal interface NCrypt : StdCallLibrary {
+    private interface NCrypt : StdCallLibrary {
         fun NCryptOpenStorageProvider(
             phProvider: PointerByReference,
             pszProviderName: WString,
@@ -117,25 +117,8 @@ internal object WindowsHelloNgc {
         fun NCryptFreeObject(hObject: Pointer): Int
     }
 
-    private val defaultCryptNgc: CryptNgc by lazy { Native.load("cryptngc", CryptNgc::class.java) }
-    private val defaultNCrypt: NCrypt by lazy { Native.load("ncrypt", NCrypt::class.java) }
-
-    internal var cryptNgcOverride: CryptNgc? = null
-    internal var nCryptOverride: NCrypt? = null
-    internal var currentUserSidOverride: (() -> String?)? = null
-    internal var readWideStringOverride: ((Pointer) -> String)? = null
-    internal var coTaskMemFreeOverride: ((Pointer) -> Unit)? = null
-
-    private val cryptNgc: CryptNgc get() = cryptNgcOverride ?: defaultCryptNgc
-    private val nCrypt: NCrypt get() = nCryptOverride ?: defaultNCrypt
-
-    internal fun resetForTest() {
-        cryptNgcOverride = null
-        nCryptOverride = null
-        currentUserSidOverride = null
-        readWideStringOverride = null
-        coTaskMemFreeOverride = null
-    }
+    private val cryptNgc: CryptNgc by lazy { Native.load("cryptngc", CryptNgc::class.java) }
+    private val nCrypt: NCrypt by lazy { Native.load("ncrypt", NCrypt::class.java) }
 
     fun isProvisioned(): Boolean = AutoStart.isWindows && defaultDecryptionKeyName() != null
 
@@ -366,10 +349,9 @@ internal object WindowsHelloNgc {
         if (status != 0 || keyNameRef.value == null) return null
         val ptr = keyNameRef.value
         try {
-            val text = readWideStringOverride?.invoke(ptr) ?: ptr.getWideString(0)
-            text.takeIf { it.isNotBlank() }
+            ptr.getWideString(0).takeIf { it.isNotBlank() }
         } finally {
-            coTaskMemFreeOverride?.invoke(ptr) ?: Ole32.INSTANCE.CoTaskMemFree(ptr)
+            Ole32.INSTANCE.CoTaskMemFree(ptr)
         }
     } catch (e: Throwable) {
         AmberLogger.d("WindowsHelloNgc", "NgcGetDefaultDecryptionKeyName failed: ${e.message}")
@@ -377,7 +359,6 @@ internal object WindowsHelloNgc {
     }
 
     private fun currentUserSid(): String? {
-        currentUserSidOverride?.let { return it() }
         val tokenRef = WinNT.HANDLEByReference()
         if (!Advapi32.INSTANCE.OpenProcessToken(Kernel32.INSTANCE.GetCurrentProcess(), WinNT.TOKEN_QUERY, tokenRef)) {
             return null

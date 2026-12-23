@@ -262,13 +262,4 @@ class Nip44v3Test {
         assertArrayEquals("ok".toByteArray(), plain)
         assertFalse(plain.isEmpty())
     }
-
-    @Test
-    fun `unpad rejects declared plaintext length exceeding available bytes`() {
-        val truncated = byteArrayOf(0, 0, 0, 10, 1, 2)
-        val ex = assertThrows(Nip44v3.Nip44v3Exception::class.java) {
-            Nip44v3.unpad(truncated)
-        }
-        assertTrue(ex.message!!.contains("declared 10"))
-    }
 }

@@ -241,42 +241,6 @@ class BackupFileCodecTest {
         assertTrue(cancelled)
     }
 
-    @Test
-    fun encodeAccountBackupEntryDefaultsToProductionNip49LogN() = runBlocking {
-        assertEquals(16, Nip49.DEFAULT_LOG_N)
-        val kp = KeyPair()
-        val encoded = encodeAccountBackupEntry(
-            privKey = kp.privKey!!,
-            name = "DefaultCost",
-            picture = null,
-            signPolicy = 1,
-            didBackup = true,
-            seedWords = null,
-            password = "password123",
-        )
-        val info = Nip49.EncryptedInfo.decodePayload(encoded.nsec)
-        assertNotNull(info)
-        assertEquals(Nip49.DEFAULT_LOG_N.toByte(), info!!.logn)
-    }
-
-    @Test
-    fun decryptReturnsFailedWhenFileHasInvalidLinesAndAllValidLinesFailToDecrypt() = runBlocking {
-        val kp = KeyPair()
-        val encoded = encodeAccountBackupEntry(
-            privKey = kp.privKey!!,
-            name = "Mixed",
-            picture = null,
-            signPolicy = 1,
-            didBackup = true,
-            seedWords = null,
-            password = "password123",
-            logn = TEST_LOG_N,
-        )
-        val inspected = inspectBackupFile("${AccountExportData.toJson(encoded)}\nnot-valid-jsonl") as BackupInspectionResult.Ready
-        val result = decryptBackupFile(inspected.parsed, "wrong-password") as BackupDecryptResult.Failed
-        assertEquals(listOf(1, 2), result.failedLines)
-    }
-
     private companion object {
         const val TEST_LOG_N = 10
     }

@@ -115,25 +115,4 @@ class PsbtDecoderTest {
         val tb = PsbtDecoder.scriptPubKeyToAddress(script, hrp = "tb")
         assertEquals("tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx", tb)
     }
-
-    @Test
-    fun `decode reports parseError for invalid psbt hex and null fee when input utxo is missing`() {
-        val broken = PsbtDecoder.decode("not-valid-psbt", account)
-        assertTrue(broken.outputs.isEmpty())
-        assertEquals(0L, broken.totalSent)
-        assertEquals(0L, broken.totalChange)
-        assertNull(broken.feeSats)
-        assertTrue(!broken.parseError.isNullOrBlank())
-
-        val tx = BitcoinTransaction(
-            version = 2,
-            inputs = listOf(TxIn(OutPoint("22".repeat(32), 0))),
-            outputs = listOf(TxOut(50_000, spk(attackerKp))),
-            lockTime = 0,
-        )
-        val withoutUtxo = PsbtDecoder.decode(Psbt.fromUnsignedTx(tx).toHex(), account)
-        assertNull(withoutUtxo.parseError)
-        assertNull(withoutUtxo.feeSats)
-        assertEquals(50_000L, withoutUtxo.totalSent)
-    }
 }

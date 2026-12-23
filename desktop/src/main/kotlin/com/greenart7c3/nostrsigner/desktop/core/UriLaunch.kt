@@ -16,66 +16,19 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 
-internal class UriLaunchBackend(
-    val isLinux: Boolean = System.getProperty("os.name").lowercase().let { it.contains("linux") || it.contains("nix") || it.contains("nux") },
-    val isMac: Boolean = System.getProperty("os.name").lowercase().contains("mac"),
-    val isDebug: Boolean = BuildVariant.isDebug,
-    val dataDir: () -> File = { AppDirs.dataDir },
-    val env: (String) -> String? = System::getenv,
-    val userHome: () -> String = { System.getProperty("user.home") },
-    val userDir: () -> String? = { System.getProperty("user.dir") },
-    val procCmdline: () -> String? = {
-        runCatching {
-            String(Files.readAllBytes(Path.of("/proc/self/cmdline")), Charsets.UTF_8)
-                .split('\u0000')
-                .firstOrNull { it.isNotBlank() }
-        }.getOrNull()
-    },
-    val runCommand: (List<String>) -> Int = { cmd -> ProcessBuilder(cmd).start().waitFor() },
-    val clock: () -> Long = System::currentTimeMillis,
-    val minForwardIntervalMs: Long = 500L,
-    val registerMacUriHandler: ((String) -> Unit) -> Unit = { onUri ->
-        if (Desktop.isDesktopSupported()) {
-            val desktop = Desktop.getDesktop()
-            if (desktop.isSupported(Desktop.Action.APP_OPEN_URI)) {
-                desktop.setOpenURIHandler { event -> onUri(event.uri.toString()) }
-            }
-        }
-    },
-)
-
-private var uriLockFile: FileChannel? = null
-private var uriInstanceLock: java.nio.channels.FileLock? = null
-
-@Volatile
-private var uriIpcServer: ServerSocketChannel? = null
-
-@Volatile
-private var uriLastForwardAt = 0L
-
-internal fun resetUriLaunchForTest() {
-    runCatching { uriInstanceLock?.release() }
-    runCatching { uriLockFile?.close() }
-    uriInstanceLock = null
-    uriLockFile = null
-    runCatching { uriIpcServer?.close() }
-    uriIpcServer = null
-    uriLastForwardAt = 0L
-    UriLaunch.runtimeDirOverride = null
-    UriLaunch.pending.value = null
-    UriLaunch.backend = UriLaunchBackend()
-}
-
 object UriLaunch {
     private const val PREFIX = "nostrconnect://"
     private val SOCKET_NAME = "amber${BuildVariant.suffix}-nostrconnect.sock"
     private val HANDLER_DESKTOP_FILE = "amber${BuildVariant.suffix}-nostrconnect.desktop"
 
-    internal var backend: UriLaunchBackend = UriLaunchBackend()
+    val isLinux: Boolean = System.getProperty("os.name").lowercase().let {
+        it.contains("linux") || it.contains("nix") || it.contains("nux")
+    }
 
-    val isLinux: Boolean get() = backend.isLinux
+    val isMac: Boolean = System.getProperty("os.name").lowercase().contains("mac")
 
-    val isMac: Boolean get() = backend.isMac
+    private var lockFile: FileChannel? = null
+    private var instanceLock: java.nio.channels.FileLock? = null
 
     val pending = MutableStateFlow<String?>(null)
 
@@ -97,25 +50,25 @@ object UriLaunch {
     internal var runtimeDirOverride: String? = null
 
     private fun xdgRuntimeDir(): String = runtimeDirOverride
-        ?: backend.env("XDG_RUNTIME_DIR")?.takeIf { it.isNotBlank() }
-        ?: backend.dataDir().absolutePath
+        ?: System.getenv("XDG_RUNTIME_DIR")?.takeIf { it.isNotBlank() }
+        ?: AppDirs.dataDir.absolutePath
 
     fun tryAcquireSingleInstance(): Boolean {
-        val dir = backend.dataDir().apply { mkdirs() }
+        AppDirs.dataDir.mkdirs()
         return runCatching {
             val channel = FileChannel.open(
-                Path.of(dir.absolutePath, "amber.lock"),
+                Path.of(AppDirs.dataDir.absolutePath, "amber.lock"),
                 StandardOpenOption.CREATE,
                 StandardOpenOption.WRITE,
             )
-            AppDirs.restrictToOwner(File(dir, "amber.lock"))
+            AppDirs.restrictToOwner(File(AppDirs.dataDir, "amber.lock"))
             val lock = channel.tryLock()
             if (lock == null) {
                 runCatching { channel.close() }
                 false
             } else {
-                uriLockFile = channel
-                uriInstanceLock = lock
+                lockFile = channel
+                instanceLock = lock
                 true
             }
         }.getOrDefault(false)
@@ -124,7 +77,11 @@ object UriLaunch {
     fun installMacOpenUriHandler() {
         if (!isMac) return
         runCatching {
-            backend.registerMacUriHandler { uri ->
+            if (!Desktop.isDesktopSupported()) return
+            val desktop = Desktop.getDesktop()
+            if (!desktop.isSupported(Desktop.Action.APP_OPEN_URI)) return
+            desktop.setOpenURIHandler { event ->
+                val uri = event.uri.toString()
                 if (uri.startsWith(PREFIX)) pending.value = uri
             }
         }.onFailure {
@@ -157,7 +114,6 @@ object UriLaunch {
             runCatching { server.close() }
             return
         }
-        uriIpcServer = server
         Thread {
             runCatching {
                 server.use {
@@ -181,7 +137,11 @@ object UriLaunch {
 
     private fun isSameUser(client: SocketChannel): Boolean = isSameUserPeer(client, socketPath())
 
+    private const val MIN_FORWARD_INTERVAL_MS = 500L
+
     private const val MAX_FORWARDED_MESSAGE_BYTES = 64 * 1024
+
+    @Volatile private var lastForwardAt = 0L
 
     private fun readForwardedMessage(client: SocketChannel) {
         val buffer = ByteBuffer.allocate(MAX_FORWARDED_MESSAGE_BYTES)
@@ -200,25 +160,27 @@ object UriLaunch {
             AmberLogger.d("UriLaunch", "Ignored a forwarded URI; one is already pending")
             return
         }
-        val now = backend.clock()
-        if (now - uriLastForwardAt < backend.minForwardIntervalMs) {
+        val now = System.currentTimeMillis()
+        if (now - lastForwardAt < MIN_FORWARD_INTERVAL_MS) {
             AmberLogger.d("UriLaunch", "Ignored a forwarded URI; too soon after the previous one")
             return
         }
-        uriLastForwardAt = now
+        lastForwardAt = now
         pending.value = uri
     }
 
     fun registerSchemeHandler() {
-        if (!SchemeHandlerPolicy.shouldRegister(linux = isLinux, debug = backend.isDebug)) return
+        if (!SchemeHandlerPolicy.shouldRegister(linux = isLinux, debug = BuildVariant.isDebug)) return
         runCatching {
             val exe = handlerExecutable() ?: return
             val appsDir = xdgAppsDir().apply { mkdirs() }
             val entry = File(appsDir, HANDLER_DESKTOP_FILE)
             entry.writeText(desktopEntry(exe))
-            backend.runCommand(listOf("xdg-mime", "default", HANDLER_DESKTOP_FILE, "x-scheme-handler/nostrconnect"))
+            ProcessBuilder("xdg-mime", "default", HANDLER_DESKTOP_FILE, "x-scheme-handler/nostrconnect")
+                .start()
+                .waitFor()
             runCatching {
-                backend.runCommand(listOf("update-desktop-database", appsDir.absolutePath))
+                ProcessBuilder("update-desktop-database", appsDir.absolutePath).start().waitFor()
             }
             AmberLogger.d("UriLaunch", "Registered nostrconnect:// handler: $entry -> $exe")
         }.onFailure {
@@ -230,10 +192,10 @@ object UriLaunch {
         val commandLine = currentCommandLine() ?: return null
         if (File(commandLine).name != "java") return SchemeHandlerPolicy.resolvePackagedExecutable(commandLine)
 
-        val projectDir = backend.userDir() ?: return null
+        val projectDir = System.getProperty("user.dir") ?: return null
         val gradlew = File(projectDir, "gradlew")
         if (!gradlew.exists()) return null
-        val binDir = File(File(backend.userHome(), ".local"), "bin").apply { mkdirs() }
+        val binDir = File(File(System.getProperty("user.home"), ".local"), "bin").apply { mkdirs() }
         val wrapper = File(binDir, "amber-desktop-dev")
         val forwardFile = Path.of(xdgRuntimeDir(), FORWARD_FILE_NAME)
         wrapper.writeText(
@@ -251,8 +213,8 @@ object UriLaunch {
     private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
     internal fun xdgAppsDir(): File {
-        val dataHome = backend.env("XDG_DATA_HOME")?.takeIf { it.isNotBlank() }
-            ?: File(File(backend.userHome(), ".local"), "share").absolutePath
+        val dataHome = System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() }
+            ?: File(File(System.getProperty("user.home"), ".local"), "share").absolutePath
         return File(dataHome, "applications")
     }
 
@@ -265,7 +227,11 @@ object UriLaunch {
         MimeType=x-scheme-handler/nostrconnect;
     """.trimIndent() + "\n"
 
-    private fun currentCommandLine(): String? = backend.env("APPIMAGE")?.takeIf { it.isNotBlank() } ?: backend.procCmdline()
+    private fun currentCommandLine(): String? = System.getenv("APPIMAGE")?.takeIf { it.isNotBlank() } ?: runCatching {
+        String(Files.readAllBytes(Path.of("/proc/self/cmdline")), Charsets.UTF_8)
+            .split('\u0000')
+            .firstOrNull { it.isNotBlank() }
+    }.getOrNull()
 
     private fun socketPath(): Path = Path.of(xdgRuntimeDir(), SOCKET_NAME)
 }

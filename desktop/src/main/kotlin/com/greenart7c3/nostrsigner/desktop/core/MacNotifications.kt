@@ -15,53 +15,6 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-@Suppress("FunctionName")
-private interface MacObjC : Library {
-    fun objc_getClass(name: String): Pointer?
-    fun sel_registerName(name: String): Pointer
-    fun objc_allocateClassPair(superclass: Pointer?, name: String, extraBytes: Long): Pointer?
-    fun objc_registerClassPair(cls: Pointer)
-    fun class_addMethod(cls: Pointer, selector: Pointer, implementation: Callback, types: String): Boolean
-    fun objc_autoreleasePoolPush(): Pointer?
-    fun objc_autoreleasePoolPop(pool: Pointer?)
-}
-
-private val defaultMacObjc: MacObjC by lazy { Native.load("objc", MacObjC::class.java) }
-private val defaultMacMsgSend: Function by lazy { Function.getFunction("objc", "objc_msgSend") }
-
-private const val MAC_BLOCK_INVOKE_OFFSET = 16L
-
-internal class MacNotificationBridge(
-    val objcGetClass: (String) -> Pointer? = { name -> defaultMacObjc.objc_getClass(name) },
-    val selRegisterName: (String) -> Pointer = { name -> defaultMacObjc.sel_registerName(name) },
-    val objcAllocateClassPair: (Pointer?, String, Long) -> Pointer? = { sup, name, extra ->
-        defaultMacObjc.objc_allocateClassPair(sup, name, extra)
-    },
-    val objcRegisterClassPair: (Pointer) -> Unit = { cls -> defaultMacObjc.objc_registerClassPair(cls) },
-    val classAddMethod: (Pointer, Pointer, Callback, String) -> Boolean = { cls, sel, impl, types ->
-        defaultMacObjc.class_addMethod(cls, sel, impl, types)
-    },
-    val autoreleasePoolPush: () -> Pointer? = { defaultMacObjc.objc_autoreleasePoolPush() },
-    val autoreleasePoolPop: (Pointer?) -> Unit = { pool -> defaultMacObjc.objc_autoreleasePoolPop(pool) },
-    val msgSendPointer: (Pointer?, Pointer, Array<out Any?>) -> Pointer? = { recv, sel, args ->
-        defaultMacMsgSend.invokePointer(arrayOf(recv, sel, *args))
-    },
-    val msgSendVoid: (Pointer?, Pointer, Array<out Any?>) -> Unit = { recv, sel, args ->
-        defaultMacMsgSend.invoke(Void.TYPE, arrayOf(recv, sel, *args))
-    },
-    val loadUserNotificationsFramework: () -> Unit = {
-        NativeLibrary.getInstance("/System/Library/Frameworks/UserNotifications.framework/UserNotifications")
-    },
-    val globalBlockIsa: () -> Pointer = {
-        NativeLibrary.getInstance("System").getGlobalVariableAddress("_NSConcreteGlobalBlock")
-    },
-    val invokeBlock: (Pointer, Array<out Any?>) -> Unit = { block, args ->
-        Function.getFunction(block.getPointer(MAC_BLOCK_INVOKE_OFFSET)).invoke(Void.TYPE, arrayOf(block, *args))
-    },
-    val readUtf8: (Pointer) -> String = { pointer -> pointer.getString(0, "UTF-8") },
-    val osVersion: () -> String = { System.getProperty("os.version").orEmpty() },
-)
-
 @Suppress("NoComments")
 internal object MacNotifications {
     const val DEFAULT_ACTION = "default"
@@ -78,7 +31,18 @@ internal object MacNotifications {
 
     private const val BLOCK_IS_GLOBAL = 1 shl 28
 
-    private const val BLOCK_INVOKE_OFFSET = MAC_BLOCK_INVOKE_OFFSET
+    private const val BLOCK_INVOKE_OFFSET = 16L
+
+    @Suppress("FunctionName")
+    private interface ObjC : Library {
+        fun objc_getClass(name: String): Pointer?
+        fun sel_registerName(name: String): Pointer
+        fun objc_allocateClassPair(superclass: Pointer?, name: String, extraBytes: Long): Pointer?
+        fun objc_registerClassPair(cls: Pointer)
+        fun class_addMethod(cls: Pointer, selector: Pointer, implementation: Callback, types: String): Boolean
+        fun objc_autoreleasePoolPush(): Pointer?
+        fun objc_autoreleasePoolPop(pool: Pointer?)
+    }
 
     private fun interface AuthorizationBlock : Callback {
         fun invoke(block: Pointer?, granted: Byte, error: Pointer?)
@@ -88,35 +52,8 @@ internal object MacNotifications {
         fun invoke(self: Pointer?, selector: Pointer?, center: Pointer?, subject: Pointer?, completion: Pointer?)
     }
 
-    internal var bridge: MacNotificationBridge = MacNotificationBridge()
-    internal var maxHandlers: Int = MAX_HANDLERS
-
-    internal fun resetForTest() {
-        synchronized(handlers) { handlers.clear() }
-        worker.submit {
-            categories.clear()
-            center = null
-            setUp = false
-            granted = false
-            authorizationAnswered = CountDownLatch(0)
-            authorizationBlock = null
-            pinned.clear()
-            bridge = MacNotificationBridge()
-            maxHandlers = MAX_HANDLERS
-        }.get(CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-    }
-
-    internal fun triggerAuthorizationForTest(isGranted: Byte) {
-        authorizationBlockInvoke.invoke(null, isGranted, null)
-    }
-
-    internal fun triggerDidReceiveForTest(response: Pointer?, completion: Pointer?) {
-        didReceive.invoke(null, null, null, response, completion)
-    }
-
-    internal fun triggerWillPresentForTest(completion: Pointer?) {
-        willPresent.invoke(null, null, null, null, completion)
-    }
+    private val objc: ObjC by lazy { Native.load("objc", ObjC::class.java) }
+    private val msgSend: Function by lazy { Function.getFunction("objc", "objc_msgSend") }
 
     private val worker = Executors.newSingleThreadExecutor { r ->
         Thread(r, "amber-mac-notify").apply { isDaemon = true }
@@ -131,7 +68,7 @@ internal object MacNotifications {
         synchronized(handlers) {
             handlers.remove(id)
             handlers[id] = onAction
-            while (handlers.size > maxHandlers) {
+            while (handlers.size > MAX_HANDLERS) {
                 val eldest = handlers.entries.iterator().next().key
                 handlers.remove(eldest)
             }
@@ -171,19 +108,19 @@ internal object MacNotifications {
 
     private val pinned = mutableListOf<Memory>()
 
-    private fun macOsMajor(): Int = bridge.osVersion().substringBefore('.').toIntOrNull() ?: 0
+    private fun macOsMajor(): Int = System.getProperty("os.version").orEmpty().substringBefore('.').toIntOrNull() ?: 0
 
-    private fun cls(name: String): Pointer = bridge.objcGetClass(name) ?: throw IllegalStateException("no Objective-C class $name")
+    private fun cls(name: String): Pointer = objc.objc_getClass(name) ?: throw IllegalStateException("no Objective-C class $name")
 
-    private fun send(receiver: Pointer?, selector: String, vararg args: Any?): Pointer? = bridge.msgSendPointer(receiver, bridge.selRegisterName(selector), args)
+    private fun send(receiver: Pointer?, selector: String, vararg args: Any?): Pointer? = msgSend.invokePointer(arrayOf(receiver, objc.sel_registerName(selector), *args))
 
     private fun sendVoid(receiver: Pointer?, selector: String, vararg args: Any?) {
-        bridge.msgSendVoid(receiver, bridge.selRegisterName(selector), args)
+        msgSend.invoke(Void.TYPE, arrayOf(receiver, objc.sel_registerName(selector), *args))
     }
 
     private fun nsString(text: String): Pointer? = send(cls("NSString"), "stringWithUTF8String:", text.replace("\u0000", "").toByteArray(Charsets.UTF_8) + 0)
 
-    private fun string(nsString: Pointer?): String = nsString?.let { send(it, "UTF8String") }?.let { bridge.readUtf8(it) }.orEmpty()
+    private fun string(nsString: Pointer?): String = nsString?.let { send(it, "UTF8String") }?.getString(0, "UTF-8").orEmpty()
 
     private fun nsArray(items: List<Pointer?>): Pointer? {
         if (items.isEmpty()) return send(cls("NSArray"), "array")
@@ -193,17 +130,17 @@ internal object MacNotifications {
     }
 
     private fun invokeBlock(block: Pointer, vararg args: Any?) {
-        bridge.invokeBlock(block, args)
+        Function.getFunction(block.getPointer(BLOCK_INVOKE_OFFSET)).invoke(Void.TYPE, arrayOf(block, *args))
     }
 
     private fun <T> onWorker(block: () -> T): T = try {
         worker.submit(
             Callable {
-                val pool = bridge.autoreleasePoolPush()
+                val pool = objc.objc_autoreleasePoolPush()
                 try {
                     block()
                 } finally {
-                    bridge.autoreleasePoolPop(pool)
+                    objc.objc_autoreleasePoolPop(pool)
                 }
             },
         ).get()
@@ -219,15 +156,15 @@ internal object MacNotifications {
             AmberLogger.d("MacNotifications", "not running from an app bundle: no native notifications")
             return null
         }
-        bridge.loadUserNotificationsFramework()
+        NativeLibrary.getInstance("/System/Library/Frameworks/UserNotifications.framework/UserNotifications")
         val shared = send(cls("UNUserNotificationCenter"), "currentNotificationCenter") ?: return null
 
-        val delegateClass = bridge.objcAllocateClassPair(cls("NSObject"), "AmberNotificationDelegate", 0)
+        val delegateClass = objc.objc_allocateClassPair(cls("NSObject"), "AmberNotificationDelegate", 0)
             ?: throw IllegalStateException("could not create the notification delegate class")
         // v@:@@@? — void, self, _cmd, two objects and a block.
-        bridge.classAddMethod(delegateClass, bridge.selRegisterName("userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:"), didReceive, "v@:@@@?")
-        bridge.classAddMethod(delegateClass, bridge.selRegisterName("userNotificationCenter:willPresentNotification:withCompletionHandler:"), willPresent, "v@:@@@?")
-        bridge.objcRegisterClassPair(delegateClass)
+        objc.class_addMethod(delegateClass, objc.sel_registerName("userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:"), didReceive, "v@:@@@?")
+        objc.class_addMethod(delegateClass, objc.sel_registerName("userNotificationCenter:willPresentNotification:withCompletionHandler:"), willPresent, "v@:@@@?")
+        objc.objc_registerClassPair(delegateClass)
         // The center does not retain its delegate; this instance is never released.
         sendVoid(shared, "setDelegate:", send(send(delegateClass, "alloc"), "init"))
         sendVoid(shared, "removeAllDeliveredNotifications")
@@ -238,7 +175,7 @@ internal object MacNotifications {
             setLong(8, 32)
         }
         val block = Memory(32).apply {
-            setPointer(0, bridge.globalBlockIsa())
+            setPointer(0, NativeLibrary.getInstance("System").getGlobalVariableAddress("_NSConcreteGlobalBlock"))
             setInt(8, BLOCK_IS_GLOBAL)
             setInt(12, 0)
             setPointer(BLOCK_INVOKE_OFFSET, CallbackReference.getFunctionPointer(authorizationBlockInvoke))
@@ -297,13 +234,13 @@ internal object MacNotifications {
             removeHandler(id)
             try {
                 worker.submit {
-                    val pool = bridge.autoreleasePoolPush()
+                    val pool = objc.objc_autoreleasePoolPush()
                     try {
                         val ids = nsArray(listOf(nsString(id)))
                         sendVoid(center, "removePendingNotificationRequestsWithIdentifiers:", ids)
                         sendVoid(center, "removeDeliveredNotificationsWithIdentifiers:", ids)
                     } finally {
-                        bridge.autoreleasePoolPop(pool)
+                        objc.objc_autoreleasePoolPop(pool)
                     }
                 }.get(CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             } catch (e: Exception) {

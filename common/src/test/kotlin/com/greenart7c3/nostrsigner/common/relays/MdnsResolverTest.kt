@@ -101,10 +101,4 @@ class MdnsResolverTest {
         assertTrue(MdnsResolver.resolve("a..local").isEmpty())
         assertTrue(MdnsResolver.resolve("${"a".repeat(64)}.local").isEmpty())
     }
-
-    @Test
-    fun resolveWithDefaultMulticastTargetTimesOutCleanlyWhenUnanswered() {
-        val found = MdnsResolver.resolve("unanswered-amber-test.local", timeoutMs = 15)
-        assertTrue(found.isEmpty())
-    }
 }

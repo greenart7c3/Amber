@@ -39,16 +39,6 @@ object ProfileFetcher {
 
     private const val TAG = "ProfileFetcher"
 
-    internal var clientFactory: () -> NostrClient = AmberDesktop::newClient
-    internal var flushDelayMs: Long = FLUSH_DELAY_MS
-    internal var eoseTimeoutMs: Long = EOSE_TIMEOUT_MS
-
-    internal fun resetForTest() {
-        clientFactory = AmberDesktop::newClient
-        flushDelayMs = FLUSH_DELAY_MS
-        eoseTimeoutMs = EOSE_TIMEOUT_MS
-    }
-
     private val FIRST_STAGE_KINDS = listOf(MetadataEvent.KIND, AdvertisedRelayListEvent.KIND)
 
     private val inFlight = ConcurrentHashMap.newKeySet<String>()
@@ -74,7 +64,7 @@ object ProfileFetcher {
             flushScheduled = true
         }
         AmberDesktop.applicationIOScope.launch {
-            delay(flushDelayMs.milliseconds)
+            delay(FLUSH_DELAY_MS.milliseconds)
             val batch = synchronized(queued) {
                 flushScheduled = false
                 queued.toList().also { queued.clear() }
@@ -114,7 +104,7 @@ object ProfileFetcher {
     private suspend fun fetch(npubs: List<String>) {
         val npubByHex = npubs.mapNotNull { npub -> decodePublicKeyAsHexOrNull(npub)?.let { it to npub } }.toMap()
         if (npubByHex.isEmpty()) return
-        val client = clientFactory()
+        val client = AmberDesktop.newClient()
         try {
             client.connect()
             val defaults = SettingsStore.settings.value.normalizedProfileRelays().toSet()
@@ -241,7 +231,7 @@ object ProfileFetcher {
         client.addConnectionListener(listener)
         try {
             client.subscribe(subId, filters)
-            withTimeoutOrNull(eoseTimeoutMs.milliseconds) { done.await() }
+            withTimeoutOrNull(EOSE_TIMEOUT_MS.milliseconds) { done.await() }
         } finally {
             runCatching { client.unsubscribe(subId) }
             client.removeConnectionListener(listener)

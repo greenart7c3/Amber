@@ -17,72 +17,6 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-internal interface ToastComObject {
-    val pointer: Pointer
-
-    fun call(slot: Int, vararg args: Any?): Int
-
-    fun query(iid: String): ToastComObject
-
-    fun release()
-}
-
-private class RealToastComObject(private val com: WinRt.Com) : ToastComObject {
-    override val pointer: Pointer get() = com.pointer
-
-    override fun call(slot: Int, vararg args: Any?): Int = com.call(slot, *args)
-
-    override fun query(iid: String): ToastComObject = RealToastComObject(com.query(iid))
-
-    override fun release() {
-        com.Release()
-    }
-}
-
-internal interface WindowsToastBridge {
-    fun ensureRoInitialized()
-
-    fun registryCreateKey(key: String)
-
-    fun registrySetStringValue(key: String, name: String, value: String)
-
-    fun dataDir(): File
-
-    fun activationFactory(className: String, iid: String): ToastComObject
-
-    fun activateInstance(className: String): ToastComObject
-
-    fun <T> withHString(text: String, block: (Pointer?) -> T): T
-
-    fun wrapCom(pointer: Pointer): ToastComObject
-
-    fun readAndDeleteHString(hstring: Pointer?): String
-}
-
-private object RealWindowsToastBridge : WindowsToastBridge {
-    override fun ensureRoInitialized() = WinRt.ensureRoInitialized()
-
-    override fun registryCreateKey(key: String) {
-        Advapi32Util.registryCreateKey(WinReg.HKEY_CURRENT_USER, key)
-    }
-
-    override fun registrySetStringValue(key: String, name: String, value: String) {
-        Advapi32Util.registrySetStringValue(WinReg.HKEY_CURRENT_USER, key, name, value)
-    }
-
-    override fun dataDir(): File = AppDirs.dataDir
-
-    override fun activationFactory(className: String, iid: String): ToastComObject = RealToastComObject(WinRt.activationFactory(className, iid))
-
-    override fun activateInstance(className: String): ToastComObject = RealToastComObject(WinRt.activateInstance(className))
-
-    override fun <T> withHString(text: String, block: (Pointer?) -> T): T = WinRt.withHString(text, block)
-
-    override fun wrapCom(pointer: Pointer): ToastComObject = RealToastComObject(WinRt.Com(pointer))
-
-    override fun readAndDeleteHString(hstring: Pointer?): String = WinRt.readAndDeleteHString(hstring)
-}
-
 @Suppress("NoComments")
 internal object WindowsToasts {
     private const val IID_MANAGER_STATICS = "{50AC103F-D235-4598-BBEF-98FE4D1A3AD4}"
@@ -118,33 +52,20 @@ internal object WindowsToasts {
         Thread(r, "amber-toast-action").apply { isDaemon = true }
     }
 
-    internal var bridge: WindowsToastBridge = RealWindowsToastBridge
-    internal var maxLiveHandlers: Int = MAX_LIVE_HANDLERS
-
-    private var notifier: ToastComObject? = null
-    private var toastFactory: ToastComObject? = null
+    private var notifier: WinRt.Com? = null
+    private var toastFactory: WinRt.Com? = null
 
     val appUserModelId: String = "com.greenart7c3.nostrsigner${BuildVariant.suffix}"
 
-    internal fun resetForTest() {
-        worker.submit {
-            live.keys.toList().forEach { releaseWithoutHiding(it) }
-            notifier = null
-            toastFactory = null
-            bridge = RealWindowsToastBridge
-            maxLiveHandlers = MAX_LIVE_HANDLERS
-        }.get(CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-    }
-
     private fun register() {
         val key = "Software\\Classes\\AppUserModelId\\$appUserModelId"
-        bridge.registryCreateKey(key)
-        bridge.registrySetStringValue(key, "DisplayName", BuildVariant.appName)
-        iconFile()?.let { bridge.registrySetStringValue(key, "IconUri", it.absolutePath) }
+        Advapi32Util.registryCreateKey(WinReg.HKEY_CURRENT_USER, key)
+        Advapi32Util.registrySetStringValue(WinReg.HKEY_CURRENT_USER, key, "DisplayName", BuildVariant.appName)
+        iconFile()?.let { Advapi32Util.registrySetStringValue(WinReg.HKEY_CURRENT_USER, key, "IconUri", it.absolutePath) }
     }
 
     private fun iconFile(): File? = try {
-        val file = File(bridge.dataDir(), "notification-icon.png")
+        val file = File(AppDirs.dataDir, "notification-icon.png")
         if (!file.isFile) {
             WindowsToasts::class.java.getResourceAsStream("/icon.png")?.use { icon -> file.outputStream().use { icon.copyTo(it) } }
         }
@@ -154,22 +75,22 @@ internal object WindowsToasts {
         null
     }
 
-    private fun notifier(): ToastComObject = notifier ?: run {
-        bridge.ensureRoInitialized()
+    private fun notifier(): WinRt.Com = notifier ?: run {
+        WinRt.ensureRoInitialized()
         register()
-        val manager = bridge.activationFactory("Windows.UI.Notifications.ToastNotificationManager", IID_MANAGER_STATICS)
-        val created = bridge.withHString(appUserModelId) { id ->
+        val manager = WinRt.activationFactory("Windows.UI.Notifications.ToastNotificationManager", IID_MANAGER_STATICS)
+        val created = WinRt.withHString(appUserModelId) { id ->
             val out = PointerByReference()
             WinRt.checkHresult(manager.call(MANAGER_CREATE_NOTIFIER_WITH_ID, id, out), "CreateToastNotifierWithId")
-            bridge.wrapCom(out.value)
+            WinRt.Com(out.value)
         }
-        manager.release()
-        toastFactory = bridge.activationFactory("Windows.UI.Notifications.ToastNotification", IID_TOAST_FACTORY)
+        manager.Release()
+        toastFactory = WinRt.activationFactory("Windows.UI.Notifications.ToastNotification", IID_TOAST_FACTORY)
         notifier = created
         created
     }
 
-    private data class ToastResources(val toast: ToastComObject, val token: Long)
+    private data class ToastResources(val toast: WinRt.Com, val token: Long)
 
     private val live = LinkedHashMap<ActivatedHandler, ToastResources>()
 
@@ -181,7 +102,7 @@ internal object WindowsToasts {
         } catch (e: Throwable) {
             AmberLogger.d("WindowsToasts", "closing toast failed: ${e.message}")
         } finally {
-            resources.toast.release()
+            resources.toast.Release()
             handler.dispose()
         }
     }
@@ -193,7 +114,7 @@ internal object WindowsToasts {
         } catch (e: Throwable) {
             AmberLogger.d("WindowsToasts", "detaching toast failed: ${e.message}")
         } finally {
-            resources.toast.release()
+            resources.toast.Release()
             handler.dispose()
         }
     }
@@ -213,9 +134,9 @@ internal object WindowsToasts {
                 val toast = try {
                     val out = PointerByReference()
                     WinRt.checkHresult(toastFactory!!.call(FACTORY_CREATE_TOAST, document.pointer, out), "CreateToastNotification")
-                    bridge.wrapCom(out.value)
+                    WinRt.Com(out.value)
                 } finally {
-                    document.release()
+                    document.Release()
                 }
                 val handler = ActivatedHandler { argument -> callbacks.execute { onAction(argument) } }
                 val token = LongByReference()
@@ -223,11 +144,11 @@ internal object WindowsToasts {
                     WinRt.checkHresult(toast.call(TOAST_ADD_ACTIVATED, handler.pointer, token), "add_Activated")
                     WinRt.checkHresult(notifier.call(NOTIFIER_SHOW, toast.pointer), "Show")
                 } catch (e: Throwable) {
-                    toast.release()
+                    toast.Release()
                     handler.dispose()
                     throw e
                 }
-                while (live.size >= maxLiveHandlers) {
+                while (live.size >= MAX_LIVE_HANDLERS) {
                     releaseWithoutHiding(live.entries.iterator().next().key)
                 }
                 live[handler] = ToastResources(toast, token.value)
@@ -245,18 +166,18 @@ internal object WindowsToasts {
         throw e.cause ?: e
     }
 
-    private fun loadXml(xml: String): ToastComObject {
-        val instance = bridge.activateInstance("Windows.Data.Xml.Dom.XmlDocument")
+    private fun loadXml(xml: String): WinRt.Com {
+        val instance = WinRt.activateInstance("Windows.Data.Xml.Dom.XmlDocument")
         try {
             val io = instance.query(IID_XML_DOCUMENT_IO)
             try {
-                bridge.withHString(xml) { WinRt.checkHresult(io.call(XML_IO_LOAD_XML, it), "LoadXml") }
+                WinRt.withHString(xml) { WinRt.checkHresult(io.call(XML_IO_LOAD_XML, it), "LoadXml") }
             } finally {
-                io.release()
+                io.Release()
             }
             return instance.query(IID_XML_DOCUMENT)
         } finally {
-            instance.release()
+            instance.Release()
         }
     }
 
@@ -291,7 +212,7 @@ internal object WindowsToasts {
         }
     }
 
-    internal class ActivatedHandler(private val onActivated: (String) -> Unit) {
+    private class ActivatedHandler(private val onActivated: (String) -> Unit) {
         private fun interface QueryInterface : StdCallLibrary.StdCallCallback {
             fun invoke(self: Pointer?, iid: Pointer?, out: Pointer?): Int
         }
@@ -331,29 +252,21 @@ internal object WindowsToasts {
         val pointer: Pointer get() = self
 
         init {
-            if (AutoStart.isWindows && bridge === RealWindowsToastBridge) {
-                vtable.setPointer(0L, CallbackReference.getFunctionPointer(queryInterface))
-                vtable.setPointer(1L * Native.POINTER_SIZE, CallbackReference.getFunctionPointer(refCount))
-                vtable.setPointer(2L * Native.POINTER_SIZE, CallbackReference.getFunctionPointer(refCount))
-                vtable.setPointer(3L * Native.POINTER_SIZE, CallbackReference.getFunctionPointer(invoke))
-                self.setPointer(0, vtable)
-            }
+            vtable.setPointer(0L, CallbackReference.getFunctionPointer(queryInterface))
+            vtable.setPointer(1L * Native.POINTER_SIZE, CallbackReference.getFunctionPointer(refCount))
+            vtable.setPointer(2L * Native.POINTER_SIZE, CallbackReference.getFunctionPointer(refCount))
+            vtable.setPointer(3L * Native.POINTER_SIZE, CallbackReference.getFunctionPointer(invoke))
+            self.setPointer(0, vtable)
         }
 
-        internal fun queryInterfaceForTest(iid: Pointer?, out: Pointer?): Int = queryInterface.invoke(self, iid, out)
-
-        internal fun refCountForTest(): Int = refCount.invoke(self)
-
-        internal fun invokeForTest(args: Pointer?): Int = invoke.invoke(self, null, args)
-
         private fun argumentOf(args: Pointer): String {
-            val activated = bridge.wrapCom(args).query(IID_ACTIVATED_ARGS)
+            val activated = WinRt.Com(args).query(IID_ACTIVATED_ARGS)
             try {
                 val out = PointerByReference()
                 WinRt.checkHresult(activated.call(ARGS_GET_ARGUMENTS, out), "get_Arguments")
-                return bridge.readAndDeleteHString(out.value)
+                return WinRt.readAndDeleteHString(out.value)
             } finally {
-                activated.release()
+                activated.Release()
             }
         }
 

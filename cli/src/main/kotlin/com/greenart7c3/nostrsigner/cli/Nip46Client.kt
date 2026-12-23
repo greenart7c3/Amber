@@ -289,7 +289,7 @@ class Nip46Client(
         return outcome.getOrNull() ?: throw timeout(what)
     }
 
-    internal fun mapFailure(
+    private fun mapFailure(
         what: String,
         error: Throwable,
     ): CliError = when (error) {

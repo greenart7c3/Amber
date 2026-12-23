@@ -522,14 +522,12 @@ internal class Session(
             ?: throw CliError("\"$url\" is not a relay URL (use wss://... or ws://...)", Exit.USAGE)
     }.distinct()
 
-    internal fun runningLocalAmberAndDefaultRelays(
-        ports: List<Int> = RELEASE_AND_DEBUG_LOCAL_RELAY_PORTS,
-    ): List<NormalizedRelayUrl> {
-        val local = ports.filter { isListening(it) }.map { "ws://127.0.0.1:$it/" }
+    private fun runningLocalAmberAndDefaultRelays(): List<NormalizedRelayUrl> {
+        val local = RELEASE_AND_DEBUG_LOCAL_RELAY_PORTS.filter { isListening(it) }.map { "ws://127.0.0.1:$it/" }
         return normalizeRelays(local + DEFAULT_APP_RELAY_URLS)
     }
 
-    internal fun isListening(port: Int): Boolean = runCatching {
+    private fun isListening(port: Int): Boolean = runCatching {
         Socket().use { socket ->
             socket.connect(InetSocketAddress("127.0.0.1", port), 250)
             true
@@ -574,17 +572,13 @@ private fun fail(
     return error.code
 }
 
-internal fun browserCommand(osName: String, uri: String): List<String> {
-    val os = osName.lowercase()
-    return when {
+fun openInBrowser(uri: String) {
+    val os = System.getProperty("os.name").lowercase()
+    val command = when {
         os.contains("win") -> listOf("rundll32", "url.dll,FileProtocolHandler", uri)
         os.contains("mac") -> listOf("open", uri)
         else -> listOf("xdg-open", uri)
     }
-}
-
-fun openInBrowser(uri: String) {
-    val command = browserCommand(System.getProperty("os.name"), uri)
     runCatching {
         ProcessBuilder(command)
             .redirectOutput(ProcessBuilder.Redirect.DISCARD)

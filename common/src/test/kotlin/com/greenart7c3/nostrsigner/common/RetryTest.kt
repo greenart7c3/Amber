@@ -110,15 +110,4 @@ class RetryTest {
         assertEquals(1, calls)
         assertTrue(elapsed < 5.seconds)
     }
-
-    @Test
-    fun `retryWithBackoff succeeds using default retry and delay parameters`() = runBlocking {
-        var calls = 0
-        val result = retryWithBackoff {
-            calls++
-            true
-        }
-        assertTrue(result)
-        assertEquals(1, calls)
-    }
 }

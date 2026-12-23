@@ -134,26 +134,22 @@ internal object NativeWindowsHelloClient : WindowsHelloClient {
         Thread(r, "amber-hello-prompt").apply { isDaemon = true }
     }
 
-    internal var availabilityTimeoutSeconds: Long = AVAILABILITY_TIMEOUT_SECONDS
-    internal var verifyTimeoutSeconds: Long = VERIFY_TIMEOUT_SECONDS
-    internal var releaseTimeoutSeconds: Long = RELEASE_TIMEOUT_SECONDS
-
     override fun isSupportedPlatform(): Boolean = AutoStart.isWindows
 
     override fun checkAvailability(): WindowsHelloAvailability {
         if (!isSupportedPlatform()) return WindowsHelloAvailability.UNAVAILABLE
         return try {
-            runOnExecutor(availabilityWorker, availabilityTimeoutSeconds + WORKER_JOIN_GRACE_SECONDS) {
+            runOnExecutor(availabilityWorker, AVAILABILITY_TIMEOUT_SECONDS + WORKER_JOIN_GRACE_SECONDS) {
                 WinRt.ensureRoInitialized()
                 val statics = WinRt.activationFactory(RUNTIME_CLASS, IID_VERIFIER_STATICS)
                 val opOut = PointerByReference()
                 try {
                     WinRt.checkHresult(statics.call(STATICS_CHECK_AVAILABILITY_ASYNC, opOut), "CheckAvailabilityAsync")
                 } finally {
-                    statics.releaseCom()
+                    statics.Release()
                 }
-                val op = WinRt.wrapCom(opOut.value)
-                val code = awaitIntResult(op, IID_HANDLER_AVAILABILITY, availabilityTimeoutSeconds)
+                val op = WinRt.Com(opOut.value)
+                val code = awaitIntResult(op, IID_HANDLER_AVAILABILITY, AVAILABILITY_TIMEOUT_SECONDS)
                 val winRtAvailability = code?.let(::mapAvailability) ?: WindowsHelloAvailability.UNAVAILABLE
                 if (winRtAvailability == WindowsHelloAvailability.AVAILABLE && !WindowsHelloNgc.isProvisioned()) {
                     WindowsHelloAvailability.UNAVAILABLE
@@ -171,10 +167,10 @@ internal object NativeWindowsHelloClient : WindowsHelloClient {
         if (!isSupportedPlatform()) return WindowsHelloResult.UNAVAILABLE
         return try {
             val hwnd = amberWindowPointerOrNull()
-            runOnExecutor(promptWorker, verifyTimeoutSeconds + WORKER_JOIN_GRACE_SECONDS) {
+            runOnExecutor(promptWorker, VERIFY_TIMEOUT_SECONDS + WORKER_JOIN_GRACE_SECONDS) {
                 WinRt.ensureRoInitialized()
                 val op = startVerification(hwnd, reason)
-                val code = awaitIntResult(op, IID_HANDLER_RESULT, verifyTimeoutSeconds)
+                val code = awaitIntResult(op, IID_HANDLER_RESULT, VERIFY_TIMEOUT_SECONDS)
                 code?.let(::mapVerificationResult) ?: WindowsHelloResult.FAILED
             }
         } catch (e: Throwable) {
@@ -294,9 +290,9 @@ internal object NativeWindowsHelloClient : WindowsHelloClient {
         try {
             WinRt.checkHresult(statics.call(STATICS_REQUEST_VERIFICATION_ASYNC, message, opOut), "RequestVerificationAsync")
         } finally {
-            statics.releaseCom()
+            statics.Release()
         }
-        WinRt.wrapCom(opOut.value)
+        WinRt.Com(opOut.value)
     }
 
     private fun startVerificationForWindow(hwnd: Pointer, message: Pointer?): WinRt.Com {
@@ -314,9 +310,9 @@ internal object NativeWindowsHelloClient : WindowsHelloClient {
             Reference.reachabilityFence(opIid)
             WinRt.checkHresult(hr, "RequestVerificationForWindowAsync")
         } finally {
-            interop.releaseCom()
+            interop.Release()
         }
-        return WinRt.wrapCom(opOut.value)
+        return WinRt.Com(opOut.value)
     }
 
     private fun awaitIntResult(op: WinRt.Com, handlerIid: String, timeoutSeconds: Long): Int? {
@@ -337,8 +333,8 @@ internal object NativeWindowsHelloClient : WindowsHelloClient {
                 }
             }
         } finally {
-            op.releaseCom()
-            handler.releaseSelfAndWait(releaseTimeoutSeconds)
+            op.Release()
+            handler.releaseSelfAndWait(RELEASE_TIMEOUT_SECONDS)
         }
     }
 

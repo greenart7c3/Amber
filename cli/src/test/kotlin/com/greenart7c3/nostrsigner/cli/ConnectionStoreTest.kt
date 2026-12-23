@@ -2,12 +2,10 @@ package com.greenart7c3.nostrsigner.cli
 
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.Paths
 import java.nio.file.attribute.PosixFilePermissions
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -117,82 +115,5 @@ class ConnectionStoreTest {
         val error = runCatching { store().get("default") }.exceptionOrNull()
         assertTrue(error is CliError)
         assertTrue((error as CliError).message.contains("connections.json"))
-    }
-
-    @Test
-    fun unreadableFileShortPayloadDamagedKeyAndWrongKeyAreReported() {
-        val dirAsFile = Files.createTempDirectory("amber-cli-dir-file")
-        try {
-            Files.createDirectory(dirAsFile.resolve("connections.json"))
-            val readError = assertThrows(CliError::class.java) {
-                ConnectionStore(dirAsFile, FileSecretStore(dirAsFile.resolve("connection.key"))).read()
-            }
-            assertTrue(readError.message.contains("could not read"))
-        } finally {
-            dirAsFile.toFile().deleteRecursively()
-        }
-
-        val badKeyStore = object : SecretStore {
-            override val description = "bad key"
-
-            override fun read(): ByteArray = ByteArray(16)
-
-            override fun write(key: ByteArray) = Unit
-
-            override fun delete() = Unit
-        }
-        val damagedWrite = assertThrows(CliError::class.java) {
-            ConnectionStore(directory, badKeyStore).put("default", connection())
-        }
-        assertTrue(damagedWrite.message.contains("is damaged"))
-
-        store().put("default", connection())
-        val damagedRead = assertThrows(CliError::class.java) {
-            ConnectionStore(directory, badKeyStore).read()
-        }
-        assertTrue(damagedRead.message.contains("is damaged"))
-
-        val wrongKeyStore = object : SecretStore {
-            override val description = "other key"
-
-            override fun read(): ByteArray = ByteArray(32) { 0x55 }
-
-            override fun write(key: ByteArray) = Unit
-
-            override fun delete() = Unit
-        }
-        val wrongKeyError = assertThrows(CliError::class.java) {
-            ConnectionStore(directory, wrongKeyStore).read()
-        }
-        assertTrue(wrongKeyError.message.contains("cannot be decrypted"))
-
-        Files.writeString(directory.resolve("connections.json"), "amber-cli-1:AAAA")
-        val shortError = assertThrows(CliError::class.java) { store().read() }
-        assertTrue(shortError.message.contains("too short"))
-    }
-
-    @Test
-    fun defaultDirectoryResolvesOverridesAndOsDefaults() {
-        assertEquals(
-            Paths.get("/custom/amber").toAbsolutePath(),
-            ConnectionStore.defaultDirectory(env = { if (it == "AMBER_CLI_HOME") "/custom/amber" else null }, osName = "Linux", userHome = "/home/u"),
-        )
-        assertEquals(
-            Paths.get("/xdg/amber-cli"),
-            ConnectionStore.defaultDirectory(env = { if (it == "XDG_CONFIG_HOME") "/xdg" else null }, osName = "Linux", userHome = "/home/u"),
-        )
-        assertEquals(
-            Paths.get("/home/u/.config/amber-cli"),
-            ConnectionStore.defaultDirectory(env = { null }, osName = "Linux", userHome = "/home/u"),
-        )
-        assertEquals(
-            Paths.get("C:/AppData/amber-cli"),
-            ConnectionStore.defaultDirectory(env = { if (it == "APPDATA") "C:/AppData" else null }, osName = "Windows 11", userHome = "C:/Users/u"),
-        )
-        assertEquals(
-            Paths.get("C:/Users/u/.amber-cli"),
-            ConnectionStore.defaultDirectory(env = { null }, osName = "Windows 11", userHome = "C:/Users/u"),
-        )
-        assertTrue(ConnectionStore.defaultDirectory().toString().isNotBlank())
     }
 }

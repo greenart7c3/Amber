@@ -4,59 +4,30 @@ import com.sun.jna.platform.win32.Advapi32Util
 import com.sun.jna.platform.win32.WinReg
 import java.io.File
 
-internal class AutoStartBackend(
-    val isLinux: Boolean = System.getProperty("os.name").lowercase().let { it.contains("linux") || it.contains("nix") || it.contains("nux") },
-    val isWindows: Boolean = System.getProperty("os.name").lowercase().contains("win"),
-    val isMac: Boolean = System.getProperty("os.name").lowercase().contains("mac"),
-    val jpackageAppPath: () -> String? = { System.getProperty("jpackage.app-path") },
-    val env: (String) -> String? = System::getenv,
-    val userHome: () -> String = { System.getProperty("user.home") },
-    val procCmdline: () -> String? = {
-        runCatching {
-            String(java.nio.file.Files.readAllBytes(java.nio.file.Path.of("/proc/self/cmdline")), Charsets.UTF_8)
-                .split('\u0000')
-                .firstOrNull { it.isNotBlank() }
-        }.getOrNull()
-    },
-    val systemctl: (List<String>) -> Boolean = { args ->
-        runCatching { ProcessBuilder(listOf("systemctl", "--user") + args).start().waitFor() == 0 }.getOrDefault(false)
-    },
-    val registrySet: (String, String, String) -> Unit = { key, name, value ->
-        Advapi32Util.registrySetStringValue(WinReg.HKEY_CURRENT_USER, key, name, value)
-    },
-    val registryExists: (String, String) -> Boolean = { key, name ->
-        Advapi32Util.registryValueExists(WinReg.HKEY_CURRENT_USER, key, name)
-    },
-    val registryDelete: (String, String) -> Unit = { key, name ->
-        Advapi32Util.registryDeleteValue(WinReg.HKEY_CURRENT_USER, key, name)
-    },
-    val localSignerSocketDir: () -> File = { LocalSigner.socketPath().parent.toFile() },
-)
-
 object AutoStart {
     private const val UNIT_NAME = "amber.service"
     private const val RUN_KEY = "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
     private const val RUN_VALUE = "Amber"
 
-    internal var backend: AutoStartBackend = AutoStartBackend()
-
-    val isLinux: Boolean get() = backend.isLinux
-
-    val isWindows: Boolean get() = backend.isWindows
-
-    val isMac: Boolean get() = backend.isMac
-
-    internal fun resetForTest() {
-        backend = AutoStartBackend()
+    val isLinux: Boolean = System.getProperty("os.name").lowercase().let {
+        it.contains("linux") || it.contains("nix") || it.contains("nux")
     }
+
+    val isWindows: Boolean = System.getProperty("os.name").lowercase().contains("win")
+
+    val isMac: Boolean = System.getProperty("os.name").lowercase().contains("mac")
 
     private const val LAUNCH_AGENT_LABEL = "com.greenart7c3.nostrsigner"
 
     private val QUOTE_TRIGGERS = setOf(' ', '\t', '"', '\\', '$')
 
-    private fun packagedExecutable(): String? = backend.jpackageAppPath()?.takeIf { it.isNotBlank() }
+    private fun packagedExecutable(): String? = System.getProperty("jpackage.app-path")?.takeIf { it.isNotBlank() }
 
-    private fun currentExecutable(): String? = backend.env("APPIMAGE")?.takeIf { it.isNotBlank() } ?: backend.procCmdline()
+    private fun currentExecutable(): String? = System.getenv("APPIMAGE")?.takeIf { it.isNotBlank() } ?: runCatching {
+        String(java.nio.file.Files.readAllBytes(java.nio.file.Path.of("/proc/self/cmdline")), Charsets.UTF_8)
+            .split('\u0000')
+            .firstOrNull { it.isNotBlank() }
+    }.getOrNull()
 
     fun isSupported(): Boolean = when {
         isWindows -> packagedExecutable() != null
@@ -65,7 +36,7 @@ object AutoStart {
         else -> false
     }
 
-    private fun unitDir(): File = File(backend.userHome(), ".config/systemd/user")
+    private fun unitDir(): File = File(System.getProperty("user.home"), ".config/systemd/user")
 
     private fun unitFile(): File = File(unitDir(), UNIT_NAME)
 
@@ -84,7 +55,7 @@ object AutoStart {
                 ?.let { resolveLinuxExecutable(it) }
                 ?: return
             unitDir().mkdirs()
-            val appImageCache = if (backend.env("APPIMAGE").isNullOrBlank()) null else prepareAppImageCache()
+            val appImageCache = if (System.getenv("APPIMAGE").isNullOrBlank()) null else prepareAppImageCache()
             val cachePath = appImageCache?.path
             if (!isUnitSafe(exe, *listOfNotNull(cachePath).toTypedArray())) {
                 AmberLogger.e("AutoStart", "Executable or AppImage cache path contains control characters; refusing to write a corrupt unit")
@@ -106,16 +77,16 @@ object AutoStart {
         runCatching {
             if (enabled) {
                 val exe = packagedExecutable()?.let { File(it).canonicalFile.path } ?: return
-                backend.registrySet(RUN_KEY, RUN_VALUE, windowsRunCommand(exe))
-            } else if (backend.registryExists(RUN_KEY, RUN_VALUE)) {
-                backend.registryDelete(RUN_KEY, RUN_VALUE)
+                Advapi32Util.registrySetStringValue(WinReg.HKEY_CURRENT_USER, RUN_KEY, RUN_VALUE, windowsRunCommand(exe))
+            } else if (Advapi32Util.registryValueExists(WinReg.HKEY_CURRENT_USER, RUN_KEY, RUN_VALUE)) {
+                Advapi32Util.registryDeleteValue(WinReg.HKEY_CURRENT_USER, RUN_KEY, RUN_VALUE)
             }
         }.onFailure { AmberLogger.e("AutoStart", "Failed to update the Windows Run entry", it) }
     }
 
     private fun setMacLaunchAgent(enabled: Boolean) {
         runCatching {
-            val plist = File(backend.userHome(), "Library/LaunchAgents/$LAUNCH_AGENT_LABEL.plist")
+            val plist = File(System.getProperty("user.home"), "Library/LaunchAgents/$LAUNCH_AGENT_LABEL.plist")
             if (enabled) {
                 val exe = packagedExecutable()?.let { File(it).canonicalFile.path } ?: return
                 plist.parentFile.mkdirs()
@@ -155,7 +126,9 @@ object AutoStart {
 
     internal fun windowsRunCommand(exePath: String): String = "\"$exePath\""
 
-    private fun systemctl(vararg args: String): Boolean = backend.systemctl(args.toList())
+    private fun systemctl(vararg args: String): Boolean = runCatching {
+        ProcessBuilder("systemctl", "--user", *args).start().waitFor() == 0
+    }.getOrDefault(false)
 
     internal fun quote(value: String): String {
         val escaped = value
@@ -182,9 +155,9 @@ object AutoStart {
     private const val NIX_STORE_PREFIX = "/nix/store/"
 
     private fun prepareAppImageCache(): File {
-        val cacheHome = backend.env("XDG_CACHE_HOME")?.takeIf { it.isNotBlank() } ?: File(backend.userHome(), ".cache").path
+        val cacheHome = System.getenv("XDG_CACHE_HOME")?.takeIf { it.isNotBlank() } ?: File(System.getProperty("user.home"), ".cache").path
         val dir = File(cacheHome, "amber/appimage").apply { mkdirs() }
-        val current = backend.env("APPDIR")?.let { File(it).canonicalFile }
+        val current = System.getenv("APPDIR")?.let { File(it).canonicalFile }
         dir.listFiles { f -> f.isDirectory && f.name.startsWith("appimage_extracted_") }
             ?.filter { it.canonicalFile != current }
             ?.forEach { it.deleteRecursively() }
@@ -192,7 +165,7 @@ object AutoStart {
     }
 
     private fun prepareLocalSignerDir() {
-        val dir = backend.localSignerSocketDir()
+        val dir = LocalSigner.socketPath().parent.toFile()
         if (!dir.exists() && dir.mkdirs()) AppDirs.restrictToOwner(dir)
     }
 

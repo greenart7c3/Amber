@@ -2,34 +2,18 @@ package com.greenart7c3.nostrsigner.desktop.core
 
 import java.io.File
 
-internal class AppImageBackend(
-    val isLinux: () -> Boolean = { AutoStart.isLinux },
-    val env: (String) -> String? = System::getenv,
-    val appsDir: () -> File = UriLaunch::xdgAppsDir,
-    val dataDir: () -> File = { AppDirs.dataDir },
-    val updateDesktopDatabase: (File) -> Unit = { dir ->
-        ProcessBuilder("update-desktop-database", dir.absolutePath).start().waitFor()
-    },
-)
-
 object AppImageIntegration {
     const val WINDOW_CLASS = "amber-Amber"
 
     internal const val DESKTOP_FILE = "amber-appimage.desktop"
     private const val ICON_FILE = "amber.png"
 
-    internal var backend: AppImageBackend = AppImageBackend()
-
-    internal fun resetForTest() {
-        backend = AppImageBackend()
-    }
-
     fun sync() {
-        if (!backend.isLinux()) return
+        if (!AutoStart.isLinux) return
         runCatching {
-            val entry = File(backend.appsDir(), DESKTOP_FILE)
-            val icon = File(backend.dataDir(), ICON_FILE)
-            val appImage = backend.env("APPIMAGE")?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.isFile }
+            val entry = File(UriLaunch.xdgAppsDir(), DESKTOP_FILE)
+            val icon = File(AppDirs.dataDir, ICON_FILE)
+            val appImage = System.getenv("APPIMAGE")?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.isFile }
             if (appImage == null) {
                 val target = if (entry.exists()) execTarget(entry.readText()) else null
                 if (target != null && !File(target).isFile) {
@@ -46,7 +30,7 @@ object AppImageIntegration {
             val content = desktopEntry(appImage.absolutePath, icon.absolutePath)
             if (!entry.exists() || entry.readText() != content) {
                 entry.writeText(content)
-                runCatching { backend.updateDesktopDatabase(entry.parentFile) }
+                runCatching { ProcessBuilder("update-desktop-database", entry.parentFile.absolutePath).start().waitFor() }
             }
             AmberLogger.d("AppImageIntegration", "Menu entry $entry -> $appImage")
         }.onFailure { AmberLogger.d("AppImageIntegration", "AppImage integration failed: ${it.message}") }

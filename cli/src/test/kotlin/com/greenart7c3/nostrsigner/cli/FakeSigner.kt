@@ -56,6 +56,9 @@ class FakeSigner(
     @Volatile
     var sendAuthUrl: String? = null
 
+    @Volatile
+    var authUrlReleaseGate: CountDownLatch? = null
+
     val received = java.util.Collections.synchronizedList(mutableListOf<String>())
 
     private val ownSubscriptionEose = CountDownLatch(1)
@@ -148,7 +151,10 @@ class FakeSigner(
         fun param(index: Int) = params.getOrElse(index) { "" }
         sendAuthUrl?.let { url ->
             sendAuthUrl = null
+            val gate = authUrlReleaseGate
+            authUrlReleaseGate = null
             publish(clientPubKey, id, "auth_url", url)
+            gate?.await(5, TimeUnit.SECONDS)
         }
         val activeAccountKey = overrideAccountKey ?: accountKey
         val activeAccountPubKey = activeAccountKey.pubKey.toHexKey()

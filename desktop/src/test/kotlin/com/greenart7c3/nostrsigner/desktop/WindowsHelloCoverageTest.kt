@@ -216,6 +216,7 @@ class WindowsHelloCoverageTest {
 
     @Test
     fun windowsHelloNgcCoversProvisioningPresenceEncryptDecryptDeleteAndErrors() {
+        AutoStart.backend = AutoStartBackend(isLinux = true, isWindows = false, isMac = false)
         assertFalse(WindowsHelloNgc.isProvisioned())
         assertEquals(HelloKeyPresence.UNKNOWN, WindowsHelloNgc.checkKeyPresence("k1"))
         assertFalse(WindowsHelloNgc.deleteKey("k1"))

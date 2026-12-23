@@ -182,12 +182,22 @@ class AmberCliCommandDispatchTest {
     @Test
     fun authUrlChallengeInvokesOpenUriBeforeCompletingRequest() {
         assertEquals(Exit.OK, amber("login", bunkerUri(), "--timeout", TIMEOUT).exit)
-        val opened = mutableListOf<String>()
+        val opened = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val authHandled = java.util.concurrent.CountDownLatch(1)
         signer.sendAuthUrl = "https://amber.example/authorize"
-        val ping = amber("ping", "--timeout", TIMEOUT, openUri = { opened += it })
+        signer.authUrlReleaseGate = authHandled
+        val ping = amber(
+            "ping",
+            "--timeout",
+            TIMEOUT,
+            openUri = {
+                opened += it
+                authHandled.countDown()
+            },
+        )
         assertEquals(ping.err, Exit.OK, ping.exit)
         assertEquals("pong", ping.out.trim())
-        assertEquals(listOf("https://amber.example/authorize"), opened)
+        assertEquals(listOf("https://amber.example/authorize"), opened.toList())
         assertTrue(ping.err.contains("https://amber.example/authorize"))
     }
 
@@ -283,8 +293,8 @@ class AmberCliCommandDispatchTest {
                 openUri = {},
             ),
         )
-        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { listening ->
-            val closedPort = ServerSocket(0).use { it.localPort }
+        ServerSocket(0, 16, InetAddress.getByName("127.0.0.1")).use { listening ->
+            val closedPort = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1")).use { it.localPort }
             assertTrue(session.isListening(listening.localPort))
             assertFalse(session.isListening(closedPort))
             val relays = session.runningLocalAmberAndDefaultRelays(listOf(listening.localPort, closedPort))

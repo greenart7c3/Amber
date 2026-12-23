@@ -339,7 +339,7 @@ class DesktopComponentsRenderTest {
         assertTrue(FileChooser.isBackupFilename("KEY.NCRYPTSEC"))
         assertFalse(FileChooser.isBackupFilename("notes.txt"))
 
-        val tmpFile = File("/tmp/amber-backup-test.jsonl")
+        val tmpFile = File(System.getProperty("java.io.tmpdir"), "amber-backup-test.jsonl").absoluteFile
         val uri = tmpFile.toURI().toString()
         assertEquals(tmpFile, FileChooser.decodeFileUri(uri))
         assertNull(FileChooser.decodeFileUri("https://example.com/file.jsonl"))

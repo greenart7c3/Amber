@@ -2,6 +2,7 @@ package com.greenart7c3.nostrsigner.desktop
 
 import com.greenart7c3.nostrsigner.desktop.core.PassphraseLock
 import com.greenart7c3.nostrsigner.desktop.core.SystemdCredentialUnlock
+import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
@@ -9,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -16,17 +18,21 @@ class SystemdCredentialUnlockTest {
     private lateinit var tempRoot: Path
     private lateinit var credDir: Path
 
+    private fun isPosix(): Boolean = "posix" in FileSystems.getDefault().supportedFileAttributeViews()
+
     @Before
     fun setUp() {
         tempRoot = Files.createTempDirectory("amber-systemd-cred-test")
         credDir = Files.createDirectory(tempRoot.resolve("creds"))
-        Files.setPosixFilePermissions(credDir, PosixFilePermissions.fromString("r-x------"))
+        if (isPosix()) Files.setPosixFilePermissions(credDir, PosixFilePermissions.fromString("r-x------"))
     }
 
     @After
     fun tearDown() {
-        runCatching { Files.setPosixFilePermissions(credDir, PosixFilePermissions.fromString("rwx------")) }
-        tempRoot.toFile().deleteRecursively()
+        if (isPosix() && ::credDir.isInitialized) {
+            runCatching { Files.setPosixFilePermissions(credDir, PosixFilePermissions.fromString("rwx------")) }
+        }
+        if (::tempRoot.isInitialized) tempRoot.toFile().deleteRecursively()
     }
 
     private fun writeCredFile(bytes: ByteArray, mode: String = "r--------"): Path {
@@ -40,7 +46,9 @@ class SystemdCredentialUnlockTest {
     }
 
     @Test
-    fun returnsNotConfiguredOnNonLinuxOrMissingDirectoryOrMissingFile() = runBlocking {
+    fun returnsNotConfiguredOnNonLinuxOrBlankDirectory() = runBlocking {
+        assertEquals("amber-passphrase", SystemdCredentialUnlock.credentialFileName(""))
+        assertEquals("amber-debug-passphrase", SystemdCredentialUnlock.credentialFileName("-debug"))
         assertEquals(
             SystemdCredentialUnlock.Result.NotConfigured,
             SystemdCredentialUnlock.tryUnlockAtStartup(credentialsDir = credDir.toString(), isLinux = false, fileName = "amber-passphrase"),
@@ -51,12 +59,22 @@ class SystemdCredentialUnlockTest {
         )
         assertEquals(
             SystemdCredentialUnlock.Result.NotConfigured,
+            SystemdCredentialUnlock.tryUnlockAtStartup(credentialsDir = "", isLinux = true, fileName = "amber-passphrase"),
+        )
+    }
+
+    @Test
+    fun returnsNotConfiguredWhenCredentialFileIsMissing() = runBlocking {
+        assumeTrue(isPosix())
+        assertEquals(
+            SystemdCredentialUnlock.Result.NotConfigured,
             SystemdCredentialUnlock.tryUnlockAtStartup(credentialsDir = credDir.toString(), isLinux = true, fileName = "amber-passphrase"),
         )
     }
 
     @Test
     fun unlocksWithValidUtf8WithAndWithoutTrailingNewlinesAndWipesBuffer() = runBlocking {
+        assumeTrue(isPosix())
         val inputs = listOf(
             "secret-passphrase-123" to "secret-passphrase-123",
             "secret-passphrase-123\n" to "secret-passphrase-123",
@@ -84,6 +102,7 @@ class SystemdCredentialUnlockTest {
 
     @Test
     fun reportsWrongPassphraseAndOsSecretUnavailable() = runBlocking {
+        assumeTrue(isPosix())
         writeCredFile("wrong-passphrase-123\n".toByteArray(Charsets.UTF_8))
         val wrong = SystemdCredentialUnlock.tryUnlockAtStartup(
             credentialsDir = credDir.toString(),
@@ -102,6 +121,7 @@ class SystemdCredentialUnlockTest {
 
     @Test
     fun rejectsUnsafeCredentialsDirectories() = runBlocking {
+        assumeTrue(isPosix())
         val relative = SystemdCredentialUnlock.tryUnlockAtStartup(
             credentialsDir = "relative/creds",
             isLinux = true,
@@ -144,6 +164,7 @@ class SystemdCredentialUnlockTest {
 
     @Test
     fun rejectsUnsafeOrMalformedCredentialFiles() = runBlocking {
+        assumeTrue(isPosix())
         val target = Files.write(tempRoot.resolve("outside"), "secret-passphrase-123".toByteArray(Charsets.UTF_8))
         Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("r--------"))
         Files.setPosixFilePermissions(credDir, PosixFilePermissions.fromString("rwx------"))

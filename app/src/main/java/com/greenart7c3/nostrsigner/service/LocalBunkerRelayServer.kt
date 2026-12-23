@@ -43,8 +43,10 @@ class LocalBunkerRelayServer(
         addAll(settingsStore.settings.defaultRelays)
     }.distinct()
 
-    fun startIfEnabled() {
-        if (isAvailable && settingsStore.settings.localBunkerServer) start(port())
+    fun startIfEnabled(): NormalizedRelayUrl? {
+        if (!isAvailable || !settingsStore.settings.localBunkerServer) return null
+        start(port())
+        return relayUrl()
     }
 
     suspend fun applySetting() {

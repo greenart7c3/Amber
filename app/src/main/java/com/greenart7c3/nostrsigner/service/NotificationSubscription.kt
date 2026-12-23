@@ -68,6 +68,7 @@ class NotificationSubscription(
     autoSignNotifier: AutoSignNotifier? = null,
     private val ensureConnected: () -> Unit = {},
     private val onSubscribedRelaysChanged: (Set<NormalizedRelayUrl>) -> Unit = {},
+    private val onFilterUpdated: suspend () -> Unit = {},
 ) : RelayConnectionListener {
     private val eventNotificationConsumer =
         EventNotificationConsumer(appContext, settingsStore, accountRepository, scope, notificationCache, bunkerResponder, autoSignNotifier) { updateFilter() }
@@ -117,6 +118,7 @@ class NotificationSubscription(
 
     suspend fun updateFilter() {
         val generationAtCall = synchronized(subIds) { closeGeneration }
+        var updated = false
         refreshMutex.withLock {
             if (BuildFlavorChecker.isOfflineFlavor()) return@withLock
             if (generationAtCall != synchronized(subIds) { closeGeneration }) return@withLock
@@ -125,7 +127,7 @@ class NotificationSubscription(
             val since = computeSince()
 
             AccountStorage.all(appContext).forEach { account ->
-                val allConnections = cachedConnections(account)
+                val allConnections = cachedConnections(account).filterNot { it.isExpired() }
                 val connectionsWithLocalKey = allConnections.filter { it.localKey.isNotEmpty() }
                 val hasLegacyConnections = allConnections.any { it.localKey.isEmpty() && it.relays.isNotEmpty() }
 
@@ -156,7 +158,11 @@ class NotificationSubscription(
                     }
                 }
                 publishSubscribedRelays(keysByRelay.keys.toSet())
+                updated = true
             }
+        }
+        if (updated) {
+            onFilterUpdated()
         }
     }
 

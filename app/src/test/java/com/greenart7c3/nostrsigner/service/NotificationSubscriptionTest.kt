@@ -356,6 +356,41 @@ class NotificationSubscriptionTest {
         assertEquals(emptySet<NormalizedRelayUrl>(), subscription.subscribedRelays.value)
     }
 
+    @Test
+    fun `updateFilter skips expired connections and invokes onFilterUpdated`() = runBlocking {
+        assumeFalse(BuildFlavorChecker.isOfflineFlavor())
+        val amber = mockk<Amber>(relaxed = true)
+        val database = mockk<AppDatabase>()
+        every { database.dao() } returns dao
+        every { database.applicationListDao() } returns listDao
+        every { amber.accountDatabases.getDatabase(any()) } returns database
+        every { amber.accountDatabases.daos(any()) } answers {
+            ApplicationDaos.cached(ApplicationDaos(dao, listDao, mockk(), mockk(), mockk(), mockk()))
+        }
+        every { amber.notificationCache } returns LruCache(512)
+        var filterUpdates = 0
+        val tracked = NotificationSubscription(
+            client = client,
+            appContext = mockk(relaxed = true),
+            settingsStore = amber,
+            accountRepository = amber.accountDatabases,
+            scope = scope,
+            notificationCache = amber.notificationCache,
+            bunkerResponder = mockk(relaxed = true),
+            onFilterUpdated = { filterUpdates++ },
+        )
+
+        val expired = connection().copy(deleteAfter = 1L)
+        coEvery { dao.getAll(account.hexKey) } returns listOf(expired)
+        every { listDao.getAllRelayLists() } returns emptyList()
+
+        tracked.updateFilter()
+
+        assertEquals(emptySet<NormalizedRelayUrl>(), tracked.subscribedRelays.value)
+        assertNull(LocalKeyAccountIndex.lookup(expired.localPubKey))
+        assertEquals(1, filterUpdates)
+    }
+
     private fun notificationEnabledSubscription(): NotificationSubscription {
         val nm = mockk<android.app.NotificationManager>(relaxed = true) {
             every { areNotificationsEnabled() } returns true

@@ -8,6 +8,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.greenart7c3.nostrsigner.AccountInfo
 import com.greenart7c3.nostrsigner.AccountPreferences
 import com.greenart7c3.nostrsigner.AccountStorage
 import com.greenart7c3.nostrsigner.Amber
@@ -24,9 +25,20 @@ class BackupApplicationsWorker(appContext: Context, workerParams: WorkerParamete
     override suspend fun doWork(): Result {
         val amber = applicationContext.amber
         if (BuildFlavorChecker.isOfflineFlavor()) return Result.success()
+        if (amber.settings.killSwitch.value) return Result.success()
 
-        SavedAccounts.all(applicationContext).forEach { info ->
-            if (!AccountPreferences.getBackupApplications(applicationContext, info.npub)) return@forEach
+        val accountsToBackup = SavedAccounts.all(applicationContext).filter {
+            AccountPreferences.getBackupApplications(applicationContext, it.npub)
+        }
+        if (accountsToBackup.isEmpty()) return Result.success()
+
+        return amber.onDemandBuiltInTor.withTor(onTorUnavailable = { Result.retry() }) {
+            publishBackups(amber, accountsToBackup)
+        }
+    }
+
+    private suspend fun publishBackups(amber: Amber, accountsToBackup: List<AccountInfo>): Result {
+        accountsToBackup.forEach { info ->
             try {
                 val account = AccountStorage.load(applicationContext, info.npub) ?: return@forEach
                 ApplicationBackup.publishBackup(info.npub, account, amber.accountDatabases, amber.relayClient, amber)
@@ -40,7 +52,6 @@ class BackupApplicationsWorker(appContext: Context, workerParams: WorkerParamete
                 AmberLog.e(Amber.TAG, "BackupApplicationsWorker: failed for ${info.npub}", e)
             }
         }
-
         return Result.success()
     }
 

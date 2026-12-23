@@ -62,4 +62,14 @@ object AccountPreferences {
     }
 }
 
+fun hasProxyRelays(context: Context, npub: String): Boolean {
+    val prefs = accountPreferences(context, npub)
+    val remotePubkey = prefs.getString(AccountPrefKeys.PROXY_REMOTE_PUBKEY.key, null)
+    if (remotePubkey.isNullOrBlank()) return false
+    val relayCsv = prefs.getString(AccountPrefKeys.PROXY_RELAYS.key, "") ?: ""
+    return relayCsv.split(",")
+        .mapNotNull { it.trim().takeIf(String::isNotEmpty) }
+        .any { normalizeAsciiRelayUrlOrNull(it) != null }
+}
+
 fun anyAccountBackupEnabled(context: Context): Boolean = SavedAccounts.all(context).any { AccountPreferences.getBackupApplications(context, it.npub) }

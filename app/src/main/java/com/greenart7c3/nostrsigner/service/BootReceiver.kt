@@ -13,9 +13,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-class BootReceiver(
-    private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+class BootReceiver internal constructor(
+    private val scope: CoroutineScope,
+    private val beginAsync: (BroadcastReceiver) -> PendingResult?,
 ) : BroadcastReceiver() {
+    constructor() : this(
+        scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+        beginAsync = { it.goAsync() },
+    )
+
     override fun onReceive(context: Context, intent: Intent) {
         val amber = context.amber
         if (BuildFlavorChecker.isOfflineFlavor()) return
@@ -26,12 +32,17 @@ class BootReceiver(
             Intent.ACTION_BOOT_COMPLETED,
             -> {
                 AmberLog.d(Amber.TAG, "Received ${intent.action}")
+                val pendingResult = beginAsync(this)
                 scope.launch {
-                    if (!DevicePreferences.getStartServiceOnBoot(context)) {
-                        AmberLog.d(Amber.TAG, "Skipping service start (${intent.action}) (disabled in settings)")
-                        return@launch
+                    try {
+                        if (!DevicePreferences.getStartServiceOnBoot(context)) {
+                            AmberLog.d(Amber.TAG, "Skipping service start (${intent.action}) (disabled in settings)")
+                            return@launch
+                        }
+                        amber.syncConnectivityService()
+                    } finally {
+                        pendingResult?.finish()
                     }
-                    amber.startService()
                 }
             }
         }

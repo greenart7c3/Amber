@@ -15,21 +15,20 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.greenart7c3.nostrsigner.Amber
 import com.greenart7c3.nostrsigner.AmberLog
-import com.greenart7c3.nostrsigner.BuildConfig
 import com.greenart7c3.nostrsigner.BuildFlavorChecker
 import com.greenart7c3.nostrsigner.KeystorePolicy
-import com.greenart7c3.nostrsigner.SavedAccounts
 import com.greenart7c3.nostrsigner.amber
 import com.greenart7c3.nostrsigner.models.TorMode
 import com.greenart7c3.nostrsigner.okhttp.HttpClientManager
 import java.util.Timer
 import java.util.TimerTask
-import kotlin.collections.set
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -41,6 +40,8 @@ class ConnectivityService : Service() {
 
     private val networkChangeDetector = NetworkChangeDetector()
     private var pendingRelayReset: Job? = null
+    private val functionsStarted = AtomicBoolean(false)
+    private var networkCallbackRegistered = false
 
     private val unlockReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -156,73 +157,50 @@ class ConnectivityService : Service() {
 
     override fun onCreate() {
         AmberLog.d(Amber.TAG, "onCreate ConnectivityService")
-
-        if (!BuildFlavorChecker.isOfflineFlavor()) {
-            TorManager.init(this)
-        }
-
-        ClearLogsWorker.schedule(this)
-        UpdateCheckWorker.schedule(this)
-        BackupApplicationsWorker.schedule(amber)
-
-        HttpClientManager.setDefaultUserAgent("Amber/${BuildConfig.VERSION_NAME}")
-
-        SavedAccounts.all(this).forEach {
-            amber.accountDatabases.getDatabase(it.npub)
-            amber.applicationIOScope.launch {
-                val cacheInvalidatingDaos = amber.accountDatabases.daos(it.npub)
-                cacheInvalidatingDaos.applicationListDao.getAllNotConnected().forEach { app ->
-                    if (app.application.secret.isNotEmpty() && app.application.secret != app.application.key) {
-                        app.application.isConnected = true
-                        cacheInvalidatingDaos.permissionWriteDao.insertApplicationWithPermissions(app)
-                    }
-                }
-            }
-        }
-
-        amber.runMigrations(
-            onDone = {
-                startFunctions()
-            },
-        )
-
         super.onCreate()
     }
 
-    fun startFunctions() {
-        amber.applicationIOScope.launch {
-            if (!BuildFlavorChecker.isOfflineFlavor()) {
-                val connectivityManager =
-                    (getSystemService(ConnectivityManager::class.java) as ConnectivityManager)
-                connectivityManager.registerDefaultNetworkCallback(networkCallback)
-                connectivityManager.getNetworkCapabilities(connectivityManager.activeNetwork)?.let {
-                    amber.networkState.update(it)
-                }
+    private suspend fun startFunctions() {
+        HttpClientManager.getHttpClient(false)
+        HttpClientManager.getHttpClient(true)
 
-                registerUnlockReceiver()
+        amber.localBunkerRelay.startIfEnabled()
+
+        if (!BuildFlavorChecker.isOfflineFlavor()) {
+            val connectivityManager =
+                (getSystemService(ConnectivityManager::class.java) as ConnectivityManager)
+            connectivityManager.registerDefaultNetworkCallback(networkCallback)
+            networkCallbackRegistered = true
+            connectivityManager.getNetworkCapabilities(connectivityManager.activeNetwork)?.let {
+                amber.networkState.update(it)
             }
 
-            timer.schedule(
-                object : TimerTask() {
-                    override fun run() {
-                        if (BuildFlavorChecker.isOfflineFlavor()) {
-                            return
-                        }
-                        if (amber.settings.killSwitch.value) return
-                        if (isWaitingForBuiltInTor()) return
+            registerUnlockReceiver()
+        }
 
-                        scope.launch {
-                            amber.notificationSubscription.updateFilter()
-                        }
+        timer.schedule(
+            object : TimerTask() {
+                override fun run() {
+                    if (BuildFlavorChecker.isOfflineFlavor()) {
+                        return
                     }
-                },
-                5000,
-                UPDATE_FILTER_PERIOD_MS,
-            )
+                    if (amber.settings.killSwitch.value) return
+                    if (isWaitingForBuiltInTor()) return
 
-            amber.torStartup.waitIfNeeded()
-            if (!BuildFlavorChecker.isOfflineFlavor() && !amber.settings.killSwitch.value) {
-                amber.relayClient.checkForNewRelaysAndUpdateAllFilters()
+                    scope.launch {
+                        amber.notificationSubscription.updateFilter()
+                    }
+                }
+            },
+            5000,
+            UPDATE_FILTER_PERIOD_MS,
+        )
+
+        val torReady = amber.torStartup.start()
+        if (torReady && !BuildFlavorChecker.isOfflineFlavor()) {
+            amber.relayClient.checkForNewRelaysAndUpdateAllFilters(true)
+            if (amber.settings.killSwitch.value) {
+                amber.relayClient.disconnectIntentionally()
             }
         }
     }
@@ -243,11 +221,13 @@ class ConnectivityService : Service() {
         isRunning = false
         timer.cancel()
         cancelPendingRelayReset()
+        scope.cancel()
         if (unlockReceiverRegistered) {
             unregisterReceiver(unlockReceiver)
             unlockReceiverRegistered = false
         }
-        if (!BuildFlavorChecker.isOfflineFlavor()) {
+        if (!BuildFlavorChecker.isOfflineFlavor() && networkCallbackRegistered) {
+            networkCallbackRegistered = false
             try {
                 AmberLog.d(Amber.TAG, "unregisterNetworkCallback")
                 val connectivityManager =
@@ -257,7 +237,13 @@ class ConnectivityService : Service() {
                 AmberLog.d(Amber.TAG, "Failed to unregisterNetworkCallback", e)
             }
         }
+        stopBuiltInTorWhenStoppingInBackground()
         super.onDestroy()
+    }
+
+    private fun stopBuiltInTorWhenStoppingInBackground() {
+        if (BuildFlavorChecker.isOfflineFlavor()) return
+        amber.onDemandBuiltInTor.stopIfIdleInBackground()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -280,6 +266,15 @@ class ConnectivityService : Service() {
             AmberLog.e(Amber.TAG, "Failed to start ConnectivityService in foreground", e)
             stopSelf(startId)
             return START_NOT_STICKY
+        }
+        scope.launch {
+            if (!amber.connectivityServiceController.shouldContinueRunning()) {
+                stopSelf(startId)
+                return@launch
+            }
+            if (functionsStarted.compareAndSet(false, true)) {
+                startFunctions()
+            }
         }
         return START_STICKY
     }

@@ -1,11 +1,13 @@
 package com.greenart7c3.nostrsigner.service
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.greenart7c3.nostrsigner.Amber
 import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.BuildFlavorChecker
 import com.greenart7c3.nostrsigner.DevicePreferences
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -41,36 +43,44 @@ class BootReceiverTest {
         unmockkAll()
     }
 
-    private fun receive(action: String, startServiceOnBoot: Boolean) = runTest {
-        every { DevicePreferences.getStartServiceOnBoot(any()) } returns startServiceOnBoot
-        val intent = mockk<Intent>()
-        every { intent.action } returns action
-        val scope = CoroutineScope(StandardTestDispatcher(testScheduler))
-        BootReceiver(scope).onReceive(context, intent)
-        advanceUntilIdle()
+    private fun receive(action: String, startServiceOnBoot: Boolean): BroadcastReceiver.PendingResult {
+        val pendingResult = mockk<BroadcastReceiver.PendingResult>(relaxed = true)
+        runTest {
+            every { DevicePreferences.getStartServiceOnBoot(any()) } returns startServiceOnBoot
+            val intent = mockk<Intent>()
+            every { intent.action } returns action
+            val scope = CoroutineScope(StandardTestDispatcher(testScheduler))
+            BootReceiver(scope) { pendingResult }.onReceive(context, intent)
+            advanceUntilIdle()
+        }
+        return pendingResult
     }
 
     @Test
-    fun `package replaced with toggle off does not start service`() {
-        receive(Intent.ACTION_MY_PACKAGE_REPLACED, startServiceOnBoot = false)
-        verify(exactly = 0) { amber.startService() }
+    fun `package replaced with toggle off does not sync service`() {
+        val pendingResult = receive(Intent.ACTION_MY_PACKAGE_REPLACED, startServiceOnBoot = false)
+        coVerify(exactly = 0) { amber.syncConnectivityService() }
+        verify(exactly = 1) { pendingResult.finish() }
     }
 
     @Test
-    fun `package replaced with toggle on starts service`() {
-        receive(Intent.ACTION_MY_PACKAGE_REPLACED, startServiceOnBoot = true)
-        verify(exactly = 1) { amber.startService() }
+    fun `package replaced with toggle on syncs service`() {
+        val pendingResult = receive(Intent.ACTION_MY_PACKAGE_REPLACED, startServiceOnBoot = true)
+        coVerify(exactly = 1) { amber.syncConnectivityService() }
+        verify(exactly = 1) { pendingResult.finish() }
     }
 
     @Test
-    fun `boot completed with toggle off does not start service`() {
-        receive(Intent.ACTION_BOOT_COMPLETED, startServiceOnBoot = false)
-        verify(exactly = 0) { amber.startService() }
+    fun `boot completed with toggle off does not sync service`() {
+        val pendingResult = receive(Intent.ACTION_BOOT_COMPLETED, startServiceOnBoot = false)
+        coVerify(exactly = 0) { amber.syncConnectivityService() }
+        verify(exactly = 1) { pendingResult.finish() }
     }
 
     @Test
-    fun `boot completed with toggle on starts service`() {
-        receive(Intent.ACTION_BOOT_COMPLETED, startServiceOnBoot = true)
-        verify(exactly = 1) { amber.startService() }
+    fun `boot completed with toggle on syncs service`() {
+        val pendingResult = receive(Intent.ACTION_BOOT_COMPLETED, startServiceOnBoot = true)
+        coVerify(exactly = 1) { amber.syncConnectivityService() }
+        verify(exactly = 1) { pendingResult.finish() }
     }
 }

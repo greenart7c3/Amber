@@ -129,4 +129,20 @@ class ProxyResponseSubscriptionTest {
         subscription.closeAllSubs()
         assertEquals(emptySet<NormalizedRelayUrl>(), subscription.subscribedRelays.value)
     }
+
+    @Test
+    fun `updateFilter notifies onFilterUpdated after applying subscriptions`() = runBlocking {
+        skipOnOfflineFlavor()
+        var updates = 0
+        val tracked = ProxyResponseSubscription(
+            client = client,
+            appContext = context,
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            onFilterUpdated = { updates++ },
+        )
+
+        tracked.updateFilter()
+
+        assertEquals(1, updates)
+    }
 }

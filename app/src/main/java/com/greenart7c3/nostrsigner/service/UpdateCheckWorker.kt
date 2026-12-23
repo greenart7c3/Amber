@@ -26,19 +26,21 @@ class UpdateCheckWorker(appContext: Context, workerParams: WorkerParameters) : C
         if (BuildFlavorChecker.isOfflineFlavor() || BuildFlavorChecker.isFdroidBuild()) return Result.success()
 
         val amber = applicationContext.amber
-        if (!amber.settings.autoCheckUpdates) return Result.success()
+        if (amber.settings.killSwitch.value || !amber.settings.autoCheckUpdates) return Result.success()
 
         val updater = amber.zapstoreUpdater ?: return Result.success()
+        if (!amber.isUpdateCheckDue()) return Result.success()
 
-        try {
-            amber.maybeCheckForUpdates()
-            awaitStartedCheckSoItsNotificationFiresBeforeTheJobEnds(updater)
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            AmberLog.e(Amber.TAG, "UpdateCheckWorker: error checking for updates", e)
+        return amber.onDemandBuiltInTor.withTor(onTorUnavailable = { Result.success() }) {
+            try {
+                amber.maybeCheckForUpdates()
+                awaitStartedCheckSoItsNotificationFiresBeforeTheJobEnds(updater)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                AmberLog.e(Amber.TAG, "UpdateCheckWorker: error checking for updates", e)
+            }
+            Result.success()
         }
-
-        return Result.success()
     }
 
     private suspend fun awaitStartedCheckSoItsNotificationFiresBeforeTheJobEnds(updater: ZapstoreUpdater) {

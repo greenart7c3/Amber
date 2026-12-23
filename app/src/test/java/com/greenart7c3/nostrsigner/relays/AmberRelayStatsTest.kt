@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.greenart7c3.nostrsigner.AmberLog
+import com.greenart7c3.nostrsigner.BuildFlavorChecker
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.models.AmberSettings
@@ -29,6 +30,7 @@ import io.mockk.unmockkAll
 import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,12 +39,16 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assume.assumeFalse
 import org.junit.Before
 import org.junit.Test
 
@@ -159,6 +165,7 @@ class AmberRelayStatsTest {
 
     @Test
     fun `relayStatus reacts to killSwitch toggle after settingsStore settings is replaced`() = runBlocking {
+        assumeFalse(BuildFlavorChecker.isOfflineFlavor())
         KillSwitchActions.install(
             settingsStore = settingsStore,
             relayClientProvider = { mockk(relaxed = true) },
@@ -196,5 +203,90 @@ class AmberRelayStatsTest {
 
         assertEquals(2, emissions.size)
         verify(atLeast = 2) { notificationManager.notify(2, any()) }
+    }
+
+    @Test
+    fun `createNotification removes status notification under killSwitch when service is not running`() {
+        var serviceRunning = true
+        val gatedStats = AmberRelayStats(
+            client = client,
+            appContext = appContext,
+            settingsStore = settingsStore,
+            relayStats = relayStats,
+            scope = scope,
+            availableRelays = subscribedRelays,
+            shouldShowKillSwitchNotification = { serviceRunning },
+        ).apply {
+            statusGroup = mockk<NotificationChannelGroupCompat> { every { id } returns "StatusGroup" }
+            statusChannel = mockk<NotificationChannelCompat> { every { id } returns "StatusChannel" }
+        }
+        settingsStore.settings.killSwitch.value = true
+
+        assertNotNull(gatedStats.createNotification(emptySet(), emptySet()))
+
+        serviceRunning = false
+        assertNull(gatedStats.createNotification(emptySet(), emptySet()))
+        verify { notificationManager.cancel(2) }
+
+        gatedStats.clearNotification()
+        verify(atLeast = 2) { notificationManager.cancel(2) }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `counterTick during unsubscribe and disconnect never reposts cleared status notification`() = runTest {
+        assumeFalse(BuildFlavorChecker.isOfflineFlavor())
+        every { ContextCompat.checkSelfPermission(any(), any()) } returns PackageManager.PERMISSION_GRANTED
+        every { getStringBlocking(any(), *anyVararg()) } answers {
+            val formatArgs = secondArg<Array<out Any>>()
+            "Sent:${formatArgs.joinToString(",")}"
+        }
+        val r1 = NormalizedRelayUrl("wss://relay1.example.com")
+        val r2 = NormalizedRelayUrl("wss://relay2.example.com")
+        val r3 = NormalizedRelayUrl("wss://relay3.example.com")
+        val r4 = NormalizedRelayUrl("wss://relay4.example.com")
+        subscribedRelays.value = setOf(r1, r2, r3, r4)
+        clientConnected.value = setOf(r1, r2, r3)
+
+        val liveStats = AmberRelayStats(
+            client = client,
+            appContext = appContext,
+            settingsStore = settingsStore,
+            relayStats = relayStats,
+            scope = backgroundScope,
+            availableRelays = subscribedRelays,
+            killSwitchFlow = settingsStore.settings.killSwitch,
+        ).apply {
+            statusGroup = mockk<NotificationChannelGroupCompat> { every { id } returns "StatusGroup" }
+            statusChannel = mockk<NotificationChannelCompat> { every { id } returns "StatusChannel" }
+        }
+
+        val collectorJob = liveStats.startStatusNotifications()
+        advanceTimeBy(350)
+        runCurrent()
+        verify(exactly = 1) { notificationManager.notify(2, any()) }
+
+        liveStats.addSent(r1)
+        advanceTimeBy(350)
+        runCurrent()
+        verify(exactly = 2) { notificationManager.notify(2, any()) }
+
+        liveStats.clearNotification()
+        advanceTimeBy(4)
+        liveStats.addSent(r1)
+        liveStats.addSent(r2)
+        liveStats.addSent(r3)
+        advanceTimeBy(1)
+        subscribedRelays.value = emptySet()
+        advanceTimeBy(10)
+        clientConnected.value = emptySet()
+
+        advanceTimeBy(1_000)
+        runCurrent()
+        liveStats.updateNotification()
+
+        verify(exactly = 2) { notificationManager.notify(2, any()) }
+        verify(atLeast = 2) { notificationManager.cancel(2) }
+        collectorJob.cancel()
     }
 }

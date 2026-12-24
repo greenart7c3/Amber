@@ -26,5 +26,11 @@ class CachingPermissionMaintenanceDao(
         cache.invalidateApp(permission.pkKey)
     }
 
+    override suspend fun updateSignPolicy(key: String, signPolicy: Int) {
+        delegate.updateSignPolicy(key, signPolicy)
+        cache.invalidateApp(key)
+        cache.invalidateGetAll(null)
+    }
+
     override suspend fun insertPermissionsRaw(permissions: List<ApplicationPermissionsEntity>): List<Long>? = delegate.insertPermissionsRaw(permissions)
 }

@@ -17,6 +17,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,8 +42,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.greenart7c3.nostrsigner.R
+import com.greenart7c3.nostrsigner.common.SIGN_POLICY_FULLY_TRUST
+import com.greenart7c3.nostrsigner.common.SIGN_POLICY_MANUAL
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.rememberUntil
+import com.greenart7c3.nostrsigner.common.signPolicyForFullTrust
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.action
@@ -62,6 +66,8 @@ import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.localizedBlocking
 import com.greenart7c3.nostrsigner.commonsui.remove_all_permissions
 import com.greenart7c3.nostrsigner.commonsui.sign
+import com.greenart7c3.nostrsigner.commonsui.sign_policy_fully
+import com.greenart7c3.nostrsigner.commonsui.sign_policy_fully_explainer
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.service.TrustScoreService
 import com.greenart7c3.nostrsigner.ui.actions.RemoveAllPermissionsDialog
@@ -111,10 +117,18 @@ fun EditPermission(
         if (applicationData.key.isNotEmpty()) {
             AddPermissionsButton(
                 existingPermissions = permissions.map { Permission(it.type, it.kind) },
-                onAdd = { addedPermissions ->
-                    val newPermissions = alwaysAllowed(addedPermissions)
+                onAdd = { added ->
+                    val newPermissions = alwaysAllowed(added)
                     permissions.addAll(newPermissions)
                     viewModel.save(account.npub, applicationData.key, newPermissions)
+                },
+            )
+            FullTrustToggleCard(
+                fullyTrusted = applicationData.signPolicy == SIGN_POLICY_FULLY_TRUST,
+                onToggle = { enabled ->
+                    val newPolicy = signPolicyForFullTrust(enabled)
+                    applicationData = applicationData.copy(signPolicy = newPolicy)
+                    viewModel.updateSignPolicy(account.npub, applicationData.key, newPolicy)
                 },
             )
         }
@@ -122,25 +136,77 @@ fun EditPermission(
         permissions.forEach { permission ->
             PermissionRow(
                 permission = permission,
-                onToggle = { updated ->
-                    val index = permissions.indexOfFirst { it.id == updated.id }
-                    if (index != -1) {
-                        permissions[index] = updated
-                    }
-
-                    viewModel.save(account.npub, applicationData.key, listOf(updated))
-                },
+                onToggle = { updated -> updatePermission(permissions, updated, account.npub, applicationData.key, viewModel) },
             )
         }
 
-        if (permissions.isNotEmpty()) {
-            RemoveAllPermissionsButton(
-                onRemoveAll = { onRemoved ->
-                    viewModel.removeAll(account.npub, applicationData.key) {
-                        permissions.clear()
-                        onRemoved()
-                    }
-                },
+        if (permissions.isNotEmpty() || applicationData.signPolicy == SIGN_POLICY_FULLY_TRUST) {
+            RemoveAllPermissionsButton { onRemoved ->
+                viewModel.removeAll(account.npub, applicationData.key) {
+                    permissions.clear()
+                    applicationData = applicationData.copy(signPolicy = SIGN_POLICY_MANUAL)
+                    onRemoved()
+                }
+            }
+        }
+    }
+}
+
+private fun updatePermission(
+    permissions: MutableList<PermissionGrant>,
+    updated: PermissionGrant,
+    npub: String,
+    appKey: String,
+    viewModel: EditPermissionViewModel,
+) {
+    val index = permissions.indexOfFirst { it.id == updated.id }
+    if (index != -1) permissions[index] = updated
+    viewModel.save(npub, appKey, listOf(updated))
+}
+
+@Composable
+private fun FullTrustToggleCard(
+    fullyTrusted: Boolean,
+    onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val borderColor = if (fullyTrusted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant
+    val containerColor = if (fullyTrusted) {
+        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
+    } else {
+        MaterialTheme.colorScheme.background
+    }
+    Card(
+        modifier = modifier
+            .padding(4.dp)
+            .padding(bottom = 8.dp)
+            .fillMaxWidth(),
+        shape = RoundedCornerShape(6.dp),
+        border = BorderStroke(1.dp, borderColor),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(Res.string.sign_policy_fully),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (fullyTrusted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = stringResource(Res.string.sign_policy_fully_explainer),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (fullyTrusted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = fullyTrusted,
+                onCheckedChange = onToggle,
             )
         }
     }

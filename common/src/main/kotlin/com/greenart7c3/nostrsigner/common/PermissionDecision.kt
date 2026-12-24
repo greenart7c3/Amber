@@ -40,7 +40,10 @@ fun replacesGrant(
     else -> existingType == otherScopeType
 }
 
+const val SIGN_POLICY_MANUAL = 1
 const val SIGN_POLICY_FULLY_TRUST = 2
+
+fun signPolicyForFullTrust(fullyTrusted: Boolean): Int = if (fullyTrusted) SIGN_POLICY_FULLY_TRUST else SIGN_POLICY_MANUAL
 
 fun rememberedDecision(signPolicy: Int?, decision: Boolean?): Boolean? {
     if (decision == false) {

@@ -16,10 +16,10 @@ interface ApplicationListDao {
     @Query("SELECT DISTINCT relays FROM application")
     fun getAllRelayLists(): List<RelayListWrapper>
 
-    @Query("SELECT `key`, name, relays, icon, lastUsed FROM application WHERE pubKey = :pubKey ORDER BY lastUsed DESC")
+    @Query("SELECT `key`, name, relays, icon, lastUsed, signPolicy FROM application WHERE pubKey = :pubKey ORDER BY lastUsed DESC")
     fun getApplicationListItemsPaging(pubKey: String): PagingSource<Int, ApplicationListItem>
 
-    @Query("SELECT `key`, name, relays, icon, lastUsed FROM application WHERE pubKey = :pubKey ORDER BY name COLLATE NOCASE ASC, lastUsed DESC")
+    @Query("SELECT `key`, name, relays, icon, lastUsed, signPolicy FROM application WHERE pubKey = :pubKey ORDER BY name COLLATE NOCASE ASC, lastUsed DESC")
     fun getApplicationListItemsPagingByName(pubKey: String): PagingSource<Int, ApplicationListItem>
 
     @Query("SELECT * FROM application WHERE pubKey = :pubKey AND localKey != ''")

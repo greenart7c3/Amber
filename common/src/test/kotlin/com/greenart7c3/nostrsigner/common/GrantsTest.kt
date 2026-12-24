@@ -104,4 +104,13 @@ class GrantsTest {
     fun `a NIP-44 v3 grant is keyed by its context kind whatever the scope argument says`() {
         assertEquals("NIP44_V3_ENCRYPT", rememberedGrant(SignerType.NIP44_V3_ENCRYPT, "NIP44_V3_ENCRYPT", wholeNip = false, kind = 7, accepted = true, rememberType = REMEMBER_ALWAYS, relay = "", now = 0).grant.type)
     }
+
+    @Test
+    fun `signPolicyForFullTrust toggles between full trust and manual policy`() {
+        assertEquals(SIGN_POLICY_FULLY_TRUST, signPolicyForFullTrust(true))
+        assertEquals(SIGN_POLICY_MANUAL, signPolicyForFullTrust(false))
+        assertEquals(true, rememberedDecision(signPolicyForFullTrust(true), null))
+        assertEquals(false, rememberedDecision(signPolicyForFullTrust(true), false))
+        assertNull(rememberedDecision(signPolicyForFullTrust(false), null))
+    }
 }

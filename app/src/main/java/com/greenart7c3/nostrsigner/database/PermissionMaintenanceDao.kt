@@ -29,4 +29,8 @@ interface PermissionMaintenanceDao {
     @Delete
     @Transaction
     suspend fun deletePermission(permission: ApplicationPermissionsEntity)
+
+    @Query("UPDATE application SET signPolicy = :signPolicy WHERE `key` = :key")
+    @Transaction
+    suspend fun updateSignPolicy(key: String, signPolicy: Int)
 }

@@ -6,6 +6,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
 import androidx.room.TypeConverter
+import com.greenart7c3.nostrsigner.common.SIGN_POLICY_MANUAL
 import com.greenart7c3.nostrsigner.common.localPubKeyFromPrivKey
 import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
@@ -114,6 +115,7 @@ data class ApplicationListItem(
     val relays: List<NormalizedRelayUrl>,
     val icon: String,
     val lastUsed: Long,
+    val signPolicy: Int = SIGN_POLICY_MANUAL,
 )
 
 data class ApplicationAutoSignInfo(

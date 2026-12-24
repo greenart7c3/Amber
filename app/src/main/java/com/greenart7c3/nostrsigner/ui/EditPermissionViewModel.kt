@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.greenart7c3.nostrsigner.common.SIGN_POLICY_MANUAL
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.database.ApplicationPermissionsEntity
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
@@ -31,6 +32,7 @@ data class PermissionsApp(
     val useSecret: Boolean = false,
     val secret: String = "",
     val localPubKey: String = "",
+    val signPolicy: Int = SIGN_POLICY_MANUAL,
 )
 
 private fun ApplicationPermissionsEntity.toGrant() = PermissionGrant(id, type, kind, acceptable, rememberType, acceptUntil, rejectUntil, relay)
@@ -45,16 +47,24 @@ class EditPermissionViewModel(
         daos.permissionMaintenanceDao.updateExpiredPermissions(TimeUtils.now())
         val grants = daos.permissionLookupDao.getAllByKey(key).sortedBy { "${it.type}-${it.kind}" }.map { it.toGrant() }
         val app = daos.applicationDao.getByKey(key)?.application ?: return@withContext null
-        grants to PermissionsApp(app.key, app.isConnected, app.relays, app.useSecret, app.secret, app.localPubKey)
+        grants to PermissionsApp(app.key, app.isConnected, app.relays, app.useSecret, app.secret, app.localPubKey, app.signPolicy)
     }
 
     fun save(npub: String, appKey: String, grants: List<PermissionGrant>) {
         viewModelScope.launch(Dispatchers.IO) { accountRepository.daos(npub).permissionWriteDao.insertPermissions(grants.map { it.toEntity(appKey) }) }
     }
 
+    fun updateSignPolicy(npub: String, appKey: String, signPolicy: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            accountRepository.daos(npub).permissionMaintenanceDao.updateSignPolicy(appKey, signPolicy)
+        }
+    }
+
     fun removeAll(npub: String, appKey: String, onDone: () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
-            accountRepository.daos(npub).permissionWriteDao.deletePermissions(appKey)
+            val daos = accountRepository.daos(npub)
+            daos.permissionMaintenanceDao.updateSignPolicy(appKey, SIGN_POLICY_MANUAL)
+            daos.permissionWriteDao.deletePermissions(appKey)
             withContext(Dispatchers.Main) { onDone() }
         }
     }

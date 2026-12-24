@@ -41,6 +41,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.greenart7c3.nostrsigner.common.SIGN_POLICY_FULLY_TRUST
 import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
@@ -72,6 +73,7 @@ import com.greenart7c3.nostrsigner.commonsui.d_sort_most_recent
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.no_relays_added
 import com.greenart7c3.nostrsigner.commonsui.relays
+import com.greenart7c3.nostrsigner.commonsui.sign_policy_fully_explainer
 import com.greenart7c3.nostrsigner.desktop.core.AmberDesktop
 import com.greenart7c3.nostrsigner.desktop.core.AppWithPermissions
 import com.greenart7c3.nostrsigner.desktop.core.DateTimes
@@ -199,6 +201,13 @@ private fun ApplicationListRow(
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
                 )
+                if (app.app.signPolicy == SIGN_POLICY_FULLY_TRUST) {
+                    Text(
+                        stringResource(Res.string.sign_policy_fully_explainer),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 Text(
                     buildString {
                         append(if (app.app.isConnected) stringResource(Res.string.d_app_connected) else stringResource(Res.string.d_app_waiting))

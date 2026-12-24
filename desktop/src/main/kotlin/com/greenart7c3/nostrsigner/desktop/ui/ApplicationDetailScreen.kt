@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.greenart7c3.nostrsigner.common.SIGN_POLICY_FULLY_TRUST
 import com.greenart7c3.nostrsigner.common.generateBunkerPrivKey
 import com.greenart7c3.nostrsigner.common.localPubKeyFromPrivKey
 import com.greenart7c3.nostrsigner.commonsui.Permission
@@ -92,6 +93,8 @@ import com.greenart7c3.nostrsigner.commonsui.remove_all_permissions
 import com.greenart7c3.nostrsigner.commonsui.reset_bunker
 import com.greenart7c3.nostrsigner.commonsui.save
 import com.greenart7c3.nostrsigner.commonsui.sign
+import com.greenart7c3.nostrsigner.commonsui.sign_policy_fully
+import com.greenart7c3.nostrsigner.commonsui.sign_policy_fully_explainer
 import com.greenart7c3.nostrsigner.commonsui.update
 import com.greenart7c3.nostrsigner.desktop.core.AccountStore
 import com.greenart7c3.nostrsigner.desktop.core.AmberDesktop
@@ -378,7 +381,7 @@ private fun ApplicationPermissionsTab(
         RemoveAllPermissionsDialog(
             onConfirm = {
                 showRemoveAll = false
-                store.upsert(app.copy(permissions = mutableListOf()))
+                store.upsert(app.withoutAllPermissions())
             },
             onDismiss = { showRemoveAll = false },
         )
@@ -398,22 +401,23 @@ private fun ApplicationPermissionsTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            items(app.permissions.size) { index ->
-                PermissionCard(
-                    permission = app.permissions[index],
-                    onChange = { updated ->
-                        val newPermissions = app.permissions.toMutableList()
-                        newPermissions[index] = updated
-                        store.upsert(app.copy(permissions = newPermissions))
-                    },
-                    onDelete = {
-                        val newPermissions = app.permissions.toMutableList()
-                        newPermissions.removeAt(index)
-                        store.upsert(app.copy(permissions = newPermissions))
+            item {
+                FullTrustToggleCard(
+                    fullyTrusted = app.app.signPolicy == SIGN_POLICY_FULLY_TRUST,
+                    onToggle = { enabled ->
+                        store.upsert(app.withFullTrust(enabled))
+                        Toaster.toast(getStringBlocking(Res.string.d_application_updated))
                     },
                 )
             }
-            if (app.permissions.isNotEmpty()) {
+            items(app.permissions.size) { index ->
+                PermissionCard(
+                    permission = app.permissions[index],
+                    onChange = { updated -> store.upsert(app.withUpdatedPermission(index, updated)) },
+                    onDelete = { store.upsert(app.withoutPermissionAt(index)) },
+                )
+            }
+            if (app.permissions.isNotEmpty() || app.app.signPolicy == SIGN_POLICY_FULLY_TRUST) {
                 item {
                     AmberButton(
                         modifier = Modifier.padding(top = 12.dp),
@@ -423,6 +427,42 @@ private fun ApplicationPermissionsTab(
                 }
             }
         }
+    }
+}
+
+private fun AppWithPermissions.withUpdatedPermission(index: Int, updated: AppPermissionRecord): AppWithPermissions = copy(
+    permissions = permissions.toMutableList().apply { this[index] = updated },
+)
+
+private fun AppWithPermissions.withoutPermissionAt(index: Int): AppWithPermissions = copy(
+    permissions = permissions.toMutableList().apply { removeAt(index) },
+)
+
+@Composable
+private fun FullTrustToggleCard(
+    fullyTrusted: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    val borderColor = if (fullyTrusted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant
+    val containerColor = if (fullyTrusted) {
+        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    val contentColor = if (fullyTrusted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, borderColor),
+        colors = CardDefaults.cardColors(containerColor = containerColor, contentColor = contentColor),
+    ) {
+        SettingSwitch(
+            title = stringResource(Res.string.sign_policy_fully),
+            description = stringResource(Res.string.sign_policy_fully_explainer),
+            checked = fullyTrusted,
+            onCheckedChange = onToggle,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        )
     }
 }
 

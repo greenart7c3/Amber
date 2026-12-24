@@ -3,6 +3,7 @@ package com.greenart7c3.nostrsigner.desktop.core
 import com.greenart7c3.nostrsigner.common.AmberJson
 import com.greenart7c3.nostrsigner.common.AutoSignNotificationConfig
 import com.greenart7c3.nostrsigner.common.DEFAULT_APP_RELAY_URLS
+import com.greenart7c3.nostrsigner.common.SIGN_POLICY_MANUAL
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.activeDecision
 import com.greenart7c3.nostrsigner.common.asJsonArrayOrNull
@@ -11,6 +12,7 @@ import com.greenart7c3.nostrsigner.common.contentScopedSignerTypes
 import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.greenart7c3.nostrsigner.common.rememberUntil
 import com.greenart7c3.nostrsigner.common.rememberedDecision
+import com.greenart7c3.nostrsigner.common.signPolicyForFullTrust
 import com.greenart7c3.nostrsigner.common.stringValueOrNull
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.Res
@@ -199,7 +201,14 @@ data class AppPermissionRecord(
 data class AppWithPermissions(
     val app: AppRecord,
     val permissions: MutableList<AppPermissionRecord> = mutableListOf(),
-)
+) {
+    fun withFullTrust(enabled: Boolean): AppWithPermissions = copy(app = app.copy(signPolicy = signPolicyForFullTrust(enabled)))
+
+    fun withoutAllPermissions(): AppWithPermissions = copy(
+        app = app.copy(signPolicy = SIGN_POLICY_MANUAL),
+        permissions = mutableListOf(),
+    )
+}
 
 @Serializable
 data class HistoryRecord(

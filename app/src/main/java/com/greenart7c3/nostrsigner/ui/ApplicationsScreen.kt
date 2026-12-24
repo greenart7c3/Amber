@@ -44,6 +44,7 @@ import com.greenart7c3.nostrsigner.AccountStorage
 import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.LocalPreferences
 import com.greenart7c3.nostrsigner.SavedAccounts
+import com.greenart7c3.nostrsigner.common.SIGN_POLICY_FULLY_TRUST
 import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.activity
@@ -54,6 +55,7 @@ import com.greenart7c3.nostrsigner.commonsui.kill_switch_message
 import com.greenart7c3.nostrsigner.commonsui.make_backup_message
 import com.greenart7c3.nostrsigner.commonsui.never
 import com.greenart7c3.nostrsigner.commonsui.nostr_app
+import com.greenart7c3.nostrsigner.commonsui.sign_policy_fully_explainer
 import com.greenart7c3.nostrsigner.commonsui.sort_applications_alphabetically
 import com.greenart7c3.nostrsigner.commonsui.sort_applications_most_recent
 import com.greenart7c3.nostrsigner.commonsui.your_account_is_ready_to_use
@@ -134,6 +136,7 @@ fun ApplicationsScreen(
                         icon = applicationWithHistory.icon,
                         relays = applicationWithHistory.relays,
                         lastUsed = applicationWithHistory.lastUsed,
+                        signPolicy = applicationWithHistory.signPolicy,
                         onClick = { openPermissions(navControllerWrapper.navController, applicationWithHistory.key) },
                     )
                 }
@@ -279,6 +282,7 @@ private fun ApplicationRow(
     icon: String,
     relays: List<NormalizedRelayUrl>,
     lastUsed: Long,
+    signPolicy: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -296,9 +300,7 @@ private fun ApplicationRow(
             name = name.ifBlank { key.toShortenHex() },
             size = 40.dp,
         )
-        Column(
-            verticalArrangement = Arrangement.Center,
-        ) {
+        Column(verticalArrangement = Arrangement.Center) {
             Text(
                 modifier = Modifier.padding(top = 16.dp),
                 text = name.ifBlank { key.toShortenHex() },
@@ -306,6 +308,16 @@ private fun ApplicationRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (signPolicy == SIGN_POLICY_FULLY_TRUST) {
+                Text(
+                    modifier = Modifier.padding(top = 4.dp),
+                    text = stringResource(Res.string.sign_policy_fully_explainer),
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (relays.isNotEmpty()) {
                 Text(
                     modifier = Modifier.padding(top = 4.dp),
@@ -315,31 +327,36 @@ private fun ApplicationRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
-                    text = key.toShortenHex(),
-                    fontSize = 16.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
-                    text = if (lastUsed == 0L) stringResource(Res.string.never) else TimeUtils.formatDateTime(LocalContext.current, lastUsed * 1000),
-                    fontSize = 16.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
+            ApplicationRowFooter(key = key, lastUsed = lastUsed)
             Spacer(Modifier.weight(1f))
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.primary,
-            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.primary)
         }
+    }
+}
+
+@Composable
+private fun ApplicationRowFooter(
+    key: String,
+    lastUsed: Long,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
+            text = key.toShortenHex(),
+            fontSize = 16.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
+            text = if (lastUsed == 0L) stringResource(Res.string.never) else TimeUtils.formatDateTime(LocalContext.current, lastUsed * 1000),
+            fontSize = 16.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

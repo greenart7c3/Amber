@@ -79,7 +79,7 @@ fun IntentMultiEventHomeScreen(
     ),
 ) {
     val activity = LocalActivity.current
-    LaunchedEffect(Unit) { viewModel.initChoices(intents) }
+    LaunchedEffect(intents) { viewModel.syncBatch(intents) }
     val appInfo = packageName?.let { rememberAppDisplayInfo(it) }
     val batchAccounts = rememberBatchAccounts(intents.map { it.currentAccount }, accountParam)
     val authWhitelist = LocalSettingsStore.current.settings.authWhitelist
@@ -102,6 +102,7 @@ fun IntentMultiEventHomeScreen(
             choices = viewModel.choices,
             authWhitelist = authWhitelist,
             onGroupApprove = viewModel::setGroupApproved,
+            onItemApprove = viewModel::setItemApproved,
             modifier = Modifier.weight(1f),
         )
 
@@ -122,7 +123,7 @@ private fun intentDecisionCounts(
     intents.forEach { intent ->
         when {
             isBlockedByAuthWhitelist(intent.event, authWhitelist) -> blocked++
-            MultiEventScreenIntents.checkedStates[intent.queueKey] ?: true -> approved++
+            MultiEventScreenIntents.checkedStates[intent.queueKey] == true -> approved++
             else -> denied++
         }
     }
@@ -136,6 +137,7 @@ private fun IntentRequestGroups(
     choices: RequestGroupChoices,
     authWhitelist: List<String>,
     onGroupApprove: (List<IntentData>, Boolean) -> Unit,
+    onItemApprove: (IntentData, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val groups = remember(intents) {
@@ -155,7 +157,7 @@ private fun IntentRequestGroups(
                 val expanded = !collapsible || (expandedGroups[groupKey] ?: false)
                 val approvedCount = groupIntents.count {
                     !isBlockedByAuthWhitelist(it.event, authWhitelist) &&
-                        (MultiEventScreenIntents.checkedStates[it.queueKey] ?: true)
+                        MultiEventScreenIntents.checkedStates[it.queueKey] == true
                 }
                 BatchGroupCard(
                     header = BatchGroupHeaderInfo(
@@ -184,8 +186,8 @@ private fun IntentRequestGroups(
                         IntentRequestCard(
                             intent = intent,
                             signingAs = batchAccounts.forCard(intent.currentAccount),
-                            approved = MultiEventScreenIntents.checkedStates[intent.queueKey] ?: true,
-                            onApproveChange = { MultiEventScreenIntents.checkedStates[intent.queueKey] = it },
+                            approved = MultiEventScreenIntents.checkedStates[intent.queueKey] == true,
+                            onApproveChange = { onItemApprove(intent, it) },
                         )
                     }
                 }
@@ -340,6 +342,7 @@ private fun IntentMultiEventHomeScreenPreview() {
             choices = RequestGroupChoices(),
             authWhitelist = emptyList(),
             onGroupApprove = { _, _ -> },
+            onItemApprove = { _, _ -> },
         )
     }
 }

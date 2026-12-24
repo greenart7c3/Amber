@@ -63,14 +63,63 @@ class IntentMultiEventViewModel(
     private val payloadStore: EphemeralPayloadStore = EphemeralPayloadStore(appScope),
 ) : ViewModel() {
     val choices = RequestGroupChoices()
+    private val seededKeys = mutableSetOf<String>()
+    private val autoDeniedKeys = mutableSetOf<String>()
 
     fun initChoices(intents: List<IntentData>) {
         MultiEventScreenIntents.rememberType = RememberType.NEVER
+        seededKeys.clear()
+        autoDeniedKeys.clear()
         setCheckedOnlyForThisBatch(intents.associate { it.queueKey to !isBlocked(it) })
+        intents.forEach { seededKeys.add(it.queueKey) }
+    }
+
+    fun syncBatch(intents: List<IntentData>) {
+        val currentKeys = intents.mapTo(mutableSetOf()) { it.queueKey }
+        pruneRemovedKeys(currentKeys)
+        if (intents.isEmpty()) return
+        if (seededKeys.isEmpty()) {
+            initChoices(intents)
+            return
+        }
+        val newArrivals = intents.filter { it.queueKey !in seededKeys }
+        if (newArrivals.isNotEmpty()) {
+            setCheckedOnlyForThisBatch(newArrivals.associate { it.queueKey to false })
+            newArrivals.forEach {
+                seededKeys.add(it.queueKey)
+                autoDeniedKeys.add(it.queueKey)
+            }
+        }
+    }
+
+    fun setItemApproved(intent: IntentData, approve: Boolean) {
+        setGroupApproved(listOf(intent), approve)
     }
 
     fun setGroupApproved(intents: List<IntentData>, approve: Boolean) {
         setCheckedOnlyForThisBatch(intents.associate { it.queueKey to (approve && !isBlocked(it)) })
+        intents.forEach {
+            seededKeys.add(it.queueKey)
+            autoDeniedKeys.remove(it.queueKey)
+        }
+    }
+
+    private fun pruneRemovedKeys(currentKeys: Set<String>) {
+        val staleKeys = seededKeys.filter { it !in currentKeys }
+        if (staleKeys.isEmpty()) return
+        staleKeys.forEach { key ->
+            seededKeys.remove(key)
+            autoDeniedKeys.remove(key)
+            MultiEventScreenIntents.checkedStates.remove(key)
+        }
+    }
+
+    private fun clearBatchState(intents: List<IntentData>) {
+        intents.forEach { intent ->
+            seededKeys.remove(intent.queueKey)
+            autoDeniedKeys.remove(intent.queueKey)
+            MultiEventScreenIntents.checkedStates.remove(intent.queueKey)
+        }
     }
 
     private fun setCheckedOnlyForThisBatch(decisionsByQueueKey: Map<String, Boolean>) {
@@ -83,15 +132,19 @@ class IntentMultiEventViewModel(
         onRemoveIntentData: (List<IntentData>, IntentResultType) -> Unit,
         onLoading: (Boolean) -> Unit,
     ) {
+        val snapshot = snapshotConfirmedIntents(intents)
+        if (snapshot.isEmpty()) return
+        val snapshotIntents = snapshot.map { it.intentData }
+        clearBatchState(snapshotIntents)
         onLoading(true)
         val activityRef = WeakReference(activity)
         appScope.launch(Dispatchers.IO) {
             var closeApp = true
             try {
-                onRemoveIntentData(intents, IntentResultType.REMOVE)
+                onRemoveIntentData(snapshotIntents, IntentResultType.REMOVE)
                 val localKey = packageName ?: return@launch
-                val resolvedAccounts = resolveBatchAccounts(intents)
-                val resolvedItems = resolveBatchItems(intents, resolvedAccounts)
+                val resolvedAccounts = resolveBatchAccounts(snapshotIntents)
+                val resolvedItems = resolveBatchItems(snapshot, resolvedAccounts)
                 val results = resolvedItems.mapNotNull { item -> batchResult(item.intentData, item.approved) }
                 val delivered = if (results.isNotEmpty()) {
                     sendResultIntent(
@@ -99,7 +152,7 @@ class IntentMultiEventViewModel(
                         packageName = localKey,
                         activityRef = activityRef,
                         results = results,
-                        acceptResultUri = intents.any { it.acceptResultUri },
+                        acceptResultUri = snapshotIntents.any { it.acceptResultUri },
                         payloadStore = payloadStore,
                         closeOnDismiss = { if (closeApp) closeActivity(activityRef.get()) },
                     )
@@ -130,21 +183,31 @@ class IntentMultiEventViewModel(
         }
     }
 
+    private fun snapshotConfirmedIntents(intents: List<IntentData>): List<ConfirmedIntentItem> = intents.map { intentData ->
+        val blocked = isBlocked(intentData)
+        val inChecked = intentData.queueKey in MultiEventScreenIntents.checkedStates
+        val selected = !blocked && (MultiEventScreenIntents.checkedStates[intentData.queueKey] == true)
+        ConfirmedIntentItem(
+            intentData = intentData,
+            blocked = blocked,
+            selected = selected,
+            autoDenied = !inChecked || intentData.queueKey in autoDeniedKeys,
+        )
+    }
+
     private suspend fun resolveBatchAccounts(intents: List<IntentData>): Map<String, Account?> = intents
         .map { batchAccountNpub(it.currentAccount, account.npub) }
         .distinct()
         .associateWith { npub -> if (npub == account.npub) account else AccountStorage.load(appContext, npub) }
 
     private suspend fun resolveBatchItems(
-        intents: List<IntentData>,
+        snapshot: List<ConfirmedIntentItem>,
         accounts: Map<String, Account?>,
-    ): List<ResolvedBatchItem> = intents.map { intentData ->
-        val blocked = isBlocked(intentData)
-        val selected = !blocked && (MultiEventScreenIntents.checkedStates[intentData.queueKey] ?: true)
-        if (!selected) {
-            ResolvedBatchItem(intentData, blocked = blocked, approved = false, failed = false)
+    ): List<ResolvedBatchItem> = snapshot.map { item ->
+        if (!item.selected) {
+            ResolvedBatchItem(item.intentData, blocked = item.blocked, approved = false, failed = false, autoDenied = item.autoDenied)
         } else {
-            resolveApprovedItem(intentData, accounts[batchAccountNpub(intentData.currentAccount, account.npub)])
+            resolveApprovedItem(item.intentData, accounts[batchAccountNpub(item.intentData.currentAccount, account.npub)])
         }
     }
 
@@ -153,14 +216,14 @@ class IntentMultiEventViewModel(
         targetAccount: Account?,
     ): ResolvedBatchItem {
         if (targetAccount == null || !targetAccount.isProxy) {
-            return ResolvedBatchItem(intentData, blocked = false, approved = true, failed = false)
+            return ResolvedBatchItem(intentData, blocked = false, approved = true, failed = false, autoDenied = false)
         }
         return try {
-            ResolvedBatchItem(resolveProxyIntent(targetAccount, intentData), blocked = false, approved = true, failed = false)
+            ResolvedBatchItem(resolveProxyIntent(targetAccount, intentData), blocked = false, approved = true, failed = false, autoDenied = false)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             AmberLog.e(Amber.TAG, "Failed to resolve batched proxy intent ${intentData.id}", e)
-            ResolvedBatchItem(intentData, blocked = false, approved = false, failed = true)
+            ResolvedBatchItem(intentData, blocked = false, approved = false, failed = true, autoDenied = false)
         }
     }
 
@@ -188,7 +251,7 @@ class IntentMultiEventViewModel(
         val history = items.map { item ->
             val intentData = item.intentData
             val groupKey = requestGroupKey(intentData.type, intentData.event?.kind, intentData.encryptedData, intentData.nip44v3Kind)
-            val rememberType = if (item.blocked || item.failed) RememberType.NEVER else choices.rememberType(groupKey)
+            val rememberType = if (item.blocked || item.failed || item.autoDenied) RememberType.NEVER else choices.rememberType(groupKey)
             if (rememberType != RememberType.NEVER) {
                 rememberChoice(application, localKey, intentData, groupKey, item.approved, rememberType)
                 permissionsChanged = true
@@ -264,11 +327,19 @@ class IntentMultiEventViewModel(
 
 private const val RELAY_AUTH_KIND = 22242
 
+private data class ConfirmedIntentItem(
+    val intentData: IntentData,
+    val blocked: Boolean,
+    val selected: Boolean,
+    val autoDenied: Boolean,
+)
+
 private data class ResolvedBatchItem(
     val intentData: IntentData,
     val blocked: Boolean,
     val approved: Boolean,
     val failed: Boolean,
+    val autoDenied: Boolean,
 )
 
 @Stable

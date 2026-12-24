@@ -6,8 +6,12 @@ import com.greenart7c3.nostrsigner.desktop.core.EncryptionScope
 import com.greenart7c3.nostrsigner.desktop.core.PendingBunkerRequest
 import com.greenart7c3.nostrsigner.desktop.core.RememberType
 import com.greenart7c3.nostrsigner.desktop.core.approve
+import com.greenart7c3.nostrsigner.desktop.core.approveNow
 import com.greenart7c3.nostrsigner.desktop.core.reject
+import com.greenart7c3.nostrsigner.desktop.core.rejectNow
+import com.greenart7c3.nostrsigner.desktop.core.removePending
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 object RequestChoices {
     val rememberChoices = MutableStateFlow<Map<String, RememberType>>(emptyMap())
@@ -72,27 +76,74 @@ object RequestChoices {
 
 object BatchDecisions {
     val batchApproved = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    val autoDeniedKeys = MutableStateFlow<Set<String>>(emptySet())
 
     fun seedBatch(requests: List<PendingBunkerRequest>) {
         val missing = requests.filter { it.queueKey !in batchApproved.value }
-        if (missing.isNotEmpty()) batchApproved.value += missing.associate { it.queueKey to true }
+        if (missing.isEmpty()) return
+        val isNewBatch = batchApproved.value.isEmpty()
+        batchApproved.value += missing.associate { it.queueKey to isNewBatch }
+        if (!isNewBatch) {
+            autoDeniedKeys.value += missing.map { it.queueKey }
+        }
     }
 
     fun setBatchApproved(requests: List<PendingBunkerRequest>, approved: Boolean) {
-        batchApproved.value += requests.associate { it.queueKey to approved }
+        val keys = requests.map { it.queueKey }
+        batchApproved.value += keys.associateWith { approved }
+        if (autoDeniedKeys.value.isNotEmpty()) {
+            autoDeniedKeys.value -= keys.toSet()
+        }
     }
 
     fun confirmBatch(): Boolean {
         val pending = AmberDesktop.engine.pending.value
         if (singleRequest(pending) != null) return false
         val decisions = batchApproved.value
-        batchApps(pending).flatMap { it.requests }.forEach { request ->
-            when (decisions[request.queueKey]) {
-                true -> RequestChoices.approve(request)
-                false -> RequestChoices.reject(request)
-                null -> Unit
+        if (decisions.isEmpty()) return false
+        val autoDenied = autoDeniedKeys.value
+        val actions = batchApps(pending).flatMap { it.requests }.mapNotNull { request ->
+            val approved = decisions[request.queueKey] ?: return@mapNotNull null
+            ConfirmedBatchAction(
+                request = request,
+                approved = approved,
+                rememberType = if (!approved && request.queueKey in autoDenied) {
+                    RememberType.NEVER
+                } else {
+                    RequestChoices.rememberChoiceFor(request.queueKey)
+                },
+                encryptionScope = RequestChoices.scopeChoiceFor(request),
+            )
+        }
+        if (actions.isEmpty()) return false
+        val answeredKeys = actions.map { it.request.queueKey }.toSet()
+        actions.forEach { AmberDesktop.engine.removePending(it.request) }
+        batchApproved.value -= answeredKeys
+        autoDeniedKeys.value -= answeredKeys
+        AmberDesktop.engine.scope.launch {
+            actions.forEach { action ->
+                if (action.approved) {
+                    AmberDesktop.engine.approveNow(
+                        action.request,
+                        action.rememberType,
+                        encryptionScope = action.encryptionScope,
+                    )
+                } else {
+                    AmberDesktop.engine.rejectNow(
+                        action.request,
+                        action.rememberType,
+                        encryptionScope = action.encryptionScope,
+                    )
+                }
             }
         }
         return true
     }
 }
+
+private data class ConfirmedBatchAction(
+    val request: PendingBunkerRequest,
+    val approved: Boolean,
+    val rememberType: RememberType,
+    val encryptionScope: EncryptionScope,
+)

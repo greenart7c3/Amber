@@ -243,4 +243,63 @@ class IntentMultiEventViewModelTest {
         assertTrue(history.captured[0].content.contains("aa".repeat(64)))
         assertEquals("decrypted-text", history.captured[2].content)
     }
+
+    @Test
+    fun `mid-review and unseeded intent arrivals default to denied without overwriting remembered allow grant`() {
+        var resultsJson: String? = null
+        every { anyConstructed<Intent>().putExtra("results", any<String>()) } answers {
+            resultsJson = secondArg()
+            self as Intent
+        }
+        val viewModel = IntentMultiEventViewModel(mockk<Context>(relaxed = true), settingsStore, accountRepository, scope, "com.example.app", account)
+        val initial = intent("1", SignerType.NIP44_DECRYPT, result = "plain-1")
+        val midReview = intent("2", SignerType.NIP44_DECRYPT, result = "plain-2")
+        val unseeded = intent("3", SignerType.NIP44_DECRYPT, result = "plain-3")
+        val groupKey = requestGroupKey(initial.type, null, initial.encryptedData, null)
+        viewModel.syncBatch(listOf(initial))
+        viewModel.choices.setRememberType(groupKey, RememberType.ALWAYS)
+        viewModel.syncBatch(listOf(initial, midReview))
+
+        assertEquals(true, MultiEventScreenIntents.checkedStates[initial.queueKey])
+        assertEquals(false, MultiEventScreenIntents.checkedStates[midReview.queueKey])
+        assertNull(MultiEventScreenIntents.checkedStates[unseeded.queueKey])
+
+        viewModel.confirm(listOf(initial, midReview, unseeded), activity, { _, _ -> }, {})
+
+        awaitTheActivityCloseThatEndsConfirming()
+        val decoded = AmberJson.decode<List<Result>>(resultsJson!!)
+        assertEquals(3, decoded.size)
+        assertEquals("plain-1", decoded[0].result)
+        assertNull(decoded[0].rejected)
+        assertEquals(true, decoded[1].rejected)
+        assertNull(decoded[1].result)
+        assertEquals(true, decoded[2].rejected)
+        assertNull(decoded[2].result)
+
+        val saved = slot<ApplicationWithPermissions>()
+        coVerify { permissionWriteDao.insertApplicationWithPermissions(capture(saved)) }
+        val grant = saved.captured.permissions.single { it.type == "NIP44_DECRYPT" }
+        assertTrue("auto-denied arrivals must not overwrite the group's remembered Allow grant", grant.acceptable)
+    }
+
+    @Test
+    fun `explicitly approving a mid-review intent delivers its result on confirm`() {
+        var resultsJson: String? = null
+        every { anyConstructed<Intent>().putExtra("results", any<String>()) } answers {
+            resultsJson = secondArg()
+            self as Intent
+        }
+        val viewModel = IntentMultiEventViewModel(mockk<Context>(relaxed = true), settingsStore, accountRepository, scope, "com.example.app", account)
+        val initial = intent("1", SignerType.NIP44_DECRYPT, result = "plain-1")
+        val midReview = intent("2", SignerType.NIP44_DECRYPT, result = "plain-2")
+        viewModel.syncBatch(listOf(initial))
+        viewModel.syncBatch(listOf(initial, midReview))
+        viewModel.setItemApproved(midReview, true)
+
+        viewModel.confirm(listOf(initial, midReview), activity, { _, _ -> }, {})
+
+        awaitTheActivityCloseThatEndsConfirming()
+        val decoded = AmberJson.decode<List<Result>>(resultsJson!!)
+        assertEquals(listOf("plain-1", "plain-2"), decoded.map { it.result })
+    }
 }

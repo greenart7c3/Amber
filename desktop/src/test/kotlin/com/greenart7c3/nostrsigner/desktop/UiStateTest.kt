@@ -2,8 +2,13 @@ package com.greenart7c3.nostrsigner.desktop
 
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.desktop.core.AmberDesktop
+import com.greenart7c3.nostrsigner.desktop.core.AppRecord
+import com.greenart7c3.nostrsigner.desktop.core.AppWithPermissions
 import com.greenart7c3.nostrsigner.desktop.core.DesktopAccount
+import com.greenart7c3.nostrsigner.desktop.core.DesktopMasterKey
 import com.greenart7c3.nostrsigner.desktop.core.EncryptionScope
+import com.greenart7c3.nostrsigner.desktop.core.OsCredentialStore
+import com.greenart7c3.nostrsigner.desktop.core.PasswordStore
 import com.greenart7c3.nostrsigner.desktop.core.PendingBunkerRequest
 import com.greenart7c3.nostrsigner.desktop.core.RememberType
 import com.greenart7c3.nostrsigner.desktop.core.pruneExpired
@@ -12,18 +17,45 @@ import com.greenart7c3.nostrsigner.desktop.ui.RequestChoices
 import com.greenart7c3.nostrsigner.desktop.ui.RequestKeyboard
 import com.greenart7c3.nostrsigner.desktop.ui.UiState
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequest
+import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerResponse
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.BeforeClass
+import org.junit.Rule
 import org.junit.Test
 
+private class UiStateMemoryPasswordStore : PasswordStore {
+    private var value: String? = null
+    override val description: String = "ui-state test store"
+
+    override fun load(): String? = value
+
+    override fun store(secret: String): Boolean {
+        value = secret
+        return true
+    }
+
+    override fun delete() {
+        value = null
+    }
+}
+
 class UiStateTest {
+    @get:Rule
+    val cleanup = DesktopSingletonCleanupRule()
+
     companion object {
+        private val masterKeyStore = UiStateMemoryPasswordStore()
+
         @JvmStatic
         @BeforeClass
         fun isolateDataDir() {
@@ -33,6 +65,13 @@ class UiStateTest {
                 deleteOnExit()
             }
             System.setProperty("user.home", tmp.absolutePath)
+            DesktopMasterKey.osCredentialStoreFactory = { masterKeyStore }
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun restoreDefaults() {
+            DesktopMasterKey.osCredentialStoreFactory = ::OsCredentialStore
         }
     }
 
@@ -43,6 +82,7 @@ class UiStateTest {
         RequestChoices.rememberChoices.value = emptyMap()
         RequestChoices.scopeChoices.value = emptyMap()
         BatchDecisions.batchApproved.value = emptyMap()
+        BatchDecisions.autoDeniedKeys.value = emptySet()
     }
 
     @Test
@@ -261,8 +301,8 @@ class UiStateTest {
     fun `Shift+Space approves a partly denied section, then denies it all, leaving other sections untouched`() = runBlocking {
         val r = batchRequests()
         r.queueWithoutConnect()
-        BatchDecisions.setBatchApproved(listOf(r.decrypt), false)
         BatchDecisions.seedBatch(listOf(r.decrypt, r.note, r.other, r.note2))
+        BatchDecisions.setBatchApproved(listOf(r.decrypt), false)
         BatchDecisions.setBatchApproved(listOf(r.note), false)
         UiState.selectedRequestId.value = r.note2.queueKey
 
@@ -274,15 +314,90 @@ class UiStateTest {
     }
 
     @Test
+    fun `mid-review arrivals seed as denied and Space toggles them to approved`() = runBlocking {
+        val r = batchRequests()
+        r.queueWithoutConnect()
+        BatchDecisions.seedBatch(listOf(r.note, r.note2))
+        BatchDecisions.seedBatch(listOf(r.note, r.note2, r.decrypt))
+
+        assertEquals(true, BatchDecisions.batchApproved.value[r.note.queueKey])
+        assertEquals(true, BatchDecisions.batchApproved.value[r.note2.queueKey])
+        assertEquals(false, BatchDecisions.batchApproved.value[r.decrypt.queueKey])
+        assertEquals(setOf(r.decrypt.queueKey), BatchDecisions.autoDeniedKeys.value)
+
+        UiState.selectedRequestId.value = r.decrypt.queueKey
+        assertTrue(RequestKeyboard.toggleSelectedBatchApproval())
+        assertEquals(true, BatchDecisions.batchApproved.value[r.decrypt.queueKey])
+        assertTrue(BatchDecisions.autoDeniedKeys.value.isEmpty())
+    }
+
+    @Test
+    fun `confirmBatch denies mid-review arrivals without overwriting remember grant and leaves unseeded arrivals queued`() = runBlocking {
+        val account = com.greenart7c3.nostrsigner.desktop.core.AccountManager.addAccount(
+            com.vitorpamplona.quartz.nip01Core.crypto.KeyPair(),
+        )
+        AmberDesktop.store(account.npub).upsert(
+            AppWithPermissions(
+                app = AppRecord(key = "app1", name = "Client", pubKey = account.hexKey, isConnected = true, signPolicy = 1),
+            ),
+        )
+        val replies = CopyOnWriteArrayList<BunkerResponse>()
+        val replied = CountDownLatch(4)
+        fun req(id: String, kind: Int = 1) = PendingBunkerRequest(
+            request = BunkerRequest(id, "sign_event", arrayOf()),
+            type = SignerType.SIGN_EVENT,
+            account = account,
+            localKey = "app1",
+            relays = emptyList(),
+            kind = kind,
+            result = """{"id":"$id","sig":"sig-$id"}""",
+            responder = {
+                replies += it
+                replied.countDown()
+            },
+        )
+        val first = req("r1", kind = 1)
+        val second = req("r2", kind = 1)
+        val midReviewSameKind = req("r3", kind = 1)
+        val midReviewDelete = req("r4", kind = 5)
+        val postConfirm = req("r5", kind = 6)
+        AmberDesktop.engine.pending.value = listOf(first, second, midReviewSameKind, midReviewDelete, postConfirm)
+
+        BatchDecisions.seedBatch(listOf(first, second))
+        RequestChoices.setGroupRemember(listOf(first, second, midReviewSameKind), RememberType.ALWAYS)
+        BatchDecisions.seedBatch(listOf(first, second, midReviewSameKind, midReviewDelete))
+
+        assertTrue(BatchDecisions.confirmBatch())
+        assertEquals("unseeded post-confirm arrival stays queued", listOf(postConfirm.queueKey), AmberDesktop.engine.pending.value.map { it.queueKey })
+        assertTrue(BatchDecisions.batchApproved.value.isEmpty())
+        assertTrue(BatchDecisions.autoDeniedKeys.value.isEmpty())
+
+        assertTrue("all 4 batch replies should be delivered sequentially without race", replied.await(10, TimeUnit.SECONDS))
+        val byId = replies.associateBy { it.id }
+        assertNull(byId["r1"]?.error)
+        assertNull(byId["r2"]?.error)
+        assertEquals("user rejected", byId["r3"]?.error)
+        assertEquals("user rejected", byId["r4"]?.error)
+        assertNull(byId["r5"])
+
+        val storedApp = AmberDesktop.store(account.npub).lookup.getByKey("app1")!!
+        val grant = storedApp.permissions.single { it.type == "SIGN_EVENT" && it.kind == 1 }
+        assertTrue("auto-denied mid-review arrival must not overwrite remembered Allow grant", grant.acceptable)
+        assertTrue("auto-denied kind-5 must not persist a Reject grant", storedApp.permissions.none { it.kind == 5 })
+    }
+
+    @Test
     fun `pruning drops the batch decisions of answered requests`() = runBlocking {
         val r = batchRequests()
         r.queueWithoutConnect()
+        BatchDecisions.seedBatch(listOf(r.decrypt, r.note))
         BatchDecisions.seedBatch(listOf(r.decrypt, r.note, r.other, r.note2))
         BatchDecisions.setBatchApproved(listOf(r.note), false)
 
-        UiState.pruneRequestState(listOf(r.note))
+        UiState.pruneRequestState(listOf(r.note, r.other))
 
-        assertEquals(mapOf(r.note.queueKey to false), BatchDecisions.batchApproved.value)
+        assertEquals(mapOf(r.note.queueKey to false, r.other.queueKey to false), BatchDecisions.batchApproved.value)
+        assertEquals(setOf(r.other.queueKey), BatchDecisions.autoDeniedKeys.value)
     }
 
     @Test

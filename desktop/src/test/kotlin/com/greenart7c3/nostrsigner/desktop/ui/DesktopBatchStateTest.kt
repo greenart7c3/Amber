@@ -62,6 +62,7 @@ class DesktopBatchStateTest {
         UiState.detailsRequestId.value = null
         AmberDesktop.engine.pending.value = emptyList()
         BatchDecisions.batchApproved.value = emptyMap()
+        BatchDecisions.autoDeniedKeys.value = emptySet()
         RequestChoices.rememberChoices.value = emptyMap()
         RequestChoices.scopeChoices.value = emptyMap()
     }
@@ -70,6 +71,7 @@ class DesktopBatchStateTest {
     fun tearDown() {
         AmberDesktop.engine.pending.value = emptyList()
         BatchDecisions.batchApproved.value = emptyMap()
+        BatchDecisions.autoDeniedKeys.value = emptySet()
         UiState.selectedRequestId.value = null
         UiState.detailsRequestId.value = null
         SettingsStore.update { it.copy(darkTheme = savedDarkTheme) }
@@ -190,5 +192,22 @@ class DesktopBatchStateTest {
             renderAppSnapshot(420, 600, darkTheme = false, outputName = "desktop_small_420x600.png")
         }
         renderAppSnapshot(360, 420, darkTheme = false, outputName = "desktop_min_360x420.png")
+    }
+
+    @Test
+    fun midReviewArrivalsRenderAsDeniedWhileInitialRequestsStayApproved() {
+        val batch = sampleBatch()
+        AmberDesktop.engine.pending.value = batch
+        BatchDecisions.seedBatch(batch.take(2))
+        BatchDecisions.seedBatch(batch)
+        UiState.selectedRequestId.value = batch[2].queueKey
+
+        assertEquals(true, BatchDecisions.batchApproved.value[batch[0].queueKey])
+        assertEquals(true, BatchDecisions.batchApproved.value[batch[1].queueKey])
+        assertEquals(false, BatchDecisions.batchApproved.value[batch[2].queueKey])
+        assertEquals(false, BatchDecisions.batchApproved.value[batch[3].queueKey])
+        assertEquals(setOf(batch[2].queueKey, batch[3].queueKey), BatchDecisions.autoDeniedKeys.value)
+
+        renderAppSnapshot(900, 640, darkTheme = false, outputName = "desktop_midreview_denied.png")
     }
 }

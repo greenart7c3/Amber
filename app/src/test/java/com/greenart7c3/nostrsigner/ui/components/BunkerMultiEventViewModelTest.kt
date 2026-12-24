@@ -17,6 +17,7 @@ import com.greenart7c3.nostrsigner.database.relaxedApplicationDaos
 import com.greenart7c3.nostrsigner.models.AmberBunkerRequest
 import com.greenart7c3.nostrsigner.models.AmberSettings
 import com.greenart7c3.nostrsigner.models.ThemeMode
+import com.greenart7c3.nostrsigner.service.BunkerRequestUtils
 import com.greenart7c3.nostrsigner.service.BunkerResponder
 import com.greenart7c3.nostrsigner.service.MultiEventScreenIntents
 import com.greenart7c3.nostrsigner.service.newTestAccount
@@ -39,6 +40,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -157,11 +159,16 @@ class BunkerMultiEventViewModelTest {
     @Before
     fun setUp() {
         MultiEventScreenIntents.checkedStates.clear()
+        BunkerRequestUtils.clearRequests()
+        savedApplication.permissions.clear()
         coEvery { dao.getByKey(any()) } returns savedApplication
     }
 
     @After
-    fun tearDown() = unmockkAll()
+    fun tearDown() {
+        BunkerRequestUtils.clearRequests()
+        unmockkAll()
+    }
 
     @Test
     fun `confirming an approved sign request returns the signed event, saves the app and writes history`() {
@@ -269,5 +276,71 @@ class BunkerMultiEventViewModelTest {
         val replies = mutableListOf<BunkerResponse>()
         coVerify { bunkerResponder.sendBunkerResponse(any(), any(), capture(replies), any(), any(), any(), any()) }
         return replies
+    }
+
+    @Test
+    fun `mid-review arrival defaults to denied without overwriting remembered allow grant`() {
+        val viewModel = viewModel()
+        val initial = signRequest("id-initial", "Reviewed note")
+        val arrival = signRequest("id-arrival", "Sneaky arrival")
+        val groupKey = AppRequestGroupKey(initial.appKey, initial.requestGroupKey())
+        viewModel.syncBatch(listOf(initial))
+        viewModel.choices.setRememberType(groupKey, RememberType.ALWAYS)
+        viewModel.syncBatch(listOf(initial, arrival))
+
+        assertEquals(true, MultiEventScreenIntents.checkedStates[initial.queueKey])
+        assertEquals(false, MultiEventScreenIntents.checkedStates[arrival.queueKey])
+
+        viewModel.confirm(listOf(initial, arrival), activity, {})
+
+        coVerify(timeout = 5_000, exactly = 2) {
+            bunkerResponder.sendBunkerResponse(any(), any(), any(), any(), any(), any(), any())
+        }
+        val repliesById = repliesCapturedAfterTheWait().associateBy { it.id }
+        assertNull(repliesById["id-initial"]?.error)
+        assertEquals("user rejected", repliesById["id-arrival"]?.error)
+        val grant = savedApplication.permissions.single { it.type == "SIGN_EVENT" && it.kind == 1 }
+        assertTrue("auto-denied mid-review arrival must not overwrite the group's remembered Allow grant", grant.acceptable)
+    }
+
+    @Test
+    fun `explicitly approving a mid-review arrival signs it on confirm`() {
+        val viewModel = viewModel()
+        val initial = signRequest("id-initial-2", "First")
+        val arrival = signRequest("id-arrival-2", "Second")
+        viewModel.syncBatch(listOf(initial))
+        viewModel.syncBatch(listOf(initial, arrival))
+        viewModel.setItemApproved(arrival, true)
+
+        assertEquals(true, MultiEventScreenIntents.checkedStates[arrival.queueKey])
+
+        viewModel.confirm(listOf(initial, arrival), activity, {})
+
+        coVerify(timeout = 5_000, exactly = 2) {
+            bunkerResponder.sendBunkerResponse(any(), any(), any(), any(), any(), any(), any())
+        }
+        val replies = repliesCapturedAfterTheWait()
+        assertTrue(replies.all { it.error == null })
+    }
+
+    @Test
+    fun `unseeded request arriving at confirm stays queued and keeps activity open`() {
+        val viewModel = viewModel()
+        val initial = signRequest("id-seeded", "Initial").copy(closeApplication = true)
+        val postConfirm = signRequest("id-post", "Arrived at confirm")
+        BunkerRequestUtils.addRequest(initial)
+        BunkerRequestUtils.addRequest(postConfirm)
+        viewModel.syncBatch(listOf(initial))
+
+        viewModel.confirm(listOf(initial, postConfirm), activity, {})
+
+        val sent = response("id-seeded")
+        assertNull(sent.error)
+        coVerify(exactly = 1) {
+            bunkerResponder.sendBunkerResponse(any(), any(), any(), any(), any(), any(), any())
+        }
+        assertEquals(listOf("id-post"), BunkerRequestUtils.getBunkerRequests().map { it.request.id })
+        assertFalse(postConfirm.queueKey in MultiEventScreenIntents.checkedStates)
+        verify(exactly = 0) { activity.finishAndRemoveTask() }
     }
 }

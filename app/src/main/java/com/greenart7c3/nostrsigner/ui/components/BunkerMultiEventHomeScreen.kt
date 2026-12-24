@@ -68,6 +68,11 @@ import kotlinx.collections.immutable.ImmutableList
 
 private data class RequestAppInfo(val name: String, val icon: String)
 
+private class BunkerBatchCallbacks(
+    val onGroupApprove: (List<AmberBunkerRequest>, Boolean) -> Unit,
+    val onItemApprove: (AmberBunkerRequest, Boolean) -> Unit,
+)
+
 private fun AmberBunkerRequest.defaultAppInfo() = RequestAppInfo(
     name = clientMetadata?.name?.ifBlank { null } ?: name.ifBlank { localKey.toShortenHex() },
     icon = clientMetadata?.image ?: "",
@@ -96,13 +101,16 @@ fun BunkerMultiEventHomeScreen(
 ) {
     val activity = LocalActivity.current
     val batchRequests = remember(bunkerRequests) { batchableBunkerRequests(bunkerRequests) }
-    LaunchedEffect(Unit) { viewModel.initChoices(batchRequests) }
+    LaunchedEffect(batchRequests) { viewModel.syncBatch(batchRequests) }
 
     BunkerMultiEventContent(
         batchRequests = batchRequests,
         accountParam = accountParam,
         choices = viewModel.choices,
-        onGroupApprove = viewModel::setGroupApproved,
+        callbacks = BunkerBatchCallbacks(
+            onGroupApprove = viewModel::setGroupApproved,
+            onItemApprove = viewModel::setItemApproved,
+        ),
         onConfirm = { viewModel.confirm(batchRequests, activity, onLoading) },
         loadSavedApp = viewModel::savedApp,
         modifier = modifier,
@@ -114,7 +122,7 @@ private fun BunkerMultiEventContent(
     batchRequests: List<AmberBunkerRequest>,
     accountParam: Account,
     choices: BunkerGroupChoices,
-    onGroupApprove: (List<AmberBunkerRequest>, Boolean) -> Unit,
+    callbacks: BunkerBatchCallbacks,
     onConfirm: () -> Unit,
     loadSavedApp: suspend (RequestAppKey) -> SavedAppInfo?,
     modifier: Modifier = Modifier,
@@ -135,8 +143,8 @@ private fun BunkerMultiEventContent(
             batchRequests = batchRequests,
             appInfos = appInfos,
             signingAccount = batchAccounts.singleAccount,
-            onApproveAll = { onGroupApprove(batchRequests, true) },
-            onDenyAll = { onGroupApprove(batchRequests, false) },
+            onApproveAll = { callbacks.onGroupApprove(batchRequests, true) },
+            onDenyAll = { callbacks.onGroupApprove(batchRequests, false) },
         )
 
         BunkerRequestGroups(
@@ -146,7 +154,7 @@ private fun BunkerMultiEventContent(
             batchAccounts = batchAccounts,
             choices = choices,
             authWhitelist = authWhitelist,
-            onGroupApprove = onGroupApprove,
+            callbacks = callbacks,
             modifier = Modifier.weight(1f),
         )
 
@@ -199,7 +207,7 @@ private fun bunkerDecisionCounts(
     batchRequests.forEach { request ->
         when {
             isBlockedByAuthWhitelist(request.signedEvent, authWhitelist) -> blocked++
-            MultiEventScreenIntents.checkedStates[request.queueKey] ?: true -> approved++
+            MultiEventScreenIntents.checkedStates[request.queueKey] == true -> approved++
             else -> denied++
         }
     }
@@ -244,7 +252,7 @@ private fun BunkerRequestGroups(
     batchAccounts: BatchAccounts,
     choices: BunkerGroupChoices,
     authWhitelist: List<String>,
-    onGroupApprove: (List<AmberBunkerRequest>, Boolean) -> Unit,
+    callbacks: BunkerBatchCallbacks,
     modifier: Modifier = Modifier,
 ) {
     val expandedGroups = remember { mutableStateMapOf<AppRequestGroupKey, Boolean>() }
@@ -272,7 +280,7 @@ private fun BunkerRequestGroups(
                 batchAccounts = batchAccounts,
                 choices = choices,
                 authWhitelist = authWhitelist,
-                onGroupApprove = onGroupApprove,
+                callbacks = callbacks,
                 expandedGroups = expandedGroups,
             )
         }
@@ -286,7 +294,7 @@ private fun LazyListScope.bunkerGroupItems(
     batchAccounts: BatchAccounts,
     choices: BunkerGroupChoices,
     authWhitelist: List<String>,
-    onGroupApprove: (List<AmberBunkerRequest>, Boolean) -> Unit,
+    callbacks: BunkerBatchCallbacks,
     expandedGroups: SnapshotStateMap<AppRequestGroupKey, Boolean>,
 ) {
     groups.forEach { (requestGroupKey, groupItems) ->
@@ -295,7 +303,7 @@ private fun LazyListScope.bunkerGroupItems(
             val expanded = !collapsible || (expandedGroups[groupKey] ?: false)
             val approvedCount = groupItems.count {
                 !isBlockedByAuthWhitelist(it.signedEvent, authWhitelist) &&
-                    (MultiEventScreenIntents.checkedStates[it.queueKey] ?: true)
+                    MultiEventScreenIntents.checkedStates[it.queueKey] == true
             }
             BatchGroupCard(
                 header = BatchGroupHeaderInfo(
@@ -314,7 +322,7 @@ private fun LazyListScope.bunkerGroupItems(
                     decryptTypeScope = choices.decryptScope(groupKey),
                     onDecryptTypeScopeChange = { choices.setDecryptScope(groupKey, it) },
                 ),
-                onApproveChange = { approve -> onGroupApprove(groupItems, approve) },
+                onApproveChange = { approve -> callbacks.onGroupApprove(groupItems, approve) },
                 onExpandToggle = { expandedGroups[groupKey] = !(expandedGroups[groupKey] ?: false) },
             ) {
                 groupItems.forEachIndexed { index, bunkerRequest ->
@@ -324,8 +332,8 @@ private fun LazyListScope.bunkerGroupItems(
                     BunkerRequestCard(
                         bunkerRequest = bunkerRequest,
                         signingAs = batchAccounts.forCard(bunkerRequest.currentAccount),
-                        approved = MultiEventScreenIntents.checkedStates[bunkerRequest.queueKey] ?: true,
-                        onApproveChange = { MultiEventScreenIntents.checkedStates[bunkerRequest.queueKey] = it },
+                        approved = MultiEventScreenIntents.checkedStates[bunkerRequest.queueKey] == true,
+                        onApproveChange = { callbacks.onItemApprove(bunkerRequest, it) },
                     )
                 }
             }
@@ -489,7 +497,7 @@ private fun BunkerMultiEventHomeScreenPreview() {
             ),
             accountParam = previewAccount(),
             choices = BunkerGroupChoices(),
-            onGroupApprove = { _, _ -> },
+            callbacks = BunkerBatchCallbacks(onGroupApprove = { _, _ -> }, onItemApprove = { _, _ -> }),
             onConfirm = {},
             loadSavedApp = { null },
             modifier = Modifier
@@ -521,7 +529,7 @@ private fun BunkerMultiEventHomeScreenMultipleAppsPreview() {
             ),
             accountParam = previewAccount(),
             choices = BunkerGroupChoices(),
-            onGroupApprove = { _, _ -> },
+            callbacks = BunkerBatchCallbacks(onGroupApprove = { _, _ -> }, onItemApprove = { _, _ -> }),
             onConfirm = {},
             loadSavedApp = { null },
             modifier = Modifier

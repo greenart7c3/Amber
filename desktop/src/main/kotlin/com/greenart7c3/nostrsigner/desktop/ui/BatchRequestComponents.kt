@@ -238,14 +238,14 @@ private fun DesktopBatchResponsiveLayout(
                     Spacer(Modifier.width(14.dp))
                     DesktopBatchDetailsInspector(
                         request = selectedRequest,
-                        approved = model.approved[selectedRequest.queueKey] != false,
+                        approved = model.approved[selectedRequest.queueKey] == true,
                         onHide = { onInspectorVisibleChange(false) },
                         modifier = Modifier.width(320.dp).fillMaxHeight().padding(vertical = 8.dp),
                     )
                 }
             }
             DesktopBatchConfirmBar(
-                approvedCount = model.allRequests.count { model.approved[it.queueKey] != false },
+                approvedCount = model.allRequests.count { model.approved[it.queueKey] == true },
                 deniedCount = model.allRequests.count { model.approved[it.queueKey] == false },
                 narrowLayout = narrowLayout,
             )
@@ -506,7 +506,7 @@ private fun DesktopBatchGroupCard(
     val scopeChoices by RequestChoices.scopeChoices.collectAsState()
     val rememberType = rememberChoices[first.queueKey] ?: RememberType.NEVER
     val scope = scopeChoices[first.queueKey] ?: first.defaultScope
-    val approvedCount = group.requests.count { approved[it.queueKey] != false }
+    val approvedCount = group.requests.count { approved[it.queueKey] == true }
     val state = desktopGroupState(approvedCount, group.requests.size)
 
     Surface(
@@ -541,7 +541,7 @@ private fun DesktopBatchGroupCard(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     DesktopBatchRequestRow(
                         req = req,
-                        approved = approved[req.queueKey] != false,
+                        approved = approved[req.queueKey] == true,
                         selected = req.queueKey == selectedId,
                         showDetailsButton = showRowDetailsButton,
                     )

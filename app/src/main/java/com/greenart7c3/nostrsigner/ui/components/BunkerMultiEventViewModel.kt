@@ -96,14 +96,63 @@ class BunkerMultiEventViewModel(
     private val account: Account,
 ) : ViewModel() {
     val choices = BunkerGroupChoices()
+    private val seededKeys = mutableSetOf<String>()
+    private val autoDeniedKeys = mutableSetOf<String>()
 
     fun initChoices(batchRequests: List<AmberBunkerRequest>) {
         MultiEventScreenIntents.rememberType = RememberType.NEVER
+        seededKeys.clear()
+        autoDeniedKeys.clear()
         setCheckedOnlyForThisBatch(batchRequests.associate { it.queueKey to !isBlocked(it) })
+        batchRequests.forEach { seededKeys.add(it.queueKey) }
+    }
+
+    fun syncBatch(batchRequests: List<AmberBunkerRequest>) {
+        val currentKeys = batchRequests.mapTo(mutableSetOf()) { it.queueKey }
+        pruneRemovedKeys(currentKeys)
+        if (batchRequests.isEmpty()) return
+        if (seededKeys.isEmpty()) {
+            initChoices(batchRequests)
+            return
+        }
+        val newArrivals = batchRequests.filter { it.queueKey !in seededKeys }
+        if (newArrivals.isNotEmpty()) {
+            setCheckedOnlyForThisBatch(newArrivals.associate { it.queueKey to false })
+            newArrivals.forEach {
+                seededKeys.add(it.queueKey)
+                autoDeniedKeys.add(it.queueKey)
+            }
+        }
+    }
+
+    fun setItemApproved(request: AmberBunkerRequest, approve: Boolean) {
+        setGroupApproved(listOf(request), approve)
     }
 
     fun setGroupApproved(groupItems: List<AmberBunkerRequest>, approve: Boolean) {
         setCheckedOnlyForThisBatch(groupItems.associate { it.queueKey to (approve && !isBlocked(it)) })
+        groupItems.forEach {
+            seededKeys.add(it.queueKey)
+            autoDeniedKeys.remove(it.queueKey)
+        }
+    }
+
+    private fun pruneRemovedKeys(currentKeys: Set<String>) {
+        val staleKeys = seededKeys.filter { it !in currentKeys }
+        if (staleKeys.isEmpty()) return
+        staleKeys.forEach { key ->
+            seededKeys.remove(key)
+            autoDeniedKeys.remove(key)
+            MultiEventScreenIntents.checkedStates.remove(key)
+        }
+    }
+
+    private fun clearBatchState(requests: List<AmberBunkerRequest>) {
+        requests.forEach { request ->
+            seededKeys.remove(request.queueKey)
+            autoDeniedKeys.remove(request.queueKey)
+            MultiEventScreenIntents.checkedStates.remove(request.queueKey)
+        }
     }
 
     private fun setCheckedOnlyForThisBatch(decisionsByQueueKey: Map<String, Boolean>) {
@@ -121,21 +170,38 @@ class BunkerMultiEventViewModel(
     }
 
     fun confirm(batchRequests: List<AmberBunkerRequest>, activity: Activity?, onLoading: (Boolean) -> Unit) {
+        val confirmed = snapshotConfirmedBatch(batchRequests)
+        if (confirmed.isEmpty()) return
         onLoading(true)
+        val confirmedRequests = confirmed.map { it.request }
+        dequeueOnlyThisBatchLeavingLaterConnectsPending(confirmedRequests)
+        clearBatchState(confirmedRequests)
         appScope.launch(Dispatchers.IO) {
             try {
                 relayClient.checkForNewRelaysAndUpdateAllFilters()
-                val closeApp = batchRequests.any { it.closeApplication }
-                dequeueOnlyThisBatchLeavingLaterConnectsPending(batchRequests)
+                val closeApp = confirmedRequests.any { it.closeApplication } && BunkerRequestUtils.getBunkerRequests().isEmpty()
                 finishActivity(activity, closeApp)
-                for (request in batchRequests) {
-                    confirmOne(request)
+                for (item in confirmed) {
+                    confirmOne(item)
                 }
             } finally {
                 onLoading(false)
             }
         }
     }
+
+    private fun snapshotConfirmedBatch(batchRequests: List<AmberBunkerRequest>): List<ConfirmedBunkerItem> = batchRequests
+        .filter { it.queueKey in MultiEventScreenIntents.checkedStates }
+        .map { request ->
+            val blocked = isBlocked(request)
+            val approved = !blocked && (MultiEventScreenIntents.checkedStates[request.queueKey] == true)
+            ConfirmedBunkerItem(
+                request = request,
+                blocked = blocked,
+                approved = approved,
+                autoDenied = request.queueKey in autoDeniedKeys,
+            )
+        }
 
     private fun dequeueOnlyThisBatchLeavingLaterConnectsPending(batchRequests: List<AmberBunkerRequest>) {
         val notificationManager = appContext.getSystemService(NotificationManager::class.java)
@@ -157,7 +223,8 @@ class BunkerMultiEventViewModel(
         )
     }
 
-    private suspend fun confirmOne(request: AmberBunkerRequest) {
+    private suspend fun confirmOne(item: ConfirmedBunkerItem) {
+        val request = item.request
         val thisAccount = if (request.currentAccount.isNotBlank()) {
             AccountStorage.load(appContext, request.currentAccount)
         } else {
@@ -171,16 +238,14 @@ class BunkerMultiEventViewModel(
             return
         }
 
-        val blockedByWhitelist = isBlocked(request)
-        val isApproved = !blockedByWhitelist && (MultiEventScreenIntents.checkedStates[request.queueKey] ?: true)
         val requestType = nip46SignerType(request.request.method)
         val groupKey = AppRequestGroupKey(request.appKey, request.requestGroupKey())
-        val rememberType = if (blockedByWhitelist) RememberType.NEVER else choices.rememberType(groupKey)
+        val rememberType = if (item.blocked || item.autoDenied) RememberType.NEVER else choices.rememberType(groupKey)
 
         if (request.request is BunkerRequestSign) {
-            confirmSign(request, thisAccount, savedApplication, groupKey, isApproved, rememberType)
+            confirmSign(request, thisAccount, savedApplication, groupKey, item.approved, rememberType)
         } else {
-            confirmEncryptDecrypt(request, thisAccount, savedApplication, groupKey, requestType, isApproved, rememberType)
+            confirmEncryptDecrypt(request, thisAccount, savedApplication, groupKey, requestType, item.approved, rememberType)
         }
     }
 
@@ -356,6 +421,13 @@ class BunkerMultiEventViewModel(
         }
     }
 }
+
+private data class ConfirmedBunkerItem(
+    val request: AmberBunkerRequest,
+    val blocked: Boolean,
+    val approved: Boolean,
+    val autoDenied: Boolean,
+)
 
 private fun finishActivity(activity: Activity?, closeApp: Boolean) {
     activity?.intent = null

@@ -30,13 +30,29 @@ fun BunkerEngine.approve(
     deleteAfter: Long = 0L,
     accountNpub: String? = null,
     encryptionScope: EncryptionScope = req.defaultScope,
-): Job = scope.launch { doApprove(req, rememberType, grantedPermissions, signPolicy, deleteAfter, accountNpub, encryptionScope) }
+): Job = scope.launch { approveNow(req, rememberType, grantedPermissions, signPolicy, deleteAfter, accountNpub, encryptionScope) }
+
+suspend fun BunkerEngine.approveNow(
+    req: PendingBunkerRequest,
+    rememberType: RememberType,
+    grantedPermissions: List<Permission> = emptyList(),
+    signPolicy: Int? = null,
+    deleteAfter: Long = 0L,
+    accountNpub: String? = null,
+    encryptionScope: EncryptionScope = req.defaultScope,
+) = doApprove(req, rememberType, grantedPermissions, signPolicy, deleteAfter, accountNpub, encryptionScope)
 
 fun BunkerEngine.reject(
     req: PendingBunkerRequest,
     rememberType: RememberType,
     encryptionScope: EncryptionScope = req.defaultScope,
-): Job = scope.launch { doReject(req, rememberType, encryptionScope) }
+): Job = scope.launch { rejectNow(req, rememberType, encryptionScope) }
+
+suspend fun BunkerEngine.rejectNow(
+    req: PendingBunkerRequest,
+    rememberType: RememberType,
+    encryptionScope: EncryptionScope = req.defaultScope,
+) = doReject(req, rememberType, encryptionScope)
 
 private suspend fun BunkerEngine.doApprove(
     req: PendingBunkerRequest,
@@ -62,7 +78,10 @@ private suspend fun BunkerEngine.doApprove(
     }
 
     var application = savedApplication ?: newApplication(req, acc, relays, signPolicy ?: acc.signPolicy, deleteAfter)
-    application = application.copy(app = application.app.copy(isConnected = true, lastUsed = TimeUtils.now()))
+    application = application.copy(
+        app = application.app.copy(isConnected = true, lastUsed = TimeUtils.now()),
+        permissions = application.permissions.toMutableList(),
+    )
 
     if (req.type == SignerType.CONNECT) {
         application = applyConnect(application, signPolicy ?: acc.signPolicy, deleteAfter, grantedPermissions)
@@ -234,10 +253,11 @@ private suspend fun BunkerEngine.doReject(
     }
 
     if (savedApplication != null && !req.isConnect) {
+        val updatedApplication = savedApplication.copy(permissions = savedApplication.permissions.toMutableList())
         if (rememberType != RememberType.NEVER && req.canRemember(encryptionScope)) {
-            acceptOrRejectPermission(savedApplication, req.type, req.permissionKind(encryptionScope), false, rememberType, req.encryptedContent, encryptionScope, req.permissionRelay(encryptionScope))
+            acceptOrRejectPermission(updatedApplication, req.type, req.permissionKind(encryptionScope), false, rememberType, req.encryptedContent, encryptionScope, req.permissionRelay(encryptionScope))
         }
-        store.upsert(savedApplication)
+        store.upsert(updatedApplication)
         store.addHistory(HistoryRecord(key, req.type.toString(), req.kind, TimeUtils.now(), false))
     }
 

@@ -102,6 +102,9 @@ object UiState {
         if (BatchDecisions.batchApproved.value.keys.any { it !in ids }) {
             BatchDecisions.batchApproved.value = BatchDecisions.batchApproved.value.filterKeys { it in ids }
         }
+        if (BatchDecisions.autoDeniedKeys.value.any { it !in ids }) {
+            BatchDecisions.autoDeniedKeys.value = BatchDecisions.autoDeniedKeys.value.filterTo(mutableSetOf()) { it in ids }
+        }
         if (detailsRequestId.value != null && detailsRequestId.value !in ids) {
             detailsRequestId.value = null
         }
@@ -113,7 +116,7 @@ object RequestKeyboard {
         if (singleRequest(AmberDesktop.engine.pending.value) != null) return false
         val request = UiState.selectedRequest()?.takeIf { it.queueKey in BatchDecisions.batchApproved.value } ?: return false
         val targets = if (wholeGroup) choiceTargets(request) else listOf(request)
-        BatchDecisions.setBatchApproved(targets, !targets.all { BatchDecisions.batchApproved.value[it.queueKey] != false })
+        BatchDecisions.setBatchApproved(targets, !targets.all { BatchDecisions.batchApproved.value[it.queueKey] == true })
         return true
     }
 

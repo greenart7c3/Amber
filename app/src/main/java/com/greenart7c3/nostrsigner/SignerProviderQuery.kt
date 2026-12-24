@@ -344,8 +344,9 @@ class SignerProviderQuery(
         val requesterId = caller.requesterId
         val permDao = accountRepository.daos(account.npub).permissionLookupDao
         val permission = if (isRelayAuth) {
-            permDao.getPermissionForRelay(requesterId, "SIGN_EVENT", RELAY_AUTH_KIND, relayHost)
-                ?: permDao.getWildcardRelayPermission(requesterId, "SIGN_EVENT", RELAY_AUTH_KIND)
+            relayHost.takeIf { it.isNotEmpty() }?.let {
+                permDao.getPermissionForRelay(requesterId, "SIGN_EVENT", RELAY_AUTH_KIND, it)
+            } ?: permDao.getWildcardRelayPermission(requesterId, "SIGN_EVENT", RELAY_AUTH_KIND)
         } else {
             permDao.firstGrant(requesterId, permissionLookupOrder(SignerType.SIGN_EVENT, event.kind, signNip = event.kind.kindToNip()?.toIntOrNull()))
         }

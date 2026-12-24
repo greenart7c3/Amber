@@ -17,12 +17,10 @@ fun bunkerPermission(
     val type = nip46SignerType(bunkerRequest.request.method)
     return when (type) {
         SignerType.CONNECT, SignerType.GET_PUBLIC_KEY -> null
-        SignerType.NIP04_DECRYPT, SignerType.NIP04_ENCRYPT, SignerType.NIP44_ENCRYPT, SignerType.NIP44_DECRYPT ->
-            encryptionGrant(grants, type, bunkerRequest.encryptedData)
-        SignerType.NIP44_V3_ENCRYPT, SignerType.NIP44_V3_DECRYPT -> nip44v3Grant(grants, type.toString(), bunkerRequest.request.nip44v3Kind())
         SignerType.SIGN_EVENT -> bunkerRequest.signedEvent?.let { event ->
-            if (event.kind == RELAY_AUTH_KIND) relayAuthGrant(grants, type.toString(), relayUrl) else eventGrant(grants, type.toString(), event.kind)
+            lookupGrant(grants, SignerType.SIGN_EVENT, event.kind, null, relayUrl)
         }
-        else -> grants.firstOrNull { it.type == type.toString() }
+        SignerType.NIP44_V3_ENCRYPT, SignerType.NIP44_V3_DECRYPT -> lookupGrant(grants, type, bunkerRequest.request.nip44v3Kind(), null, null)
+        else -> lookupGrant(grants, type, null, bunkerRequest.encryptedData, null)
     }
 }

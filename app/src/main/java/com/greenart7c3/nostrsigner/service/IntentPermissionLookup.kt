@@ -1,6 +1,8 @@
 package com.greenart7c3.nostrsigner.service
 
 import com.greenart7c3.nostrsigner.common.SignerType
+import com.greenart7c3.nostrsigner.common.contentScopedSignerTypes
+import com.greenart7c3.nostrsigner.common.permissionLookupOrder
 import com.greenart7c3.nostrsigner.common.rememberedDecision
 import com.greenart7c3.nostrsigner.commonsui.kindToNip
 import com.greenart7c3.nostrsigner.database.ApplicationPermissionsEntity
@@ -8,7 +10,7 @@ import com.greenart7c3.nostrsigner.database.ApplicationWithPermissions
 import com.greenart7c3.nostrsigner.database.isAllRelaysGrant
 import com.greenart7c3.nostrsigner.models.EncryptedDataKind
 import com.greenart7c3.nostrsigner.models.IntentData
-import com.greenart7c3.nostrsigner.models.toPermissionType
+import com.greenart7c3.nostrsigner.models.toPermissionTypeString
 import com.vitorpamplona.quartz.utils.TimeUtils
 
 fun intentPermission(
@@ -18,40 +20,53 @@ fun intentPermission(
     relayUrl: String? = null,
 ): ApplicationPermissionsEntity? {
     val grants = application?.permissions?.filter { it.pkKey == key } ?: return null
-    val type = intentData.type.toString()
     return when (intentData.type) {
-        SignerType.GET_PUBLIC_KEY -> null
-        SignerType.SIGN_PSBT -> grants.firstOrNull { it.type == type }
-        SignerType.NIP44_V3_ENCRYPT, SignerType.NIP44_V3_DECRYPT -> nip44v3Grant(grants, type, intentData.nip44v3Kind)
-        SignerType.NIP04_DECRYPT, SignerType.NIP04_ENCRYPT, SignerType.NIP44_ENCRYPT, SignerType.NIP44_DECRYPT, SignerType.DECRYPT_ZAP_EVENT -> encryptionGrant(grants, intentData.type, intentData.encryptedData)
-        else -> intentData.event?.let { event ->
-            if (event.kind == RELAY_AUTH_KIND) relayAuthGrant(grants, type, relayUrl) else eventGrant(grants, type, event.kind)
+        SignerType.GET_PUBLIC_KEY, SignerType.CONNECT, SignerType.PING -> null
+        SignerType.SIGN_EVENT -> intentData.event?.let { event ->
+            lookupGrant(grants, SignerType.SIGN_EVENT, event.kind, null, relayUrl)
         }
+        SignerType.NIP44_V3_ENCRYPT, SignerType.NIP44_V3_DECRYPT -> lookupGrant(grants, intentData.type, intentData.nip44v3Kind, null, null)
+        else -> lookupGrant(grants, intentData.type, null, intentData.encryptedData, null)
     }
 }
 
-internal fun nip44v3Grant(grants: List<ApplicationPermissionsEntity>, type: String, kind: Int?) = grants.firstOrNull { it.type == type && it.kind == kind } ?: grants.firstOrNull { it.type == type && it.kind == null }
-
-internal fun encryptionGrant(grants: List<ApplicationPermissionsEntity>, type: SignerType, encryptedData: EncryptedDataKind?): ApplicationPermissionsEntity? {
-    val nip = when (type) {
-        SignerType.NIP04_DECRYPT, SignerType.NIP04_ENCRYPT -> 4
-        SignerType.NIP44_ENCRYPT, SignerType.NIP44_DECRYPT -> 44
-        else -> null
+internal fun lookupGrant(
+    grants: List<ApplicationPermissionsEntity>,
+    type: SignerType,
+    kind: Int?,
+    encryptedData: EncryptedDataKind?,
+    relayUrl: String?,
+): ApplicationPermissionsEntity? {
+    if (type == SignerType.SIGN_EVENT && kind == RELAY_AUTH_KIND) {
+        return relayAuthGrant(grants, type.name, relayUrl)
     }
-    val isEncrypt = type == SignerType.NIP04_ENCRYPT || type == SignerType.NIP44_ENCRYPT
-    val permType = encryptedData.toPermissionType(isEncrypt = isEncrypt)
-    return grants.firstOrNull { it.type == permType }
-        ?: grants.firstOrNull { it.type == type.toString() }
-        ?: nip?.let { n -> grants.firstOrNull { it.type == "NIP" && it.kind == n } }
+    val contentType = if (type in contentScopedSignerTypes && encryptedData != null) {
+        type.toPermissionTypeString(encryptedData)
+    } else {
+        null
+    }
+    val signNip = if (type == SignerType.SIGN_EVENT) kind?.kindToNip()?.toIntOrNull() else null
+    return permissionLookupOrder(type, kind, contentType, signNip).firstNotNullOfOrNull { key ->
+        grants.selectGrant { it.type == key.type && it.kind == key.kind }
+    }
 }
 
-internal fun relayAuthGrant(grants: List<ApplicationPermissionsEntity>, type: String, relayUrl: String?) = grants.firstOrNull { it.type == type && it.kind == RELAY_AUTH_KIND && it.relay == relayUrl }
-    ?: grants.firstOrNull { it.type == type && it.kind == RELAY_AUTH_KIND && isAllRelaysGrant(it.relay) }
-
-internal fun eventGrant(grants: List<ApplicationPermissionsEntity>, type: String, kind: Int): ApplicationPermissionsEntity? {
-    val nip = kind.kindToNip()?.toIntOrNull()
-    return grants.firstOrNull { (it.type == type && it.kind == kind) || (nip != null && it.type == "NIP" && it.kind == nip) }
+private fun relayAuthGrant(
+    grants: List<ApplicationPermissionsEntity>,
+    type: String,
+    relayUrl: String?,
+): ApplicationPermissionsEntity? {
+    val exact = relayUrl?.takeIf { it.isNotEmpty() }?.let { host ->
+        grants.selectGrant { it.type == type && it.kind == RELAY_AUTH_KIND && it.relay == host }
+    }
+    return exact ?: grants.selectGrant { it.type == type && it.kind == RELAY_AUTH_KIND && isAllRelaysGrant(it.relay) }
 }
+
+private val grantPreferenceOrder = compareBy<ApplicationPermissionsEntity> { it.acceptable }.thenByDescending { it.id }
+
+private fun List<ApplicationPermissionsEntity>.selectGrant(
+    predicate: (ApplicationPermissionsEntity) -> Boolean,
+): ApplicationPermissionsEntity? = filter(predicate).minWithOrNull(grantPreferenceOrder)
 
 internal const val RELAY_AUTH_KIND = 22242
 

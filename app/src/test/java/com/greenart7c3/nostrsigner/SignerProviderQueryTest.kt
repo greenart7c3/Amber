@@ -661,4 +661,69 @@ class SignerProviderQueryTest {
 
         coVerify(exactly = 0) { NativeAppMetadataCapture.persistClaimed(any(), any(), any(), any()) }
     }
+
+    @Test
+    fun `per-kind rejection beats broad NIP allow on content provider sign event`() = withMockedMatrixCursor {
+        val nipAllow = ApplicationPermissionsEntity(
+            id = 1,
+            pkKey = REQUESTER,
+            type = "NIP",
+            kind = 1,
+            acceptable = true,
+            rememberType = 4,
+            acceptUntil = Long.MAX_VALUE / 1000,
+            rejectUntil = 0L,
+        )
+        val kindDeny = ApplicationPermissionsEntity(
+            id = 2,
+            pkKey = REQUESTER,
+            type = "SIGN_EVENT",
+            kind = 1,
+            acceptable = false,
+            rememberType = 4,
+            acceptUntil = 0L,
+            rejectUntil = Long.MAX_VALUE / 1000,
+        )
+        every { dao.getSignPolicy(REQUESTER) } returns 1
+        every { dao.getPermission(REQUESTER, "SIGN_EVENT", 1) } returns kindDeny
+        every { dao.getPermission(REQUESTER, "NIP", 1) } returns nipAllow
+
+        val cursor = SignerProviderQuery(amber, amber.accountDatabases, amber.applicationIOScope).query(
+            context = context,
+            requesterId = REQUESTER,
+            callerPackageName = null,
+            operationUri = signEventUri(),
+            arguments = arrayOf("""{"kind":1,"tags":[],"content":"hi"}""", "", NPUB),
+        )
+
+        assertNotNull(cursor)
+        verify(exactly = 1) { anyConstructed<MatrixCursor>().addRow(match<Array<Any>> { it.contentEquals(arrayOf("true")) }) }
+        verify(exactly = 0) { account.signSync<Event>(any(), any(), any(), any()) }
+        verify(exactly = 0) { dao.getPermission(REQUESTER, "NIP", 1) }
+    }
+
+    @Test
+    fun `empty relay host skips exact relay lookup and falls back to wildcard grant`() = withMockedMatrixCursor {
+        val wildcardDeny = ApplicationPermissionsEntity(
+            id = 2,
+            pkKey = REQUESTER,
+            type = "SIGN_EVENT",
+            kind = 22242,
+            acceptable = false,
+            rememberType = 4,
+            acceptUntil = 0L,
+            rejectUntil = Long.MAX_VALUE / 1000,
+            relay = "*",
+        )
+        every { dao.getSignPolicy(REQUESTER) } returns 1
+        every { dao.getWildcardRelayPermission(REQUESTER, "SIGN_EVENT", 22242) } returns wildcardDeny
+
+        val cursor = queryRelayAuth("")
+
+        assertNotNull(cursor)
+        verify(exactly = 0) { dao.getPermissionForRelay(any(), any(), any(), any()) }
+        verify(exactly = 1) { dao.getWildcardRelayPermission(REQUESTER, "SIGN_EVENT", 22242) }
+        verify(exactly = 1) { anyConstructed<MatrixCursor>().addRow(match<Array<Any>> { it.contentEquals(arrayOf("true")) }) }
+        verify(exactly = 0) { account.signSync<Event>(any(), any(), any(), any()) }
+    }
 }

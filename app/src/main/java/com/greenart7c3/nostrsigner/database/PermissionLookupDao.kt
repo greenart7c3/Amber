@@ -50,7 +50,7 @@ interface PermissionLookupDao {
         relay: String,
     ): ApplicationPermissionsEntity?
 
-    @Query("SELECT * FROM applicationPermission WHERE pkKey = :key AND type = :type AND kind = :kind AND (relay = '*' OR relay = '' OR relay IS NULL) LIMIT 1")
+    @Query("SELECT * FROM applicationPermission WHERE pkKey = :key AND type = :type AND kind = :kind AND (relay = '*' OR relay = '' OR relay IS NULL) ORDER BY acceptable ASC, id DESC LIMIT 1")
     fun getWildcardRelayPermission(
         key: String,
         type: String,

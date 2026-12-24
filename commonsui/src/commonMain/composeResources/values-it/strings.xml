@@ -1047,6 +1047,8 @@ Cosa puoi fare:
     <string name="d_fetch_profiles_sub">Carica il nome e l'immagine di ogni account dai relay dei profili. Disattiva per non contattarli mai.</string>
     <string name="d_start_on_boot">Avvia all'avvio</string>
     <string name="d_start_on_boot_sub">Avvia Amber automaticamente al login. Parte bloccato: inserisci la passphrase per firmare.</string>
+    <string name="d_start_minimized">Avvia ridotto a icona</string>
+    <string name="d_start_minimized_sub">Avvia Amber nascosto nella system tray invece di aprire la finestra principale.</string>
     <string name="d_local_bunker_server">Server bunker locale</string>
     <string name="d_local_bunker_server_sub">Esegue un relay WebSocket per le connessioni bunker (NIP-46) sulla porta %1$d di questo dispositivo, così i client possono connettersi senza relay pubblici. Le nuove connessioni bunker lo elencano anche accanto ai relay predefiniti.</string>
     <string name="d_local_bunker_port">Porta del relay</string>

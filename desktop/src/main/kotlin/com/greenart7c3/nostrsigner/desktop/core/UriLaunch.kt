@@ -1,6 +1,7 @@
 package com.greenart7c3.nostrsigner.desktop.core
 
 import java.awt.Desktop
+import java.awt.desktop.AppReopenedListener
 import java.io.File
 import java.net.StandardProtocolFamily
 import java.net.UnixDomainSocketAddress
@@ -27,8 +28,13 @@ object UriLaunch {
 
     val isMac: Boolean = System.getProperty("os.name").lowercase().contains("mac")
 
+    val isWindows: Boolean = System.getProperty("os.name").lowercase().contains("win")
+
     private var lockFile: FileChannel? = null
     private var instanceLock: java.nio.channels.FileLock? = null
+    private var ipcServer: ServerSocketChannel? = null
+    private var ipcSocketPath: Path? = null
+    private var ipcShutdownHook: Thread? = null
 
     val pending = MutableStateFlow<String?>(null)
 
@@ -50,7 +56,7 @@ object UriLaunch {
     internal var runtimeDirOverride: String? = null
 
     private fun xdgRuntimeDir(): String = runtimeDirOverride
-        ?: System.getenv("XDG_RUNTIME_DIR")?.takeIf { it.isNotBlank() }
+        ?: (if (isLinux) System.getenv("XDG_RUNTIME_DIR")?.takeIf { it.isNotBlank() } else null)
         ?: AppDirs.dataDir.absolutePath
 
     fun tryAcquireSingleInstance(): Boolean {
@@ -74,18 +80,26 @@ object UriLaunch {
         }.getOrDefault(false)
     }
 
-    fun installMacOpenUriHandler() {
+    fun installMacHandlers() {
         if (!isMac) return
         runCatching {
             if (!Desktop.isDesktopSupported()) return
             val desktop = Desktop.getDesktop()
-            if (!desktop.isSupported(Desktop.Action.APP_OPEN_URI)) return
-            desktop.setOpenURIHandler { event ->
-                val uri = event.uri.toString()
-                if (uri.startsWith(PREFIX)) pending.value = uri
+            if (desktop.isSupported(Desktop.Action.APP_OPEN_URI)) {
+                desktop.setOpenURIHandler { event ->
+                    val uri = event.uri.toString()
+                    if (uri.startsWith(PREFIX)) pending.value = uri
+                }
+            }
+            if (desktop.isSupported(Desktop.Action.APP_EVENT_REOPENED)) {
+                desktop.addAppEventListener(
+                    AppReopenedListener {
+                        showRequests.tryEmit(Unit)
+                    },
+                )
             }
         }.onFailure {
-            AmberLogger.d("UriLaunch", "Could not install the macOS URI handler: ${it.message}")
+            AmberLogger.d("UriLaunch", "Could not install the macOS handlers: ${it.message}")
         }
     }
 
@@ -101,38 +115,68 @@ object UriLaunch {
         }
     }.getOrDefault(false)
 
+    @Synchronized
     fun startIpcServer() {
-        if (!isLinux) return
+        if (!isLinux && !isWindows) return
+        stopIpcServer()
         val server = runCatching { ServerSocketChannel.open(StandardProtocolFamily.UNIX) }.getOrNull() ?: return
+        val path = socketPath()
         val bound = runCatching {
-            val path = socketPath()
+            val parent = path.parent?.toFile()
+            parent?.mkdirs()
+            if (!isPosix(path) && parent != null) AppDirs.restrictToOwner(parent)
             Files.deleteIfExists(path)
             server.bind(UnixDomainSocketAddress.of(path))
-            runCatching { Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-------")) }
+            if (isPosix(path)) {
+                runCatching { Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-------")) }
+            }
         }.isSuccess
         if (!bound) {
             runCatching { server.close() }
             return
         }
-        Thread {
-            runCatching {
-                server.use {
-                    while (true) {
-                        val client = server.accept() ?: continue
-                        if (!isSameUser(client)) {
-                            AmberLogger.i("UriLaunch", "Dropped a forwarded URI from another OS user")
-                            runCatching { client.close() }
-                            continue
-                        }
-                        readForwardedMessage(client)
+        ipcServer = server
+        ipcSocketPath = path
+        registerIpcShutdownHook()
+        Thread({ acceptIpcLoop(server) }, "amber-uri-ipc").apply {
+            isDaemon = true
+        }.start()
+    }
+
+    @Synchronized
+    internal fun stopIpcServer() {
+        val server = ipcServer
+        val path = ipcSocketPath
+        ipcServer = null
+        ipcSocketPath = null
+        runCatching { server?.close() }
+        if (path != null) runCatching { Files.deleteIfExists(path) }
+    }
+
+    private fun isPosix(path: Path): Boolean = path.fileSystem.supportedFileAttributeViews().contains("posix")
+
+    private fun registerIpcShutdownHook() {
+        if (ipcShutdownHook != null) return
+        ipcShutdownHook = Thread({ stopIpcServer() }, "amber-uri-ipc-cleanup").also {
+            Runtime.getRuntime().addShutdownHook(it)
+        }
+    }
+
+    private fun acceptIpcLoop(server: ServerSocketChannel) {
+        runCatching {
+            server.use {
+                while (true) {
+                    val client = server.accept() ?: continue
+                    if (!isSameUser(client)) {
+                        AmberLogger.i("UriLaunch", "Dropped a forwarded URI from another OS user")
                         runCatching { client.close() }
+                        continue
                     }
+                    readForwardedMessage(client)
+                    runCatching { client.close() }
                 }
             }
-        }.apply {
-            isDaemon = true
-            name = "amber-uri-ipc"
-        }.start()
+        }
     }
 
     private fun isSameUser(client: SocketChannel): Boolean = isSameUserPeer(client, socketPath())
@@ -188,7 +232,7 @@ object UriLaunch {
         }
     }
 
-    internal fun handlerExecutable(): String? {
+    private fun handlerExecutable(): String? {
         val commandLine = currentCommandLine() ?: return null
         if (File(commandLine).name != "java") return SchemeHandlerPolicy.resolvePackagedExecutable(commandLine)
 

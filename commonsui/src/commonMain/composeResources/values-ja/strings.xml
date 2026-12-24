@@ -1069,6 +1069,8 @@ Android 向け Nostr アプリをすべて見つけるには</string>
     <string name="d_fetch_profiles_sub">各アカウントの名前と画像をプロフィールリレーから読み込みます。オフにすると、それらのリレーには一切接続しません。</string>
     <string name="d_start_on_boot">起動時に開始</string>
     <string name="d_start_on_boot_sub">ログイン時に Amber を自動的に起動します。ロックされた状態で起動するため、署名にはパスフレーズの入力が必要です。</string>
+    <string name="d_start_minimized">最小化して起動</string>
+    <string name="d_start_minimized_sub">メインウィンドウを開かずに、Amber をシステムトレイに隠して起動します。</string>
     <string name="d_local_bunker_server">ローカル bunker サーバー</string>
     <string name="d_local_bunker_server_sub">このデバイスのポート %1$d で bunker (NIP-46) 接続用の WebSocket relay を実行し、クライアントが公開 relay なしで接続できるようにします。新しい bunker 接続にも、デフォルト relay と並んでこの relay が含まれます。</string>
     <string name="d_local_bunker_port">relay のポート</string>

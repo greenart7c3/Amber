@@ -33,6 +33,8 @@ import com.greenart7c3.nostrsigner.commonsui.d_local_bunker_server_sub
 import com.greenart7c3.nostrsigner.commonsui.d_notifications
 import com.greenart7c3.nostrsigner.commonsui.d_notifications_sub
 import com.greenart7c3.nostrsigner.commonsui.d_saved
+import com.greenart7c3.nostrsigner.commonsui.d_start_minimized
+import com.greenart7c3.nostrsigner.commonsui.d_start_minimized_sub
 import com.greenart7c3.nostrsigner.commonsui.d_start_on_boot
 import com.greenart7c3.nostrsigner.commonsui.d_start_on_boot_sub
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
@@ -81,6 +83,12 @@ internal fun ColumnScope.DesktopSection(settings: DesktopSettings) {
             },
         )
     }
+    SettingSwitch(
+        title = stringResource(Res.string.d_start_minimized),
+        description = stringResource(Res.string.d_start_minimized_sub),
+        checked = settings.startMinimized,
+        onCheckedChange = { value -> SettingsStore.update { it.copy(startMinimized = value) } },
+    )
     SettingSwitch(
         title = stringResource(Res.string.d_local_bunker_server),
         description = stringResource(Res.string.d_local_bunker_server_sub, BunkerRelays.localBunkerPort()),

@@ -1048,6 +1048,8 @@
     <string name="d_fetch_profiles_sub">Загружает имя и изображение каждого аккаунта с релеев профилей. Отключите, чтобы никогда к ним не подключаться.</string>
     <string name="d_start_on_boot">Запускать при включении</string>
     <string name="d_start_on_boot_sub">Запускает Amber автоматически при входе в систему. Он запускается заблокированным — введите пароль-фразу для подписи.</string>
+    <string name="d_start_minimized">Запускать свёрнутым</string>
+    <string name="d_start_minimized_sub">Запускает Amber скрытым в системном трее вместо открытия главного окна.</string>
     <string name="d_local_bunker_server">Локальный bunker-сервер</string>
     <string name="d_local_bunker_server_sub">Запускает WebSocket relay-сервер для bunker-подключений (NIP-46) на порту %1$d этого устройства, чтобы клиенты могли подключаться без публичных relay-серверов. Новые bunker-подключения также указывают его рядом с relay-серверами по умолчанию.</string>
     <string name="d_local_bunker_port">Порт relay-сервера</string>

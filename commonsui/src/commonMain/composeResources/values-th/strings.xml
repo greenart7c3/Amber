@@ -1069,6 +1069,8 @@
     <string name="d_fetch_profiles_sub">โหลดชื่อและรูปภาพของแต่ละบัญชีจากรีเลย์โปรไฟล์ ปิดเพื่อไม่ให้ติดต่อรีเลย์เหล่านั้นเลย</string>
     <string name="d_start_on_boot">เริ่มต้นเมื่อบูตเครื่อง</string>
     <string name="d_start_on_boot_sub">เริ่ม Amber โดยอัตโนมัติเมื่อคุณล็อกอิน มันจะเริ่มในสถานะล็อก — ป้อนวลีรหัสผ่านเพื่อลงนาม</string>
+    <string name="d_start_minimized">เริ่มต้นแบบย่อหน้าต่าง</string>
+    <string name="d_start_minimized_sub">เริ่ม Amber แบบซ่อนไว้ในถาดระบบแทนการเปิดหน้าต่างหลัก</string>
     <string name="d_local_bunker_server">เซิร์ฟเวอร์ bunker ภายในเครื่อง</string>
     <string name="d_local_bunker_server_sub">เรียกใช้ relay แบบ WebSocket สำหรับการเชื่อมต่อ bunker (NIP-46) บนพอร์ต %1$d ของอุปกรณ์นี้ เพื่อให้ไคลเอนต์เชื่อมต่อได้โดยไม่ต้องใช้ relay สาธารณะ การเชื่อมต่อ bunker ใหม่จะระบุ relay นี้ไว้คู่กับ relay เริ่มต้นด้วย</string>
     <string name="d_local_bunker_port">พอร์ตของ relay</string>

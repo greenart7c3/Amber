@@ -1047,6 +1047,8 @@ Ce que vous pouvez faire :
     <string name="d_fetch_profiles_sub">Charge le nom et l'image de chaque compte depuis les relais de profils. Désactivez pour ne jamais les contacter.</string>
     <string name="d_start_on_boot">Lancer au démarrage</string>
     <string name="d_start_on_boot_sub">Lance Amber automatiquement à l'ouverture de session. Il démarre verrouillé — saisissez votre phrase secrète pour signer.</string>
+    <string name="d_start_minimized">Démarrer réduit</string>
+    <string name="d_start_minimized_sub">Démarre Amber masqué dans la barre d'état système au lieu d'ouvrir la fenêtre principale.</string>
     <string name="d_local_bunker_server">Serveur bunker local</string>
     <string name="d_local_bunker_server_sub">Exécute un relais WebSocket pour les connexions bunker (NIP-46) sur le port %1$d de cet appareil, afin que les clients puissent se connecter sans relais publics. Les nouvelles connexions bunker l'indiquent aussi à côté des relais par défaut.</string>
     <string name="d_local_bunker_port">Port du relais</string>

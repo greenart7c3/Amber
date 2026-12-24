@@ -75,6 +75,8 @@ import com.greenart7c3.nostrsigner.commonsui.d_locked_signing_paused
 import com.greenart7c3.nostrsigner.commonsui.d_public_key
 import com.greenart7c3.nostrsigner.commonsui.d_route_incoming_title
 import com.greenart7c3.nostrsigner.commonsui.d_socket_name_unverified
+import com.greenart7c3.nostrsigner.commonsui.d_start_minimized
+import com.greenart7c3.nostrsigner.commonsui.d_start_minimized_sub
 import com.greenart7c3.nostrsigner.commonsui.d_tray_locked
 import com.greenart7c3.nostrsigner.commonsui.d_windows_hello
 import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_confirm
@@ -277,6 +279,8 @@ class StringsTest {
             Res.string.d_lock_never_confirm_title,
             Res.string.d_lock_never_warning,
             Res.string.d_lock_never_confirm_button,
+            Res.string.d_start_minimized,
+            Res.string.d_start_minimized_sub,
         ).forEach(::assertTranslatedEverywhere)
 
         Strings.supportedLanguages.forEach { (tag, _) ->
@@ -284,6 +288,7 @@ class StringsTest {
             assertTrue("d_auto_locked_body missing minutes for $tag", body.contains("60"))
         }
         assertTrue(string("en-GB", Res.string.d_lock_after_hint).contains("authorised"))
+        assertEquals("Start minimised", string("en-GB", Res.string.d_start_minimized))
     }
 
     @Test

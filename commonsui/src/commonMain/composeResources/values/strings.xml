@@ -1058,6 +1058,8 @@ What you can do:
     <string name="d_fetch_profiles_sub">Load each account's name and picture from the profile relays. Turn off to never contact them.</string>
     <string name="d_start_on_boot">Start on boot</string>
     <string name="d_start_on_boot_sub">Start Amber automatically when you log in. It starts locked — enter your passphrase to sign.</string>
+    <string name="d_start_minimized">Start minimized</string>
+    <string name="d_start_minimized_sub">Start Amber hidden in the system tray instead of opening the main window.</string>
     <string name="d_local_bunker_server">Local bunker server</string>
     <string name="d_local_bunker_server_sub">Run a WebSocket relay for bunker (NIP-46) connections on port %1$d of this device, so clients can connect without public relays. New bunker connections also list it beside the default relays.</string>
     <string name="d_local_bunker_port">Relay port</string>

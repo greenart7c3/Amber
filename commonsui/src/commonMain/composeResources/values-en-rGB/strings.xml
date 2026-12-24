@@ -16,6 +16,7 @@
     <string name="event_kind_3367">Colour Moment</string>
     <!-- Desktop app -->
     <string name="d_keep_in_tray_sub">Closing the window minimises Amber to the system tray so it keeps answering requests.</string>
+    <string name="d_start_minimized">Start minimised</string>
     <string name="d_lock_after_hint">Locking pauses background signing until you unlock Amber. Choose Never to keep authorised apps signing while Amber runs.</string>
     <!-- Onboarding notice: the offline flavor has its own application id since 7.0.0 -->
     <string name="offline_previous_install_title">Your accounts are in the previous app</string>

@@ -1046,6 +1046,8 @@ Yapabilecekleriniz:
     <string name="d_fetch_profiles_sub">Her hesabın adını ve resmini profil rölelerinden yükler. Onlara hiç bağlanılmaması için kapatın.</string>
     <string name="d_start_on_boot">Açılışta başlat</string>
     <string name="d_start_on_boot_sub">Oturum açtığınızda Amber'i otomatik başlatır. Kilitli başlar; imzalamak için parolanızı girin.</string>
+    <string name="d_start_minimized">Küçültülmüş olarak başlat</string>
+    <string name="d_start_minimized_sub">Ana pencereyi açmak yerine Amber'i sistem tepsisinde gizli olarak başlatır.</string>
     <string name="d_local_bunker_server">Yerel bunker sunucusu</string>
     <string name="d_local_bunker_server_sub">Bu cihazın %1$d numaralı portunda bunker (NIP-46) bağlantıları için bir WebSocket relay'i çalıştırır; böylece istemciler herkese açık relay'ler olmadan bağlanabilir. Yeni bunker bağlantıları da onu varsayılan relay'lerin yanında listeler.</string>
     <string name="d_local_bunker_port">Relay portu</string>

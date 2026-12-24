@@ -246,6 +246,7 @@ data class DesktopSettings(
     val localBunkerPort: Int? = null,
     val authWhitelist: List<String> = emptyList(),
     val autoSignNotifications: AutoSignNotificationConfig = AutoSignNotificationConfig(),
+    val startMinimized: Boolean = false,
 ) {
     fun normalizedDefaultRelays(): List<NormalizedRelayUrl> = defaultRelays.mapNotNull { RelayUrlNormalizer.normalizeOrNull(it) }
 

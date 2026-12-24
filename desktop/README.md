@@ -219,7 +219,9 @@ In a NixOS or Home Manager flake configuration, add `inputs.amber.url = "github:
   Windows Hello quick unlock on Windows 10/11
 - Optional start-on-boot (Settings → Desktop), always starting locked —
   passphrase or Windows Hello required before anything signs. Only offered for
-  installed builds (not `:desktop:run`):
+  installed builds (not `:desktop:run`). Can be paired with **Start minimized**
+  (Settings → Desktop) or the `--minimized` command-line flag to launch Amber
+  hidden in the system tray without opening the main window:
   - Windows: a per-user `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
     entry (no admin rights; also listed under Task Manager → Startup apps)
   - macOS: a per-user LaunchAgent (`~/Library/LaunchAgents/com.greenart7c3.nostrsigner.plist`)

@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
@@ -56,6 +57,7 @@ import com.greenart7c3.nostrsigner.desktop.core.BuildVariant
 import com.greenart7c3.nostrsigner.desktop.core.BunkerRelays
 import com.greenart7c3.nostrsigner.desktop.core.CrashReporter
 import com.greenart7c3.nostrsigner.desktop.core.DesktopAccount
+import com.greenart7c3.nostrsigner.desktop.core.InitialWindowMode
 import com.greenart7c3.nostrsigner.desktop.core.LocalBunkerRelay
 import com.greenart7c3.nostrsigner.desktop.core.LocalSigner
 import com.greenart7c3.nostrsigner.desktop.core.LockedConnectionIndex
@@ -66,6 +68,7 @@ import com.greenart7c3.nostrsigner.desktop.core.PendingBunkerRequest
 import com.greenart7c3.nostrsigner.desktop.core.PendingErrors
 import com.greenart7c3.nostrsigner.desktop.core.RelayConnections
 import com.greenart7c3.nostrsigner.desktop.core.SettingsStore
+import com.greenart7c3.nostrsigner.desktop.core.StartupWindow
 import com.greenart7c3.nostrsigner.desktop.core.Strings
 import com.greenart7c3.nostrsigner.desktop.core.SystemdCredentialUnlock
 import com.greenart7c3.nostrsigner.desktop.core.UriLaunch
@@ -87,6 +90,7 @@ import com.greenart7c3.nostrsigner.desktop.ui.handleShortcut
 import com.greenart7c3.nostrsigner.desktop.ui.initialWindowSize
 import com.sun.jna.Native
 import com.sun.jna.Pointer
+import java.awt.Desktop
 import java.awt.Dimension
 import java.awt.Window
 import java.util.concurrent.atomic.AtomicReference
@@ -98,6 +102,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.getString
@@ -187,10 +192,30 @@ object Session {
 private object DesktopTray {
     val isLinux = System.getProperty("os.name").lowercase().let { it.contains("linux") || it.contains("nix") || it.contains("nux") }
     val windowVisible = MutableStateFlow(true)
+    val windowMinimized = MutableStateFlow(false)
     val windowFocused = MutableStateFlow(false)
     val quitRequested = MutableStateFlow(false)
+    val restoreRequest = MutableStateFlow(0L)
 
     val instance = MutableStateFlow<NativeTray?>(null)
+
+    fun showWindow() {
+        windowVisible.value = true
+        windowMinimized.value = false
+        restoreRequest.update { it + 1L }
+    }
+
+    fun hideWindow() {
+        windowVisible.value = false
+    }
+
+    fun toggleWindow() {
+        if (windowVisible.value && !windowMinimized.value) {
+            hideWindow()
+        } else {
+            showWindow()
+        }
+    }
 }
 
 private fun setX11WindowClass() {
@@ -207,7 +232,8 @@ fun main(args: Array<String>) {
     CrashReporter.install()
     Strings.install()
     val launchUri = UriLaunch.extract(args) ?: UriLaunch.readForwardedUri()
-    if (!initializeInstance(launchUri)) return
+    val minimizedArg = StartupWindow.hasMinimizedArg(args)
+    if (!initializeInstance(launchUri, minimizedArg)) return
 
     if (SettingsStore.settings.value.startOnBoot) {
         AutoStart.setEnabled(true)
@@ -218,22 +244,27 @@ fun main(args: Array<String>) {
     }
 
     Session.boot()
-    runDesktopApplication()
+    runDesktopApplication(
+        startMinimized = SettingsStore.settings.value.startMinimized || minimizedArg,
+        hasLaunchUri = launchUri != null,
+    )
 }
 
 @Suppress("NoComments")
-private fun initializeInstance(launchUri: String?): Boolean {
+private fun initializeInstance(launchUri: String?, minimizedArg: Boolean): Boolean {
     if (!UriLaunch.tryAcquireSingleInstance()) {
-        val handedOff = if (launchUri != null) {
-            UriLaunch.forwardToRunningInstance(launchUri)
-        } else {
-            UriLaunch.askRunningInstanceToShow()
-            true
+        val handedOff = when {
+            launchUri != null -> UriLaunch.forwardToRunningInstance(launchUri)
+            StartupWindow.shouldAskRunningInstanceToShow(launchUri, minimizedArg) -> {
+                UriLaunch.askRunningInstanceToShow()
+                true
+            }
+            else -> true
         }
         if (handedOff) return false
     } else {
         // AWT keeps secondary macOS processes alive after main; register Apple-event handler only in primary.
-        UriLaunch.installMacOpenUriHandler()
+        UriLaunch.installMacHandlers()
         UriLaunch.registerSchemeHandler()
         AppImageIntegration.sync()
         UriLaunch.startIpcServer()
@@ -256,35 +287,46 @@ private fun startLinuxNativeTray() {
         openLabel = getStringBlocking(Res.string.d_tray_open),
         lockLabel = getStringBlocking(Res.string.d_lock_now),
         quitLabel = getStringBlocking(Res.string.d_tray_quit),
-        onToggle = { DesktopTray.windowVisible.value = !DesktopTray.windowVisible.value },
+        onToggle = DesktopTray::toggleWindow,
         onLock = { PassphraseLock.lock() },
         onQuit = { DesktopTray.quitRequested.value = true },
         onLateTray = { DesktopTray.instance.value = it },
     )?.let { DesktopTray.instance.value = it }
 }
 
-private fun runDesktopApplication() {
+private fun runDesktopApplication(startMinimized: Boolean, hasLaunchUri: Boolean) {
     application {
-        val windowState = rememberSavedWindowState()
+        val awtTrayUsable = rememberAwtTrayUsable()
+        val initialMode = rememberInitialWindowMode(
+            startMinimized = startMinimized,
+            hasLaunchUri = hasLaunchUri,
+            awtTrayUsable = awtTrayUsable,
+        )
+        val windowState = rememberSavedWindowState(startMinimized = initialMode == InitialWindowMode.MINIMIZED)
         val pending by AmberDesktop.engine.pending.collectAsState()
         val settings by SettingsStore.settings.collectAsState()
         val language by Strings.currentLanguage.collectAsState()
         val lockStatus by PassphraseLock.state.collectAsState()
         val windowVisible by DesktopTray.windowVisible.collectAsState()
+        val windowMinimized by DesktopTray.windowMinimized.collectAsState()
+        val restoreRequest by DesktopTray.restoreRequest.collectAsState()
         val nativeTray by DesktopTray.instance.collectAsState()
-        val awtTrayUsable = rememberAwtTrayUsable()
         val trayUsable = awtTrayUsable || nativeTray != null
         val closeWindow = rememberCloseWindowAction(settings.closeToTray, trayUsable)
 
         PersistWindowBoundsEffect(windowState)
         DesktopLifecycleEffects(
             windowState = windowState,
+            restoreRequest = restoreRequest,
+            showNotifications = settings.showNotifications,
+        )
+        NativeTrayUpdateEffect(
+            nativeTray = nativeTray,
             pendingCount = pending.size,
             windowVisible = windowVisible,
+            windowMinimized = windowMinimized,
             lockStatus = lockStatus,
-            showNotifications = settings.showNotifications,
             language = language,
-            nativeTray = nativeTray,
         )
         RequestNotificationHost(
             pending = pending,
@@ -297,12 +339,14 @@ private fun runDesktopApplication() {
                 language = language,
                 pendingCount = pending.size,
                 windowVisible = windowVisible,
+                windowMinimized = windowMinimized,
                 lockStatus = lockStatus,
             )
         }
         AmberMainWindow(
             windowState = windowState,
             windowVisible = windowVisible,
+            restoreRequest = restoreRequest,
             pendingCount = pending.size,
             lockStatus = lockStatus,
             language = language,
@@ -312,10 +356,28 @@ private fun runDesktopApplication() {
 }
 
 @Composable
-private fun rememberSavedWindowState(): WindowState = remember {
+private fun rememberInitialWindowMode(
+    startMinimized: Boolean,
+    hasLaunchUri: Boolean,
+    awtTrayUsable: Boolean,
+): InitialWindowMode = remember {
+    StartupWindow.resolveInitialMode(
+        startMinimized = startMinimized,
+        hasLaunchUri = hasLaunchUri,
+        needsPassphraseSetup = PassphraseLock.state.value == PassphraseLock.Status.DISABLED,
+        canHideToTray = DesktopTray.isLinux || awtTrayUsable,
+    ).also { mode ->
+        DesktopTray.windowVisible.value = mode != InitialWindowMode.HIDDEN_TO_TRAY
+        DesktopTray.windowMinimized.value = mode == InitialWindowMode.MINIMIZED
+    }
+}
+
+@Composable
+private fun rememberSavedWindowState(startMinimized: Boolean): WindowState = remember {
     val saved = SettingsStore.settings.value
     WindowState(
         placement = if (saved.windowMaximized) WindowPlacement.Maximized else WindowPlacement.Floating,
+        isMinimized = startMinimized,
         position = WindowPosition(Alignment.Center),
         size = initialWindowSize(saved.windowWidth, saved.windowHeight),
     )
@@ -338,7 +400,7 @@ private fun ApplicationScope.rememberCloseWindowAction(
         if (!trayActive) {
             exitApplication()
         } else {
-            DesktopTray.windowVisible.value = false
+            DesktopTray.hideWindow()
             if (!trayUsable && !noTrayNoticeShown) {
                 noTrayNoticeShown = true
                 scope.launch(Dispatchers.IO) { Notifier.notify(BuildVariant.appName, getString(Res.string.d_hidden_no_tray)) }
@@ -354,6 +416,7 @@ private fun PersistWindowBoundsEffect(windowState: WindowState) {
             .drop(1)
             .collectLatest { (placement, size) ->
                 delay(500.milliseconds)
+                if (!shouldPersistWindowBounds(windowState, size)) return@collectLatest
                 SettingsStore.update {
                     if (placement == WindowPlacement.Floating) {
                         it.copy(windowMaximized = false, windowWidth = size.width.value.toInt(), windowHeight = size.height.value.toInt())
@@ -365,15 +428,16 @@ private fun PersistWindowBoundsEffect(windowState: WindowState) {
     }
 }
 
+private fun shouldPersistWindowBounds(windowState: WindowState, size: DpSize): Boolean {
+    if (!DesktopTray.windowVisible.value || windowState.isMinimized) return false
+    return size.width >= MIN_WINDOW_SIZE.width && size.height >= MIN_WINDOW_SIZE.height
+}
+
 @Composable
 private fun ApplicationScope.DesktopLifecycleEffects(
     windowState: WindowState,
-    pendingCount: Int,
-    windowVisible: Boolean,
-    lockStatus: PassphraseLock.Status,
+    restoreRequest: Long,
     showNotifications: Boolean,
-    language: String,
-    nativeTray: NativeTray?,
 ) {
     val quitRequested by DesktopTray.quitRequested.collectAsState()
     LaunchedEffect(Unit) {
@@ -384,16 +448,17 @@ private fun ApplicationScope.DesktopLifecycleEffects(
         }
     }
     LaunchedEffect(quitRequested) { if (quitRequested) exitApplication() }
+    LaunchedEffect(windowState.isMinimized) { DesktopTray.windowMinimized.value = windowState.isMinimized }
+    LaunchedEffect(restoreRequest) {
+        if (restoreRequest > 0L) windowState.isMinimized = false
+    }
     LaunchedEffect(Unit) {
         UriLaunch.pending.collect { uri ->
-            if (uri != null) DesktopTray.windowVisible.value = true
+            if (uri != null) DesktopTray.showWindow()
         }
     }
     LaunchedEffect(Unit) {
-        UriLaunch.showRequests.collect {
-            DesktopTray.windowVisible.value = true
-            windowState.isMinimized = false
-        }
+        UriLaunch.showRequests.collect { DesktopTray.showWindow() }
     }
     LaunchedEffect(showNotifications) {
         PassphraseLock.autoLocked.collect { minutes ->
@@ -406,20 +471,33 @@ private fun ApplicationScope.DesktopLifecycleEffects(
                         message = body,
                         actions = emptyList(),
                         tracked = false,
-                        onActivate = {
-                            DesktopTray.windowVisible.value = true
-                            SwingUtilities.invokeLater { windowState.isMinimized = false }
-                        },
+                        onActivate = DesktopTray::showWindow,
                     )
                 }
             }
         }
     }
     DisposableEffect(Unit) { onDispose { DesktopTray.instance.value?.shutdown() } }
-    LaunchedEffect(nativeTray, pendingCount, windowVisible, lockStatus, language) {
+}
+
+@Composable
+private fun NativeTrayUpdateEffect(
+    nativeTray: NativeTray?,
+    pendingCount: Int,
+    windowVisible: Boolean,
+    windowMinimized: Boolean,
+    lockStatus: PassphraseLock.Status,
+    language: String,
+) {
+    LaunchedEffect(nativeTray, pendingCount, windowVisible, windowMinimized, lockStatus, language) {
+        val openLabel = if (windowVisible && !windowMinimized) {
+            getString(Res.string.d_tray_hide)
+        } else {
+            getString(Res.string.d_tray_open)
+        }
         nativeTray?.update(
             tooltip = trayTooltip(lockStatus, pendingCount),
-            openLabel = if (windowVisible) getString(Res.string.d_tray_hide) else getString(Res.string.d_tray_open),
+            openLabel = openLabel,
             lockLabel = getString(Res.string.d_lock_now),
             showLock = lockStatus == PassphraseLock.Status.UNLOCKED,
         )
@@ -456,7 +534,7 @@ private fun RequestNotificationHost(
                     popupRequest = request
                 }
             } else if (!trayUsable) {
-                DesktopTray.windowVisible.value = true
+                DesktopTray.showWindow()
             }
         }
     }
@@ -480,7 +558,7 @@ private fun RequestNotificationHost(
                 },
                 onOpen = {
                     popupRequest = null
-                    DesktopTray.windowVisible.value = true
+                    DesktopTray.showWindow()
                 },
                 onDismiss = { popupRequest = null },
                 hover = popupHover,
@@ -501,7 +579,7 @@ private fun AutoSignNotificationHost() {
                     tracked = false,
                     replaceKey = delivery.replaceKey,
                     replaces = delivery.replaces,
-                    onActivate = { DesktopTray.windowVisible.value = true },
+                    onActivate = DesktopTray::showWindow,
                 )
             },
         )
@@ -542,7 +620,7 @@ private suspend fun postNativeRequestNotification(
             request.notificationTitle(),
             message,
             actions,
-            onActivate = { DesktopTray.windowVisible.value = true },
+            onActivate = DesktopTray::showWindow,
         )
         if (posted != null) requestNotifications[request.queueKey] = posted
         posted != null
@@ -554,6 +632,7 @@ private fun ApplicationScope.DesktopAwtTray(
     language: String,
     pendingCount: Int,
     windowVisible: Boolean,
+    windowMinimized: Boolean,
     lockStatus: PassphraseLock.Status,
 ) {
     val trayState = rememberTrayState()
@@ -567,11 +646,11 @@ private fun ApplicationScope.DesktopAwtTray(
             icon = amberIconPainter(),
             state = trayState,
             tooltip = tooltip,
-            onAction = { DesktopTray.windowVisible.value = true },
+            onAction = DesktopTray::showWindow,
             menu = {
                 Item(
-                    if (windowVisible) stringResource(Res.string.d_tray_hide) else stringResource(Res.string.d_tray_open),
-                    onClick = { DesktopTray.windowVisible.value = !DesktopTray.windowVisible.value },
+                    if (windowVisible && !windowMinimized) stringResource(Res.string.d_tray_hide) else stringResource(Res.string.d_tray_open),
+                    onClick = DesktopTray::toggleWindow,
                 )
                 if (lockStatus == PassphraseLock.Status.UNLOCKED) {
                     Item(stringResource(Res.string.d_lock_now), onClick = { PassphraseLock.lock() })
@@ -587,6 +666,7 @@ private fun ApplicationScope.DesktopAwtTray(
 private fun ApplicationScope.AmberMainWindow(
     windowState: WindowState,
     windowVisible: Boolean,
+    restoreRequest: Long,
     pendingCount: Int,
     lockStatus: PassphraseLock.Status,
     language: String,
@@ -612,20 +692,8 @@ private fun ApplicationScope.AmberMainWindow(
             )
         },
     ) {
-        LaunchedEffect(Unit) {
-            window.minimumSize = Dimension(MIN_WINDOW_SIZE.width.value.toInt(), MIN_WINDOW_SIZE.height.value.toInt())
-        }
-        if (AutoStart.isWindows) {
-            DisposableEffect(window) {
-                WindowsHello.windowHandleProvider = { windowPointer(window) }
-                onDispose { WindowsHello.windowHandleProvider = { null } }
-            }
-        }
-        val focused = LocalWindowInfo.current.isWindowFocused
-        LaunchedEffect(focused) {
-            DesktopTray.windowFocused.value = focused
-            if (focused) PassphraseLock.recordActivity()
-        }
+        WindowRestoreEffect(window, windowVisible, windowState.isMinimized, restoreRequest)
+        WindowPlatformEffects(window)
         key(language) {
             Box(
                 Modifier.fillMaxSize().pointerInput(Unit) {
@@ -642,6 +710,51 @@ private fun ApplicationScope.AmberMainWindow(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun WindowRestoreEffect(
+    window: Window,
+    windowVisible: Boolean,
+    windowMinimized: Boolean,
+    restoreRequest: Long,
+) {
+    LaunchedEffect(window, windowVisible, windowMinimized, restoreRequest) {
+        if (restoreRequest > 0L && windowVisible && !windowMinimized) {
+            bringWindowToFront(window)
+        }
+    }
+}
+
+private fun bringWindowToFront(window: Window) {
+    runCatching {
+        if (Desktop.isDesktopSupported()) {
+            val desktop = Desktop.getDesktop()
+            if (desktop.isSupported(Desktop.Action.APP_REQUEST_FOREGROUND)) {
+                desktop.requestForeground(true)
+            }
+        }
+    }
+    window.toFront()
+    window.requestFocus()
+}
+
+@Composable
+private fun WindowPlatformEffects(window: Window) {
+    LaunchedEffect(Unit) {
+        window.minimumSize = Dimension(MIN_WINDOW_SIZE.width.value.toInt(), MIN_WINDOW_SIZE.height.value.toInt())
+    }
+    if (AutoStart.isWindows) {
+        DisposableEffect(window) {
+            WindowsHello.windowHandleProvider = { windowPointer(window) }
+            onDispose { WindowsHello.windowHandleProvider = { null } }
+        }
+    }
+    val focused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(focused) {
+        DesktopTray.windowFocused.value = focused
+        if (focused) PassphraseLock.recordActivity()
     }
 }
 

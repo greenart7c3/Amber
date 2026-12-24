@@ -1045,6 +1045,8 @@ Yang dapat Anda lakukan:
     <string name="d_fetch_profiles_sub">Muat nama dan gambar setiap akun dari relay profil. Matikan agar tidak pernah menghubungi relay tersebut.</string>
     <string name="d_start_on_boot">Mulai saat boot</string>
     <string name="d_start_on_boot_sub">Mulai Amber secara otomatis saat Anda masuk. Terbuka dalam keadaan terkunci — masukkan frasa sandi Anda untuk menandatangani.</string>
+    <string name="d_start_minimized">Mulai diminimalkan</string>
+    <string name="d_start_minimized_sub">Mulai Amber tersembunyi di tray sistem alih-alih membuka jendela utama.</string>
     <string name="d_local_bunker_server">Server bunker lokal</string>
     <string name="d_local_bunker_server_sub">Menjalankan relay WebSocket untuk koneksi bunker (NIP-46) di port %1$d perangkat ini, sehingga klien dapat terhubung tanpa relay publik. Koneksi bunker baru juga mencantumkannya di samping relay default.</string>
     <string name="d_local_bunker_port">Port relay</string>

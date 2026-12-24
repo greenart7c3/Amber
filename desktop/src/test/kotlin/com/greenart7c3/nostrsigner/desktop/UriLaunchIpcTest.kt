@@ -32,6 +32,7 @@ class UriLaunchIpcTest {
 
     @After
     fun tearDown() {
+        UriLaunch.stopIpcServer()
         UriLaunch.pending.value = null
         UriLaunch.runtimeDirOverride = null
         runtimeDir.toFile().deleteRecursively()
@@ -51,7 +52,7 @@ class UriLaunchIpcTest {
 
     @Test
     fun forwardedUriEndsUpPendingOnAnOwnerOnlySocket() {
-        Assume.assumeTrue(UriLaunch.isLinux)
+        Assume.assumeTrue(UriLaunch.isLinux || UriLaunch.isWindows)
 
         UriLaunch.startIpcServer()
         assertTrue("the IPC socket never appeared", await { Files.exists(socketPath) })
@@ -77,7 +78,7 @@ class UriLaunchIpcTest {
 
     @Test
     fun nonNostrconnectPayloadsAreIgnored() {
-        Assume.assumeTrue(UriLaunch.isLinux)
+        Assume.assumeTrue(UriLaunch.isLinux || UriLaunch.isWindows)
 
         UriLaunch.startIpcServer()
         assertTrue(await { Files.exists(socketPath) })
@@ -88,7 +89,7 @@ class UriLaunchIpcTest {
 
     @Test
     fun aLaunchWithoutAUriAsksTheRunningInstanceToShowItsWindow() {
-        Assume.assumeTrue(UriLaunch.isLinux)
+        Assume.assumeTrue(UriLaunch.isLinux || UriLaunch.isWindows)
 
         UriLaunch.startIpcServer()
         assertTrue(await { Files.exists(socketPath) })

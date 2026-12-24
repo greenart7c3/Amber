@@ -1069,6 +1069,8 @@ Bạn có thể làm:
     <string name="d_fetch_profiles_sub">Tải tên và ảnh của từng tài khoản từ các relay hồ sơ. Tắt để không bao giờ kết nối tới chúng.</string>
     <string name="d_start_on_boot">Khởi động cùng hệ thống</string>
     <string name="d_start_on_boot_sub">Khởi động Amber tự động khi bạn đăng nhập. Nó khởi động ở trạng thái khóa — nhập cụm mật khẩu để ký.</string>
+    <string name="d_start_minimized">Khởi động ở chế độ thu nhỏ</string>
+    <string name="d_start_minimized_sub">Khởi động Amber ẩn trong khay hệ thống thay vì mở cửa sổ chính.</string>
     <string name="d_local_bunker_server">Máy chủ bunker cục bộ</string>
     <string name="d_local_bunker_server_sub">Chạy một relay WebSocket cho các kết nối bunker (NIP-46) trên cổng %1$d của thiết bị này, để client có thể kết nối mà không cần relay công khai. Các kết nối bunker mới cũng liệt kê nó bên cạnh các relay mặc định.</string>
     <string name="d_local_bunker_port">Cổng relay</string>

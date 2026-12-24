@@ -23,26 +23,32 @@ import com.greenart7c3.nostrsigner.database.ApplicationEntity
 import com.greenart7c3.nostrsigner.database.ApplicationWithPermissions
 import com.greenart7c3.nostrsigner.database.HistoryEntity
 import com.greenart7c3.nostrsigner.models.Account
+import com.greenart7c3.nostrsigner.models.ClearTextEncryptedDataKind
 import com.greenart7c3.nostrsigner.models.IntentData
 import com.greenart7c3.nostrsigner.models.IntentResultType
 import com.greenart7c3.nostrsigner.models.Result
+import com.greenart7c3.nostrsigner.models.encryptDecryptSignerTypes
 import com.greenart7c3.nostrsigner.service.AmberUtils
 import com.greenart7c3.nostrsigner.service.EphemeralPayloadStore
 import com.greenart7c3.nostrsigner.service.IntentDeliveryPlan
 import com.greenart7c3.nostrsigner.service.MultiEventScreenIntents
 import com.greenart7c3.nostrsigner.service.RelayUrlUtils
+import com.greenart7c3.nostrsigner.service.RemoteBunkerException
 import com.greenart7c3.nostrsigner.service.closeActivity
 import com.greenart7c3.nostrsigner.service.createResponseSpiller
+import com.greenart7c3.nostrsigner.service.encryptOrDecryptIfNeeded
 import com.greenart7c3.nostrsigner.service.finishActivitySafely
 import com.greenart7c3.nostrsigner.service.isBlockedByAuthWhitelist
 import com.greenart7c3.nostrsigner.service.model.AmberEvent
 import com.greenart7c3.nostrsigner.service.planBatchResultExtras
 import com.greenart7c3.nostrsigner.service.showResponseErrorDialog
+import com.greenart7c3.nostrsigner.service.signEventIfNeeded
 import com.greenart7c3.nostrsigner.service.signRememberType
 import com.greenart7c3.nostrsigner.ui.RememberType
 import com.vitorpamplona.quartz.nip57Zaps.ZapRequestEvent
 import com.vitorpamplona.quartz.utils.TimeUtils
 import java.lang.ref.WeakReference
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -84,7 +90,9 @@ class IntentMultiEventViewModel(
             try {
                 onRemoveIntentData(intents, IntentResultType.REMOVE)
                 val localKey = packageName ?: return@launch
-                val results = collectBatchResults(intents)
+                val resolvedAccounts = resolveBatchAccounts(intents)
+                val resolvedItems = resolveBatchItems(intents, resolvedAccounts)
+                val results = resolvedItems.mapNotNull { item -> batchResult(item.intentData, item.approved) }
                 val delivered = if (results.isNotEmpty()) {
                     sendResultIntent(
                         appContext = appContext,
@@ -99,9 +107,9 @@ class IntentMultiEventViewModel(
                     true
                 }
                 if (!delivered) return@launch
-                for ((npub, accountIntents) in intents.groupBy { batchAccountNpub(it.currentAccount, account.npub) }) {
-                    val thisAccount = if (npub == account.npub) account else AccountStorage.load(appContext, npub)
-                    if (thisAccount != null && !confirmForAccount(thisAccount, localKey, accountIntents)) {
+                for ((npub, accountItems) in resolvedItems.groupBy { batchAccountNpub(it.intentData.currentAccount, account.npub) }) {
+                    val thisAccount = resolvedAccounts[npub]
+                    if (thisAccount != null && !confirmForAccount(thisAccount, localKey, accountItems)) {
                         closeApp = false
                     }
                 }
@@ -122,26 +130,70 @@ class IntentMultiEventViewModel(
         }
     }
 
-    private fun collectBatchResults(intents: List<IntentData>): List<Result> = intents.mapNotNull { intentData ->
+    private suspend fun resolveBatchAccounts(intents: List<IntentData>): Map<String, Account?> = intents
+        .map { batchAccountNpub(it.currentAccount, account.npub) }
+        .distinct()
+        .associateWith { npub -> if (npub == account.npub) account else AccountStorage.load(appContext, npub) }
+
+    private suspend fun resolveBatchItems(
+        intents: List<IntentData>,
+        accounts: Map<String, Account?>,
+    ): List<ResolvedBatchItem> = intents.map { intentData ->
         val blocked = isBlocked(intentData)
-        val approved = !blocked && (MultiEventScreenIntents.checkedStates[intentData.queueKey] ?: true)
-        batchResult(intentData, approved)
+        val selected = !blocked && (MultiEventScreenIntents.checkedStates[intentData.queueKey] ?: true)
+        if (!selected) {
+            ResolvedBatchItem(intentData, blocked = blocked, approved = false, failed = false)
+        } else {
+            resolveApprovedItem(intentData, accounts[batchAccountNpub(intentData.currentAccount, account.npub)])
+        }
     }
 
-    private suspend fun confirmForAccount(account: Account, localKey: String, intents: List<IntentData>): Boolean {
+    private suspend fun resolveApprovedItem(
+        intentData: IntentData,
+        targetAccount: Account?,
+    ): ResolvedBatchItem {
+        if (targetAccount == null || !targetAccount.isProxy) {
+            return ResolvedBatchItem(intentData, blocked = false, approved = true, failed = false)
+        }
+        return try {
+            ResolvedBatchItem(resolveProxyIntent(targetAccount, intentData), blocked = false, approved = true, failed = false)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            AmberLog.e(Amber.TAG, "Failed to resolve batched proxy intent ${intentData.id}", e)
+            ResolvedBatchItem(intentData, blocked = false, approved = false, failed = true)
+        }
+    }
+
+    private suspend fun resolveProxyIntent(
+        targetAccount: Account,
+        intentData: IntentData,
+    ): IntentData = when (intentData.type) {
+        SignerType.SIGN_EVENT -> {
+            val event = intentData.event ?: throw RemoteBunkerException("Missing event to sign")
+            val signed = signEventIfNeeded(targetAccount, event)
+            if (signed === event) intentData else intentData.copy(event = signed)
+        }
+        in encryptDecryptSignerTypes -> encryptOrDecryptIfNeeded(targetAccount, intentData)
+        SignerType.SIGN_PSBT -> {
+            val signedPsbt = targetAccount.signPsbt(intentData.data)
+            intentData.copy(encryptedData = ClearTextEncryptedDataKind(intentData.data, signedPsbt))
+        }
+        else -> intentData
+    }
+
+    private suspend fun confirmForAccount(account: Account, localKey: String, items: List<ResolvedBatchItem>): Boolean {
         val daos = accountRepository.daos(account.npub)
         val application = daos.applicationDao.getByKey(localKey) ?: newApplication(localKey, account)
         var permissionsChanged = false
-        val history = intents.map { intentData ->
-            val blocked = isBlocked(intentData)
-            val approved = !blocked && (MultiEventScreenIntents.checkedStates[intentData.queueKey] ?: true)
+        val history = items.map { item ->
+            val intentData = item.intentData
             val groupKey = requestGroupKey(intentData.type, intentData.event?.kind, intentData.encryptedData, intentData.nip44v3Kind)
-            val rememberType = if (blocked) RememberType.NEVER else choices.rememberType(groupKey)
+            val rememberType = if (item.blocked || item.failed) RememberType.NEVER else choices.rememberType(groupKey)
             if (rememberType != RememberType.NEVER) {
-                rememberChoice(application, localKey, intentData, groupKey, approved, rememberType)
+                rememberChoice(application, localKey, intentData, groupKey, item.approved, rememberType)
                 permissionsChanged = true
             }
-            batchHistoryEntry(localKey, intentData, approved)
+            batchHistoryEntry(localKey, intentData, item.approved)
         }
         if (permissionsChanged || application.application.key.isBlank()) {
             daos.permissionWriteDao.insertApplicationWithPermissions(application)
@@ -211,6 +263,13 @@ class IntentMultiEventViewModel(
 }
 
 private const val RELAY_AUTH_KIND = 22242
+
+private data class ResolvedBatchItem(
+    val intentData: IntentData,
+    val blocked: Boolean,
+    val approved: Boolean,
+    val failed: Boolean,
+)
 
 @Stable
 class RequestGroupChoices {

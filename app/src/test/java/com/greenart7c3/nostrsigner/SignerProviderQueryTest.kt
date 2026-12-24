@@ -337,6 +337,36 @@ class SignerProviderQueryTest {
     }
 
     @Test
+    fun `proxy account rejects non-whitelisted relay auth without signing remotely`() = withMockedMatrixCursor {
+        every { account.isProxy } returns true
+        every { amber.settings } returns AmberSettings(authWhitelist = listOf(WHITELISTED_HOST))
+
+        val cursor = queryRelayAuth(OTHER_URL)
+
+        assertNotNull(cursor)
+        verify(exactly = 1) { anyConstructed<MatrixCursor>().addRow(match<Array<Any>> { it.contentEquals(arrayOf("true")) }) }
+        coVerify(exactly = 1) { historyDao.addHistory(match { it.single().let { entry -> !entry.accepted && entry.kind == 22242 } }, NPUB) }
+        verify(exactly = 0) { account.signSync<Event>(any(), any(), any(), any()) }
+        verify(exactly = 0) { dao.getSignPolicy(any()) }
+        verify(exactly = 0) { dao.getPermissionForRelay(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `proxy account signs whitelisted relay auth without looking up permissions`() = withMockedMatrixCursor {
+        every { account.isProxy } returns true
+        every { amber.settings } returns AmberSettings(authWhitelist = listOf(WHITELISTED_HOST))
+        stubSigning()
+
+        val cursor = queryRelayAuth(WHITELISTED_URL)
+
+        assertNotNull(cursor)
+        verify(exactly = 1) { account.signSync<Event>(any(), 22242, any(), any()) }
+        verify(exactly = 0) { dao.getSignPolicy(any()) }
+        verify(exactly = 0) { dao.getPermissionForRelay(any(), any(), any(), any()) }
+        verify(exactly = 0) { dao.getWildcardRelayPermission(any(), any(), any()) }
+    }
+
+    @Test
     fun `proxy account decrypts via content provider without looking up permissions`() = withMockedMatrixCursor {
         every { account.isProxy } returns true
         every { amber.accountDatabases.getLogDatabase(any()) } returns mockk(relaxed = true)

@@ -40,6 +40,7 @@ import com.greenart7c3.nostrsigner.okhttp.HttpClientManager
 import com.greenart7c3.nostrsigner.service.BunkerRequestUtils
 import com.greenart7c3.nostrsigner.service.IntentRateLimitInspector
 import com.greenart7c3.nostrsigner.service.IntentUtils
+import com.greenart7c3.nostrsigner.service.isWebIntent
 import com.greenart7c3.nostrsigner.service.safeBooleanExtra
 import com.greenart7c3.nostrsigner.service.safeReferrer
 import com.greenart7c3.nostrsigner.service.safeStringExtra
@@ -67,12 +68,12 @@ class SignerActivity : AppCompatActivity() {
 
         amber.setMainActivity(this)
         mainViewModel = MainViewModel(application)
-        val isProxyHandled = isProxyHandledIntent(intent)
+        val launchPackageName = resolvedCallingPackage(intent)
+        val launchReferrer = resolvedReferrer(intent)
+        val isProxyHandled = isProxyHandledIntent(intent, launchPackageName, launchReferrer)
         if (isProxyHandled) {
             makeWindowInvisible()
         }
-        val launchPackageName = resolvedCallingPackage(intent)
-        val launchReferrer = resolvedReferrer(intent)
         intent?.let {
             mainViewModel.onNewIntent(
                 intent = it,
@@ -170,14 +171,16 @@ class SignerActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (::mainViewModel.isInitialized) {
-            val hideWindow = !hasRenderedContent && isProxyHandledIntent(intent)
+            val callerPackage = resolvedCallingPackage(intent)
+            val callerReferrer = resolvedReferrer(intent)
+            val hideWindow = !hasRenderedContent && isProxyHandledIntent(intent, callerPackage, callerReferrer)
             if (hideWindow) {
                 makeWindowInvisible()
             }
             mainViewModel.onNewIntent(
                 intent = intent,
-                callingPackage = resolvedCallingPackage(intent),
-                referrer = resolvedReferrer(intent),
+                callingPackage = callerPackage,
+                referrer = callerReferrer,
                 onProxyUnhandled = if (hideWindow) {
                     { runOnUiThread { finishAndRemoveTask() } }
                 } else {
@@ -211,8 +214,13 @@ class SignerActivity : AppCompatActivity() {
         }
     }
 
-    private fun isProxyHandledIntent(intent: Intent?): Boolean {
+    private fun isProxyHandledIntent(
+        intent: Intent?,
+        callingPackage: String?,
+        referrer: Uri?,
+    ): Boolean {
         if (intent == null) return false
+        if (callingPackage.isNullOrBlank() || isWebIntent(applicationContext, intent, referrer)) return false
         val dataString = intent.dataString
         if (dataString?.startsWith("nostrconnect:") == true) return false
         if (intent.action != Intent.ACTION_VIEW && intent.data == null) return false

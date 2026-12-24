@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.Browser
 import androidx.core.net.toUri
 import com.greenart7c3.nostrsigner.common.nip55.isNip55WebRequest
 import com.greenart7c3.nostrsigner.common.nip55.parseNip55PubKey
@@ -54,6 +55,18 @@ private fun isBrowserPackage(context: Context, packageName: String?): Boolean {
         false
     }
 }
+
+internal fun isWebIntent(
+    context: Context,
+    intent: Intent,
+    referrer: Uri?,
+): Boolean = isWebRequest(
+    hasApplicationIdExtra = intent.safeBundleString(Browser.EXTRA_APPLICATION_ID) != null,
+    hasBrowsableCategory = intent.hasCategory(Intent.CATEGORY_BROWSABLE),
+    referrerIsBrowser = isBrowserReferrer(context, referrer),
+    typeExtra = intent.safeBundleString("type"),
+    dataString = intent.dataString,
+)
 
 internal fun isWebRequest(
     hasApplicationIdExtra: Boolean,

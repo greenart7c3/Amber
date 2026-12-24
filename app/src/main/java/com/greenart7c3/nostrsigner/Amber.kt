@@ -113,7 +113,7 @@ class Amber :
         SecureCryptoHelper.install(this, accountDatabases)
         LocalPreferences.install(this, accountDatabases)
         IntentUtils.install(accountDatabases, applicationIOScope, payloadStore, autoSignNotifier) { getMainActivity() }
-        ProxyIntentHandler.install(accountDatabases, applicationIOScope) { getMainActivity() }
+        ProxyIntentHandler.install(this, accountDatabases, applicationIOScope) { getMainActivity() }
         RemoteBunkerClient.install(
             accountRepository = accountDatabases,
             appScope = applicationIOScope,

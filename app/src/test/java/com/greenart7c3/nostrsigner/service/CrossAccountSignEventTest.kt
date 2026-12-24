@@ -111,6 +111,7 @@ class CrossAccountSignEventTest {
             "com.attacker.app",
             null,
             accountA,
+            false,
         ) as IntentData?
     }
 

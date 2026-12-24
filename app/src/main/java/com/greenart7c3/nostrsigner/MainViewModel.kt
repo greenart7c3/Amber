@@ -11,6 +11,7 @@ import com.greenart7c3.nostrsigner.models.IntentData
 import com.greenart7c3.nostrsigner.service.BunkerRequestUtils
 import com.greenart7c3.nostrsigner.service.IntentUtils
 import com.greenart7c3.nostrsigner.service.ProxyIntentHandler
+import com.greenart7c3.nostrsigner.service.isWebIntent
 import com.greenart7c3.nostrsigner.service.safeStringExtra
 import com.greenart7c3.nostrsigner.ui.AccountStateViewModel
 import com.greenart7c3.nostrsigner.ui.navigation.Route
@@ -117,7 +118,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val requestedUser = savedAccount(intent.safeStringExtra("current_user"))
             val intentData = IntentUtils.getIntentData(context, intent, callingPackage, route, account, referrer)
             if (intentData != null) {
-                if (ProxyIntentHandler.handle(context, account, intentData, callingPackage)) return@launch
+                if (
+                    !callingPackage.isNullOrBlank() &&
+                    !isWebIntent(context, intent, referrer) &&
+                    ProxyIntentHandler.handle(context, account, intentData, callingPackage)
+                ) {
+                    return@launch
+                }
                 if (onProxyUnhandled != null) {
                     onProxyUnhandled()
                     return@launch

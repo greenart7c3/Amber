@@ -77,6 +77,28 @@ internal fun privateZapPreview(zapRequest: String?, account: Account): Encrypted
     return decrypted?.let(::PrivateZapEncryptedDataKind)
 }
 
+internal fun localEncryptPreviewOf(
+    plaintext: String,
+    requestInput: String,
+    onParseError: (String) -> Unit = {},
+): EncryptedDataKind = localPreviewOf(plaintext, requestInput, "", onParseError)
+
+internal fun localPreviewOf(
+    plaintext: String,
+    requestInput: String,
+    operationOutput: String,
+    onParseError: (String) -> Unit = {},
+): EncryptedDataKind = try {
+    when {
+        plaintext.startsWith("{") -> EventEncryptedDataKind(AmberEvent.fromJson(plaintext), null, operationOutput)
+        plaintext.startsWith("[") -> TagArrayEncryptedDataKind(OptimizedJsonMapper.fromJsonToTagArray(plaintext), operationOutput)
+        else -> ClearTextEncryptedDataKind(requestInput, operationOutput)
+    }
+} catch (e: Exception) {
+    onParseError("Error parsing ${if (plaintext.startsWith("{")) "JSON" else "TagArray"}: ${e.message}")
+    ClearTextEncryptedDataKind(requestInput, operationOutput)
+}
+
 internal suspend fun previewOf(
     plaintext: String,
     requestInput: String,

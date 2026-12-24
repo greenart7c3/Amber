@@ -6,7 +6,6 @@ import android.app.Activity.RESULT_OK
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.Browser
 import androidx.core.net.toUri
 import com.greenart7c3.nostrsigner.AccountStorage
 import com.greenart7c3.nostrsigner.Amber
@@ -34,6 +33,7 @@ import com.greenart7c3.nostrsigner.models.IntentData
 import com.greenart7c3.nostrsigner.models.IntentResultType
 import com.greenart7c3.nostrsigner.models.PrivateZapEncryptedDataKind
 import com.greenart7c3.nostrsigner.models.encryptDecryptSignerTypes
+import com.greenart7c3.nostrsigner.models.encryptSignerTypes
 import com.greenart7c3.nostrsigner.service.model.AmberEvent
 import com.greenart7c3.nostrsigner.ui.RememberType
 import com.greenart7c3.nostrsigner.ui.components.DecryptTypeScope
@@ -152,7 +152,8 @@ object IntentUtils {
     }
 
     fun removeAll(list: List<IntentData>) {
-        _intents.update { current -> (current - list.toSet()).toPersistentList() }
+        val keys = list.mapTo(mutableSetOf()) { it.queueKey }
+        _intents.update { current -> current.filterNot { it.queueKey in keys }.toPersistentList() }
     }
 
     fun clear() {
@@ -165,10 +166,11 @@ object IntentUtils {
         packageName: String?,
         route: String?,
         account: Account,
+        isWebCaller: Boolean,
     ): IntentData? {
         val request = NostrSignerRequestParser.fromUri(data)
-            ?: return parseNativeIntent(null, intent, packageName, route, account)
-        return buildIntentData(request, intent, packageName, route, account)
+            ?: return parseNativeIntent(null, intent, packageName, route, account, isWebCaller)
+        return buildIntentData(request, intent, packageName, route, account, isWebCaller)
     }
 
     private suspend fun parseNativeIntent(
@@ -177,6 +179,7 @@ object IntentUtils {
         packageName: String?,
         route: String?,
         account: Account,
+        isWebCaller: Boolean,
     ): IntentData? {
         val payloadUri = intent.safeBundleString(EphemeralPayloadStore.EXTRA_PAYLOAD_URI)
         val payloadOverride = if (!payloadUri.isNullOrBlank()) {
@@ -196,7 +199,7 @@ object IntentUtils {
             payloadOverride = payloadOverride,
             acceptResultUri = acceptResultUri,
         ) { intent.safeBundleString(it) }
-        return buildIntentData(request, intent, packageName, route, account)
+        return buildIntentData(request, intent, packageName, route, account, isWebCaller)
     }
 
     private suspend fun buildIntentData(
@@ -205,6 +208,7 @@ object IntentUtils {
         packageName: String?,
         route: String?,
         account: Account,
+        isWebCaller: Boolean,
     ): IntentData? {
         request.rejection()?.let {
             emitInvalid(intent, packageName, it)
@@ -229,10 +233,10 @@ object IntentUtils {
         )
         return when (request.type) {
             SignerType.SIGN_EVENT -> signedIntentData(base, request, intent, packageName, account)
-            in encryptDecryptSignerTypes -> encryptDecryptIntentData(base, request, intent, packageName, account)
+            in encryptDecryptSignerTypes -> encryptDecryptIntentData(base, request, intent, packageName, account, isWebCaller)
             SignerType.GET_PUBLIC_KEY -> base.copy(currentAccount = getPublicKeyAccount(request))
             SignerType.SIGN_PSBT -> base.copy(currentAccount = if (request.fromUri) "" else request.currentUser ?: account.npub)
-            SignerType.PING -> base.copy(currentAccount = request.currentUser ?: account.npub).takeIf { account.isProxy }
+            SignerType.PING -> base.copy(currentAccount = request.currentUser ?: account.npub).takeIf { account.isProxy && !isWebCaller }
             else -> null
         }
     }
@@ -243,10 +247,21 @@ object IntentUtils {
         intent: Intent,
         packageName: String?,
         account: Account,
+        isWebCaller: Boolean,
     ): IntentData? {
         if (account.isProxy) {
+            if (isWebCaller && request.type in nip44v3SignerTypes) {
+                emitInvalid(intent, packageName, "NIP-44 v3 is not supported for bunker proxy accounts")
+                return null
+            }
+            val preview = if (isWebCaller && request.type in encryptSignerTypes) {
+                localEncryptPreviewOf(request.data, request.data) { AmberLog.e("IntentUtils", it) }
+            } else {
+                null
+            }
             return base.copy(
                 currentAccount = request.currentUser ?: account.npub,
+                encryptedData = preview,
                 nip44v3Kind = request.nip44v3Kind,
                 nip44v3Scope = request.nip44v3Scope,
             )
@@ -383,19 +398,15 @@ object IntentUtils {
         referrer: Uri?,
     ): IntentData? = try {
         val account = currentUserAccount(context, intent) ?: currentLoggedInAccount
+        val webIntent = isWebIntent(context, intent, referrer)
+        val isWebCaller = packageName.isNullOrBlank() || webIntent
         when {
             intent.dataString?.startsWith("nostrconnect:") == true -> {
                 NostrConnectUtils.getIntentFromNostrConnect(intent, account, accountRepository, appScope)
                 null
             }
-            isWebRequest(
-                hasApplicationIdExtra = intent.safeBundleString(Browser.EXTRA_APPLICATION_ID) != null,
-                hasBrowsableCategory = intent.hasCategory(Intent.CATEGORY_BROWSABLE),
-                referrerIsBrowser = isBrowserReferrer(context, referrer),
-                typeExtra = intent.safeBundleString("type"),
-                dataString = intent.dataString,
-            ) -> getIntentDataWithoutExtras(intent.data?.toString() ?: "", intent, packageName, route, account)
-            else -> parseNativeIntent(context, intent, packageName, route, account)
+            webIntent -> getIntentDataWithoutExtras(intent.data?.toString() ?: "", intent, packageName, route, account, isWebCaller)
+            else -> parseNativeIntent(context, intent, packageName, route, account, isWebCaller)
         }
     } catch (e: OutOfMemoryError) {
         emitInvalid(intent, packageName, "Request payload is too large to process", e)

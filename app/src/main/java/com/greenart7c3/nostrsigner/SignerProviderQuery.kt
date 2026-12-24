@@ -330,7 +330,6 @@ class SignerProviderQuery(
         event: Event,
     ): Boolean? {
         if (hasAmbiguousRelayTags(event.kind, event.tags)) return false
-        if (account.isProxy) return true
 
         val isRelayAuth = event.kind == RELAY_AUTH_KIND
         val relayHost = if (isRelayAuth) {
@@ -340,6 +339,7 @@ class SignerProviderQuery(
         }
 
         if (isRelayAuth && isBlockedByAuthWhitelist(event.kind, relayHost, settingsStore.settings.authWhitelist)) return false
+        if (account.isProxy) return true
 
         val requesterId = caller.requesterId
         val permDao = accountRepository.daos(account.npub).permissionLookupDao

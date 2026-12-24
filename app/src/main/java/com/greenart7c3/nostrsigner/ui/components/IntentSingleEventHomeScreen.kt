@@ -44,11 +44,13 @@ import com.greenart7c3.nostrsigner.service.IntentApproval
 import com.greenart7c3.nostrsigner.service.IntentReply
 import com.greenart7c3.nostrsigner.service.IntentUtils
 import com.greenart7c3.nostrsigner.service.RelayUrlUtils
+import com.greenart7c3.nostrsigner.service.encryptOrDecryptIfNeeded
 import com.greenart7c3.nostrsigner.service.isBlockedByAuthWhitelist
 import com.greenart7c3.nostrsigner.service.isCrossAccountSignEvent
 import com.greenart7c3.nostrsigner.service.isPrivateEvent
 import com.greenart7c3.nostrsigner.service.model.AmberEvent
 import com.greenart7c3.nostrsigner.service.relayAuthRememberType
+import com.greenart7c3.nostrsigner.service.signEventIfNeeded
 import com.greenart7c3.nostrsigner.service.toShortenHex
 import com.greenart7c3.nostrsigner.ui.LocalAccountRepository
 import com.greenart7c3.nostrsigner.ui.LocalAppScope
@@ -56,12 +58,15 @@ import com.greenart7c3.nostrsigner.ui.LocalSettingsStore
 import com.greenart7c3.nostrsigner.ui.RememberType
 import com.greenart7c3.nostrsigner.ui.ToastManager
 import com.greenart7c3.nostrsigner.ui.rememberResultCopier
+import com.vitorpamplona.quartz.nip01Core.core.hexToByteArray
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
 import com.vitorpamplona.quartz.nip19Bech32.bech32.bechToBytes
 import com.vitorpamplona.quartz.nip19Bech32.toNpub
 import com.vitorpamplona.quartz.nip57Zaps.ZapRequestEvent
 import com.vitorpamplona.quartz.utils.Hex
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -171,7 +176,7 @@ private fun SignPsbtRequest(
     val intentData = request.intentData
     val decoded by produceState<DecodedPsbt?>(initialValue = null, intentData.data, request.account) {
         value = withContext(Dispatchers.Default) {
-            decodePsbtSafely(intentData.data, request.account.signer.keyPair.pubKey)
+            decodePsbtSafely(intentData.data, request.account.hexKey.hexToByteArray())
         }
     }
     val decodedPsbt = decoded
@@ -189,25 +194,17 @@ private fun SignPsbtRequest(
         shouldRunOnAccept = remembered,
         packageName = request.packageName,
         onAccept = { rememberType ->
-            appScope.launch(Dispatchers.IO) {
-                try {
-                    val result = request.account.signPsbt(intentData.data)
-                    IntentUtils.sendResult(
-                        context,
-                        request.account,
-                        request.reply(result),
-                        IntentApproval(rememberType, autoApproved = remembered == true),
-                        copyToClipboard,
-                        onLoading,
-                        onRemoveIntentData,
-                    )
-                } catch (e: Exception) {
-                    ToastManager.toast(
-                        title = getStringBlocking(Res.string.warning),
-                        message = e.message ?: "Could not sign the PSBT",
-                    )
-                    onLoading(false)
-                }
+            launchDeferredIntentAction(appScope, onLoading, "Could not sign the PSBT") {
+                val result = request.account.signPsbt(intentData.data)
+                IntentUtils.sendResult(
+                    context,
+                    request.account,
+                    request.reply(result),
+                    IntentApproval(rememberType, autoApproved = remembered == true),
+                    copyToClipboard,
+                    onLoading,
+                    onRemoveIntentData,
+                )
             }
         },
         onReject = { rememberType ->
@@ -283,6 +280,7 @@ private fun EncryptDecryptRequest(
 ) {
     val context = LocalContext.current
     val copyToClipboard = rememberResultCopier()
+    val appScope = LocalAppScope.current
     val intentData = request.intentData
     val remembered = request.remembered()
     EncryptDecryptData(
@@ -293,21 +291,24 @@ private fun EncryptDecryptRequest(
         type = intentData.type,
         account = request.account,
         onAccept = { rememberType, scope ->
-            val result =
-                if (intentData.encryptedData?.result == "Could not decrypt the message" && (intentData.type == SignerType.DECRYPT_ZAP_EVENT)) {
-                    ""
-                } else {
-                    intentData.encryptedData?.result ?: ""
-                }
-            IntentUtils.sendResult(
-                context,
-                request.account,
-                request.reply(result),
-                IntentApproval(rememberType, decryptTypeScope = scope, autoApproved = remembered == true),
-                copyToClipboard,
-                onLoading,
-                onRemoveIntentData,
-            )
+            launchDeferredIntentAction(appScope, onLoading, "Could not process encryption request") {
+                val resolvedIntentData = encryptOrDecryptIfNeeded(request.account, intentData)
+                val result =
+                    if (resolvedIntentData.encryptedData?.result == "Could not decrypt the message" && (resolvedIntentData.type == SignerType.DECRYPT_ZAP_EVENT)) {
+                        ""
+                    } else {
+                        resolvedIntentData.encryptedData?.result ?: ""
+                    }
+                IntentUtils.sendResult(
+                    context,
+                    request.account,
+                    IntentReply(resolvedIntentData, request.packageName, result, result),
+                    IntentApproval(rememberType, decryptTypeScope = scope, autoApproved = remembered == true),
+                    copyToClipboard,
+                    onLoading,
+                    onRemoveIntentData,
+                )
+            }
         },
         onReject = { rememberType, scope ->
             IntentUtils.sendRejection(
@@ -369,6 +370,7 @@ private fun RelayAuthRequest(
 ) {
     val context = LocalContext.current
     val copyToClipboard = rememberResultCopier()
+    val appScope = LocalAppScope.current
     val settingsStore = LocalSettingsStore.current
     val intentData = request.intentData
     val event = intentData.event!!
@@ -386,15 +388,18 @@ private fun RelayAuthRequest(
         onAccept = { rememberType, scope ->
             if (refuseCrossAccount(context, request)) return@BunkerRelayAuthScreen
             val (relayPermission, relayRemember) = relayGrant(scope, relayUrl, rememberType)
-            IntentUtils.sendResult(
-                context,
-                request.account,
-                request.reply(event.toJson(), event.sig),
-                IntentApproval(relayRemember, kind = event.kind, appName = request.approvalAppName, relay = relayPermission, autoApproved = remembered == true),
-                copyToClipboard,
-                onLoading,
-                onRemoveIntentData,
-            )
+            launchDeferredIntentAction(appScope, onLoading, "Could not sign the event") {
+                val signedEvent = signEventIfNeeded(request.account, event)
+                IntentUtils.sendResult(
+                    context,
+                    request.account,
+                    request.reply(signedEvent.toJson(), signedEvent.sig),
+                    IntentApproval(relayRemember, kind = signedEvent.kind, appName = request.approvalAppName, relay = relayPermission, autoApproved = remembered == true),
+                    copyToClipboard,
+                    onLoading,
+                    onRemoveIntentData,
+                )
+            }
         },
         onReject = { rememberType, scope ->
             val (relayPermission, relayRemember) = relayGrant(scope, relayUrl, rememberType)
@@ -434,15 +439,15 @@ private fun EventRequest(
         account = request.account,
         onAccept = { rememberType ->
             if (refuseCrossAccount(context, request)) return@EventData
-            onLoading(true)
-            appScope.launch(Dispatchers.Default) {
-                val eventJson = event.toJson()
-                val isAnonZap = event is ZapRequestEvent && event.tags.any { tag -> tag.any { t -> t == "anon" } }
+            launchDeferredIntentAction(appScope, onLoading, "Could not sign the event") {
+                val signedEvent = signEventIfNeeded(request.account, event)
+                val eventJson = signedEvent.toJson()
+                val isAnonZap = signedEvent.kind == ZapRequestEvent.KIND && signedEvent.tags.any { tag -> tag.any { t -> t == "anon" } }
                 IntentUtils.sendResult(
                     context,
                     request.account,
-                    request.reply(eventJson, if (isAnonZap) eventJson else event.sig),
-                    IntentApproval(rememberType, kind = event.kind, appName = request.approvalAppName, autoApproved = remembered == true),
+                    request.reply(eventJson, if (isAnonZap) eventJson else signedEvent.sig),
+                    IntentApproval(rememberType, kind = signedEvent.kind, appName = request.approvalAppName, autoApproved = remembered == true),
                     copyToClipboard,
                     onLoading,
                     onRemoveIntentData,
@@ -462,6 +467,27 @@ private fun EventRequest(
             )
         },
     )
+}
+
+private fun launchDeferredIntentAction(
+    appScope: CoroutineScope,
+    onLoading: (Boolean) -> Unit,
+    fallbackError: String,
+    action: suspend () -> Unit,
+) {
+    onLoading(true)
+    appScope.launch(Dispatchers.IO) {
+        try {
+            action()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            ToastManager.toast(
+                title = getStringBlocking(Res.string.warning),
+                message = e.message ?: fallbackError,
+            )
+            onLoading(false)
+        }
+    }
 }
 
 private fun refuseCrossAccount(context: Context, request: IntentRequest): Boolean {

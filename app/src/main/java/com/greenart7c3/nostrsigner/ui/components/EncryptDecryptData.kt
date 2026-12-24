@@ -225,7 +225,7 @@ private fun BunkerRequestTitle(
                 withStyle(style = SpanStyle(fontWeight = FontWeight.Bold)) {
                     append(appName)
                 }
-                if (!type.isEncrypt() && encryptedData is PrivateZapEncryptedDataKind) append(" ")
+                if (!type.isEncrypt() && (type == SignerType.DECRYPT_ZAP_EVENT || encryptedData is PrivateZapEncryptedDataKind)) append(" ")
                 append(prompt)
             },
             fontSize = 18.sp,
@@ -261,10 +261,10 @@ private fun encryptDecryptPrompt(
         else -> stringResource(Res.string.wants_to_encrypt_this_text_with, type.nipName())
     }
 } else {
-    when (encryptedData) {
-        is EventEncryptedDataKind -> stringResource(Res.string.wants_to_read_from_encrypted_content, eventKindLabel(encryptedData.event), type.nipName())
-        is TagArrayEncryptedDataKind -> stringResource(Res.string.wants_to_read_this_list_of_tags_from_encrypted_content, type.nipName())
-        is PrivateZapEncryptedDataKind -> stringResource(Res.string.wants_you_to, stringResource(Res.string.decrypt_zap_event))
+    when {
+        encryptedData is EventEncryptedDataKind -> stringResource(Res.string.wants_to_read_from_encrypted_content, eventKindLabel(encryptedData.event), type.nipName())
+        encryptedData is TagArrayEncryptedDataKind -> stringResource(Res.string.wants_to_read_this_list_of_tags_from_encrypted_content, type.nipName())
+        type == SignerType.DECRYPT_ZAP_EVENT || encryptedData is PrivateZapEncryptedDataKind -> stringResource(Res.string.wants_you_to, stringResource(Res.string.decrypt_zap_event))
         else -> stringResource(Res.string.wants_to_read_this_text_from_encrypted_content, type.nipName())
     }
 }

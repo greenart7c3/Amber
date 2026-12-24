@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import com.greenart7c3.nostrsigner.AmberLog
+import com.greenart7c3.nostrsigner.common.AmberJson
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.response_too_large_for_intent
@@ -15,19 +16,25 @@ import com.greenart7c3.nostrsigner.database.HistoryDao
 import com.greenart7c3.nostrsigner.database.HistoryEntity
 import com.greenart7c3.nostrsigner.database.PermissionWriteDao
 import com.greenart7c3.nostrsigner.database.relaxedApplicationDaos
+import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.models.AmberSettings
 import com.greenart7c3.nostrsigner.models.ClearTextEncryptedDataKind
 import com.greenart7c3.nostrsigner.models.CompressionType
 import com.greenart7c3.nostrsigner.models.IntentData
 import com.greenart7c3.nostrsigner.models.IntentResultType
+import com.greenart7c3.nostrsigner.models.Result
 import com.greenart7c3.nostrsigner.models.ReturnType
 import com.greenart7c3.nostrsigner.models.ThemeMode
+import com.greenart7c3.nostrsigner.service.AmberUtils
 import com.greenart7c3.nostrsigner.service.MAX_INLINE_INTENT_PARCEL_BYTES
 import com.greenart7c3.nostrsigner.service.MultiEventScreenIntents
+import com.greenart7c3.nostrsigner.service.RemoteBunkerException
 import com.greenart7c3.nostrsigner.service.newTestAccount
 import com.greenart7c3.nostrsigner.service.showResponseErrorDialog
 import com.greenart7c3.nostrsigner.ui.RememberType
 import com.vitorpamplona.quartz.nip01Core.core.Event
+import com.vitorpamplona.quartz.nip01Core.core.hexToByteArray
+import com.vitorpamplona.quartz.nip19Bech32.toNpub
 import com.vitorpamplona.quartz.utils.TimeUtils
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -184,5 +191,56 @@ class IntentMultiEventViewModelTest {
 
         onDismiss.captured.invoke()
         verify(exactly = 1) { activity.finishAndRemoveTask() }
+    }
+
+    @Test
+    fun `confirming batched proxy intents resolves remote sign and crypto and rejects failed items`() {
+        mockkObject(AmberLog, AmberUtils)
+        every { AmberLog.e(any(), any<String>(), any()) } returns Unit
+        val hex = "ab".repeat(32)
+        val proxyNpub = hex.hexToByteArray().toNpub()
+        val proxyAccount = mockk<Account>(relaxed = true)
+        every { proxyAccount.isProxy } returns true
+        every { proxyAccount.npub } returns proxyNpub
+        every { proxyAccount.hexKey } returns hex
+        every { proxyAccount.signPolicy } returns 2
+
+        val unsignedOk = Event("1".repeat(64), hex, 1_700_000_000L, 1, emptyArray(), "ok", "")
+        val signedOk = Event("1".repeat(64), hex, 1_700_000_000L, 1, emptyArray(), "ok", "aa".repeat(64))
+        val unsignedFail = Event("2".repeat(64), hex, 1_700_000_001L, 1, emptyArray(), "fail", "")
+        every { proxyAccount.signSync<Event>(1_700_000_000L, 1, any(), "ok") } returns signedOk
+        every { proxyAccount.signSync<Event>(1_700_000_001L, 1, any(), "fail") } throws RemoteBunkerException("offline")
+        coEvery { AmberUtils.encryptOrDecryptData("data-dec", SignerType.NIP44_DECRYPT, proxyAccount, "", null, "") } returns "decrypted-text"
+
+        var resultsJson: String? = null
+        every { anyConstructed<Intent>().putExtra("results", any<String>()) } answers {
+            resultsJson = secondArg()
+            self as Intent
+        }
+
+        val viewModel = IntentMultiEventViewModel(mockk<Context>(relaxed = true), settingsStore, accountRepository, scope, "com.example.app", proxyAccount)
+        val signOk = intent("ok", SignerType.SIGN_EVENT, event = unsignedOk)
+        val signFail = intent("fail", SignerType.SIGN_EVENT, event = unsignedFail)
+        val decryptOk = intent("dec", SignerType.NIP44_DECRYPT, result = null)
+        val batch = listOf(signOk, signFail, decryptOk)
+        viewModel.initChoices(batch)
+
+        viewModel.confirm(batch, activity, { _, _ -> }, {})
+
+        awaitTheActivityCloseThatEndsConfirming()
+        val decoded = AmberJson.decode<List<Result>>(resultsJson!!)
+        assertEquals(3, decoded.size)
+        assertEquals("aa".repeat(64), decoded[0].signature)
+        assertNull(decoded[0].rejected)
+        assertEquals(true, decoded[1].rejected)
+        assertNull(decoded[1].signature)
+        assertEquals("decrypted-text", decoded[2].result)
+        assertNull(decoded[2].rejected)
+
+        val history = slot<List<HistoryEntity>>()
+        coVerify { historyDao.addHistory(capture(history), proxyNpub) }
+        assertEquals(listOf(true, false, true), history.captured.map { it.accepted })
+        assertTrue(history.captured[0].content.contains("aa".repeat(64)))
+        assertEquals("decrypted-text", history.captured[2].content)
     }
 }

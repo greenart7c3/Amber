@@ -12,6 +12,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -19,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.capitalize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.eventPreview
@@ -79,7 +81,11 @@ fun IntentMultiEventHomeScreen(
     ),
 ) {
     val activity = LocalActivity.current
-    LaunchedEffect(intents) { viewModel.syncBatch(intents) }
+    LaunchedEffect(intents) {
+        viewModel.syncBatch(intents)
+        viewModel.checkCertificateStatus(intents)
+    }
+    val certificateMismatch by viewModel.certificateMismatch.collectAsStateWithLifecycle()
     val appInfo = packageName?.let { rememberAppDisplayInfo(it) }
     val batchAccounts = rememberBatchAccounts(intents.map { it.currentAccount }, accountParam)
     val authWhitelist = LocalSettingsStore.current.settings.authWhitelist
@@ -95,6 +101,11 @@ fun IntentMultiEventHomeScreen(
             onDenyAll = { viewModel.setGroupApproved(intents, false) },
             modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
         )
+        if (certificateMismatch) {
+            CertificateMismatchWarningCard(
+                modifier = Modifier.padding(vertical = 6.dp),
+            )
+        }
 
         IntentRequestGroups(
             intents = intents,

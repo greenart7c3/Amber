@@ -9,6 +9,9 @@ interface PermissionLookupDao {
     @Query("SELECT signPolicy FROM application WHERE `key` = :key")
     fun getSignPolicy(key: String): Int?
 
+    @Query("SELECT signingCertHash FROM application WHERE `key` = :key LIMIT 1")
+    fun getSigningCertHash(key: String): String?
+
     @Query("SELECT deleteAfter FROM application WHERE `key` = :key LIMIT 1")
     fun getDeleteAfter(key: String): Long?
 

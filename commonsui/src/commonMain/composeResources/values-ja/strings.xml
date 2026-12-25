@@ -1350,4 +1350,5 @@ Android 向け Nostr アプリをすべて見つけるには</string>
     <string name="backup_check_relays_hint">このバックアップファイルに埋め込みアプリは見つかりませんでした。別のデバイスでアプリをリレーにバックアップしている場合は、今すぐ復元できます。</string>
     <string name="backup_restoring">復元中…</string>
     <string name="backup_checking_relays">リレーでアプリのバックアップを確認中…</string>
+    <string name="signing_certificate_changed_warning">このアプリの署名証明書が変更されました。承認すると、以前に保存された権限は削除されます。</string>
 </resources>

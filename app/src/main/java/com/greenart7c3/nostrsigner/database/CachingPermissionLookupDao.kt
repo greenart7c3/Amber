@@ -16,29 +16,44 @@ class CachingPermissionLookupDao(
         return cache.signPolicy(key) { delegate.getSignPolicy(key) }
     }
 
+    override fun getSigningCertHash(key: String): String? {
+        if (isExpired(key)) return null
+        return cache.signingCertHash(key) { delegate.getSigningCertHash(key) }
+    }
+
     override fun getPermission(key: String, type: String, kind: Int?): ApplicationPermissionsEntity? {
         if (isExpired(key)) return null
-        return cache.permission(key, type, kind) { delegate.getPermission(key, type, kind) }
+        return cache.permission(ApplicationDaoCache.Method.PERM_KIND, key, type, kind = kind) {
+            delegate.getPermission(key, type, kind)
+        }
     }
 
     override fun getPermission(key: String, type: String): ApplicationPermissionsEntity? {
         if (isExpired(key)) return null
-        return cache.permission(key, type) { delegate.getPermission(key, type) }
+        return cache.permission(ApplicationDaoCache.Method.PERM, key, type) {
+            delegate.getPermission(key, type)
+        }
     }
 
     override fun getPermissionAllKinds(key: String, type: String): ApplicationPermissionsEntity? {
         if (isExpired(key)) return null
-        return cache.permissionAllKinds(key, type) { delegate.getPermissionAllKinds(key, type) }
+        return cache.permission(ApplicationDaoCache.Method.PERM_ALL_KINDS, key, type) {
+            delegate.getPermissionAllKinds(key, type)
+        }
     }
 
     override fun getPermissionForRelay(key: String, type: String, kind: Int, relay: String): ApplicationPermissionsEntity? {
         if (isExpired(key)) return null
-        return cache.permissionForRelay(key, type, kind, relay) { delegate.getPermissionForRelay(key, type, kind, relay) }
+        return cache.permission(ApplicationDaoCache.Method.PERM_RELAY, key, type, kind = kind, relay = relay) {
+            delegate.getPermissionForRelay(key, type, kind, relay)
+        }
     }
 
     override fun getWildcardRelayPermission(key: String, type: String, kind: Int): ApplicationPermissionsEntity? {
         if (isExpired(key)) return null
-        return cache.wildcardRelayPermission(key, type, kind) { delegate.getWildcardRelayPermission(key, type, kind) }
+        return cache.permission(ApplicationDaoCache.Method.PERM_WILDCARD, key, type, kind = kind) {
+            delegate.getWildcardRelayPermission(key, type, kind)
+        }
     }
 
     override fun getDeleteAfter(key: String): Long? = cache.deleteAfter(key) { delegate.getDeleteAfter(key) }

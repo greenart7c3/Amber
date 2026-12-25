@@ -46,6 +46,7 @@ data class ApplicationEntity(
     val lastUsed: Long,
     val localKey: String = "",
     val notifyOnAutoSign: Boolean = true,
+    val signingCertHash: String = "",
 ) {
     val localPubKey: String get() = if (localKey.isNotEmpty()) localPubKeyFromPrivKey(localKey) else ""
 

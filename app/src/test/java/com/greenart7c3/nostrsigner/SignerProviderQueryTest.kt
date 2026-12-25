@@ -11,6 +11,7 @@ import com.greenart7c3.nostrsigner.database.ApplicationWithPermissions
 import com.greenart7c3.nostrsigner.database.HistoryDao
 import com.greenart7c3.nostrsigner.database.HistoryDatabase
 import com.greenart7c3.nostrsigner.database.PermissionLookupDao
+import com.greenart7c3.nostrsigner.database.PermissionMaintenanceDao
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.models.AmberSettings
 import com.greenart7c3.nostrsigner.service.AmberUtils
@@ -47,6 +48,7 @@ class SignerProviderQueryTest {
     private val context = mockk<Context>(relaxed = true)
     private lateinit var amber: Amber
     private lateinit var dao: PermissionLookupDao
+    private lateinit var maintenanceDao: PermissionMaintenanceDao
     private lateinit var appDao: ApplicationDao
     private lateinit var historyDao: HistoryDao
     private lateinit var account: Account
@@ -83,18 +85,21 @@ class SignerProviderQueryTest {
         every { context.filesDir } returns File(System.getProperty("java.io.tmpdir") ?: "/tmp")
         every { AmberLog.d(any(), any<String>()) } returns Unit
         every { AmberLog.d(any(), any(), any()) } returns Unit
+        every { AmberLog.w(any(), any<String>()) } returns Unit
 
         historyDao = mockk<HistoryDao>(relaxed = true)
         val historyDatabase = mockk<HistoryDatabase>()
         every { historyDatabase.dao() } returns historyDao
 
         dao = mockk()
+        every { dao.getSigningCertHash(any()) } returns null
+        maintenanceDao = mockk(relaxed = true)
         appDao = mockk(relaxed = true)
         amber = mockk()
         every { amber.settings } returns AmberSettings()
         every { amber.applicationIOScope } returns CoroutineScope(Dispatchers.Unconfined)
         every { amber.accountDatabases.getHistoryDatabase(any()) } returns historyDatabase
-        every { amber.accountDatabases.daos(any()) } returns ApplicationDaos(appDao, mockk(), mockk(), dao, mockk(), mockk())
+        every { amber.accountDatabases.daos(any()) } returns ApplicationDaos(appDao, mockk(), mockk(), dao, mockk(), maintenanceDao)
 
         account = mockk()
         every { account.npub } returns NPUB

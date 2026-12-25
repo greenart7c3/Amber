@@ -71,6 +71,7 @@ fun Nip44v3ApprovalData(
     modifier: Modifier = Modifier,
     defaultScope: DecryptTypeScope = DecryptTypeScope.SPECIFIC,
     iconUrl: String = "",
+    certificateMismatch: Boolean = false,
 ) {
     val type = prompt.type
     val kind = prompt.kind
@@ -84,6 +85,11 @@ fun Nip44v3ApprovalData(
     val displayContent = truncateForPreview(encryptedData.nip44v3Plaintext())
 
     Column(modifier) {
+        if (certificateMismatch) {
+            CertificateMismatchWarningCard(
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+        }
         Nip44v3RequestHeader(
             isBunker = isBunker,
             appName = appName,

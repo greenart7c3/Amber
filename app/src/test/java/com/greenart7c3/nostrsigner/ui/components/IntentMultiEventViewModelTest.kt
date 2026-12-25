@@ -5,12 +5,16 @@ import android.content.Context
 import android.content.Intent
 import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.common.AmberJson
+import com.greenart7c3.nostrsigner.common.SIGN_POLICY_FULLY_TRUST
+import com.greenart7c3.nostrsigner.common.SIGN_POLICY_MANUAL
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.response_too_large_for_intent
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.database.ApplicationDao
+import com.greenart7c3.nostrsigner.database.ApplicationEntity
+import com.greenart7c3.nostrsigner.database.ApplicationPermissionsEntity
 import com.greenart7c3.nostrsigner.database.ApplicationWithPermissions
 import com.greenart7c3.nostrsigner.database.HistoryDao
 import com.greenart7c3.nostrsigner.database.HistoryEntity
@@ -26,6 +30,8 @@ import com.greenart7c3.nostrsigner.models.Result
 import com.greenart7c3.nostrsigner.models.ReturnType
 import com.greenart7c3.nostrsigner.models.ThemeMode
 import com.greenart7c3.nostrsigner.service.AmberUtils
+import com.greenart7c3.nostrsigner.service.CallerCertResolver
+import com.greenart7c3.nostrsigner.service.InstalledSigners
 import com.greenart7c3.nostrsigner.service.MAX_INLINE_INTENT_PARCEL_BYTES
 import com.greenart7c3.nostrsigner.service.MultiEventScreenIntents
 import com.greenart7c3.nostrsigner.service.RemoteBunkerException
@@ -301,5 +307,85 @@ class IntentMultiEventViewModelTest {
         awaitTheActivityCloseThatEndsConfirming()
         val decoded = AmberJson.decode<List<Result>>(resultsJson!!)
         assertEquals(listOf("plain-1", "plain-2"), decoded.map { it.result })
+    }
+
+    @Test
+    fun `approving a batch after certificate mismatch clears old grants resets signPolicy and re-pins`() {
+        val certA = "aa".repeat(32)
+        val certB = "bb".repeat(32)
+        val existing = ApplicationWithPermissions(
+            application = ApplicationEntity.empty().copy(
+                key = "com.example.app",
+                pubKey = account.hexKey,
+                signPolicy = SIGN_POLICY_FULLY_TRUST,
+                signingCertHash = certA,
+            ),
+            permissions = mutableListOf(
+                ApplicationPermissionsEntity(1, "com.example.app", "SIGN_EVENT", 1, true, 4, Long.MAX_VALUE / 1000, 0L),
+            ),
+        )
+        coEvery { dao.getByKey("com.example.app") } returns existing
+        val resolver = object : CallerCertResolver {
+            override fun resolveInstalledSigners(context: Context, packageName: String) = InstalledSigners(setOf(certB))
+        }
+        val viewModel = IntentMultiEventViewModel(
+            mockk<Context>(relaxed = true),
+            settingsStore,
+            accountRepository,
+            scope,
+            "com.example.app",
+            account,
+            callerCertResolver = resolver,
+        )
+        val item = intent("1", SignerType.NIP44_DECRYPT, result = "plain")
+        viewModel.syncBatch(listOf(item))
+        viewModel.checkCertificateStatus(listOf(item))
+
+        val saved = slot<ApplicationWithPermissions>()
+        viewModel.confirm(listOf(item), activity, { _, _ -> }, {})
+
+        awaitTheActivityCloseThatEndsConfirming()
+        coVerify(exactly = 1) { permissionWriteDao.insertApplicationWithPermissions(capture(saved)) }
+        assertEquals(certB, saved.captured.application.signingCertHash)
+        assertEquals(SIGN_POLICY_MANUAL, saved.captured.application.signPolicy)
+        assertTrue(saved.captured.permissions.isEmpty())
+    }
+
+    @Test
+    fun `denying all items in a batch after certificate mismatch preserves original pin and grants`() {
+        val certA = "aa".repeat(32)
+        val certB = "bb".repeat(32)
+        val existing = ApplicationWithPermissions(
+            application = ApplicationEntity.empty().copy(
+                key = "com.example.app",
+                pubKey = account.hexKey,
+                signPolicy = SIGN_POLICY_FULLY_TRUST,
+                signingCertHash = certA,
+            ),
+            permissions = mutableListOf(
+                ApplicationPermissionsEntity(1, "com.example.app", "SIGN_EVENT", 1, true, 4, Long.MAX_VALUE / 1000, 0L),
+            ),
+        )
+        coEvery { dao.getByKey("com.example.app") } returns existing
+        val resolver = object : CallerCertResolver {
+            override fun resolveInstalledSigners(context: Context, packageName: String) = InstalledSigners(setOf(certB))
+        }
+        val viewModel = IntentMultiEventViewModel(
+            mockk<Context>(relaxed = true),
+            settingsStore,
+            accountRepository,
+            scope,
+            "com.example.app",
+            account,
+            callerCertResolver = resolver,
+        )
+        val item = intent("1", SignerType.NIP44_DECRYPT, result = "plain")
+        viewModel.syncBatch(listOf(item))
+        viewModel.setItemApproved(item, false)
+
+        viewModel.confirm(listOf(item), activity, { _, _ -> }, {})
+
+        awaitTheActivityCloseThatEndsConfirming()
+        coVerify(exactly = 0) { permissionWriteDao.insertApplicationWithPermissions(any()) }
     }
 }

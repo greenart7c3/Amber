@@ -1327,4 +1327,5 @@ Yapabilecekleriniz:
     <string name="backup_check_relays_hint">Bu yedek dosyasında gömülü uygulama bulunamadı. Uygulamalarınızı başka bir cihazda rölelere yedeklediyseniz şimdi geri yükleyebilirsiniz.</string>
     <string name="backup_restoring">Geri yükleniyor…</string>
     <string name="backup_checking_relays">Uygulama yedeği için röleler kontrol ediliyor…</string>
+    <string name="signing_certificate_changed_warning">Bu uygulamanın imzalama sertifikası değişti. Onaylarsanız daha önce kaydedilen izinler temizlenecektir.</string>
 </resources>

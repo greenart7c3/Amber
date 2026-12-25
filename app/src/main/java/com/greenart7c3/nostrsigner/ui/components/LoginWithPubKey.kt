@@ -78,6 +78,8 @@ fun LoginWithPubKey(
     onAccept: (List<Permission>?, Int, Boolean?, RememberType, Account) -> Unit,
     onReject: (RememberType) -> Unit,
     modifier: Modifier = Modifier,
+    certificateMismatch: Boolean = false,
+    onAccountChange: (Account) -> Unit = {},
 ) {
     val localPermissions = rememberLocalPermissions(permissions)
 
@@ -96,9 +98,13 @@ fun LoginWithPubKey(
     Column(modifier) {
         LoginContent(
             packageName = packageName,
+            certificateMismatch = certificateMismatch,
             accounts = accounts,
             selectedAccountIndex = selectedAccountIndex,
-            onSelectAccount = { selectedAccountIndex = it },
+            onSelectAccount = {
+                selectedAccountIndex = it
+                onAccountChange(accounts[it])
+            },
             scaffoldPadding = scaffoldPadding,
             horizontalPadding = horizontalPadding,
             modifier = Modifier.weight(1f),
@@ -153,6 +159,7 @@ private fun rememberLoginAccounts(account: Account): SnapshotStateList<Account> 
 @Composable
 private fun LoginContent(
     packageName: String?,
+    certificateMismatch: Boolean,
     accounts: List<Account>,
     selectedAccountIndex: Int,
     onSelectAccount: (Int) -> Unit,
@@ -172,6 +179,11 @@ private fun LoginContent(
     ) {
         packageName?.let {
             RequestingApp(packageName)
+        }
+        if (certificateMismatch) {
+            CertificateMismatchWarningCard(
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
         }
 
         SectionLabel(stringResource(Res.string.account))

@@ -31,6 +31,7 @@ object ProxyIntentHandler {
     private lateinit var accountRepository: AccountRepository
     private lateinit var appScope: CoroutineScope
     private lateinit var mainActivity: () -> Activity?
+    internal var certResolver: CallerCertResolver = CallerCertVerifier
 
     fun install(
         settings: SettingsStore,
@@ -57,15 +58,35 @@ object ProxyIntentHandler {
             deliverProxyRejection(intentData)
             return true
         }
+        val certPin = verifyProxyCallerCert(context, proxyAccount, packageName)
+        return if (certPin == null) {
+            handleUnverifiedProxyCert(intentData)
+        } else {
+            forwardVerifiedProxyRequest(context, proxyAccount, intentData, packageName, certPin)
+        }
+    }
+
+    private fun handleUnverifiedProxyCert(intentData: IntentData): Boolean {
+        if (intentData.type != SignerType.PING) return false
+        deliverProxyRejection(intentData)
+        return true
+    }
+
+    private suspend fun forwardVerifiedProxyRequest(
+        context: Context,
+        proxyAccount: Account,
+        intentData: IntentData,
+        packageName: String,
+        certPin: String,
+    ): Boolean {
         if (isBlockedByAuthWhitelist(intentData.event, settingsStore.settings.authWhitelist)) {
             recordRejectedHistory(proxyAccount, packageName, intentData)
             deliverProxyRejection(intentData)
             return true
         }
-
         return try {
             val result = executeProxyRequest(proxyAccount, intentData) ?: return false
-            registerProxyApp(context, proxyAccount, packageName, intentData)
+            registerProxyApp(context, proxyAccount, packageName, intentData, certPin)
             deliverProxyResult(packageName, proxyAccount, intentData, result.first, result.second)
             true
         } catch (e: Exception) {
@@ -73,6 +94,28 @@ object ProxyIntentHandler {
             logProxyError(proxyAccount, packageName, e)
             deliverProxyRejection(intentData)
             true
+        }
+    }
+
+    private suspend fun verifyProxyCallerCert(
+        context: Context,
+        account: Account,
+        packageName: String,
+    ): String? {
+        val storedPin = accountRepository.daos(account.npub).applicationDao.getByKey(packageName)?.application?.signingCertHash
+        val installed = certResolver.resolveInstalledSigners(context, packageName)
+        return when (val result = CallerCertVerifier.verifyPin(storedPin, installed)) {
+            CertVerificationResult.NotPinned -> installed?.canonicalPin.orEmpty()
+            CertVerificationResult.Match -> storedPin.orEmpty()
+            is CertVerificationResult.Unpinned -> result.newPin
+            is CertVerificationResult.Rotated -> result.newPin
+            CertVerificationResult.Mismatch, CertVerificationResult.Unverifiable -> {
+                AmberLog.w(
+                    Amber.TAG,
+                    "Blocking proxy intent passthrough for $packageName due to signing certificate ${result::class.simpleName}",
+                )
+                null
+            }
         }
     }
 
@@ -140,11 +183,22 @@ object ProxyIntentHandler {
         account: Account,
         packageName: String,
         intentData: IntentData,
+        certPin: String,
     ) {
         val daos = accountRepository.daos(account.npub)
-        val application = daos.applicationDao.getByKey(packageName) ?: newProxyApplication(context, account, packageName)
-        application.application.isConnected = true
-        application.application.signPolicy = ACCEPT_ALL_SIGN_POLICY
+        val existing = daos.applicationDao.getByKey(packageName)
+        val application = if (existing == null) {
+            newProxyApplication(context, account, packageName, certPin)
+        } else {
+            val effectivePin = certPin.ifEmpty { existing.application.signingCertHash }
+            existing.copy(
+                application = existing.application.copy(
+                    isConnected = true,
+                    signPolicy = ACCEPT_ALL_SIGN_POLICY,
+                    signingCertHash = effectivePin,
+                ),
+            )
+        }
         if (application.permissions.none { it.type == intentData.type.toString() && it.kind == null }) {
             application.permissions.add(
                 ApplicationPermissionsEntity(
@@ -167,6 +221,7 @@ object ProxyIntentHandler {
         context: Context,
         account: Account,
         packageName: String,
+        certPin: String,
     ): ApplicationWithPermissions {
         val localAppName = runCatching {
             val info = context.packageManager.getApplicationInfo(packageName, 0)
@@ -188,6 +243,7 @@ object ProxyIntentHandler {
                 closeApplication = true,
                 deleteAfter = 0L,
                 lastUsed = TimeUtils.now(),
+                signingCertHash = certPin,
             ),
             permissions = mutableListOf(),
         )

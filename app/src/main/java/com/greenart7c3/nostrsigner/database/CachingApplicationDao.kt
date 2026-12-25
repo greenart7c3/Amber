@@ -147,7 +147,7 @@ internal class ApplicationByKeyCache {
 }
 
 class ApplicationDaoCache {
-    private enum class Method { SIGN_POLICY, DELETE_AFTER, PERM, PERM_KIND, PERM_ALL_KINDS, PERM_RELAY, PERM_WILDCARD }
+    internal enum class Method { SIGN_POLICY, SIGNING_CERT_HASH, DELETE_AFTER, PERM, PERM_KIND, PERM_ALL_KINDS, PERM_RELAY, PERM_WILDCARD }
 
     private data class Key(
         val method: Method,
@@ -159,6 +159,7 @@ class ApplicationDaoCache {
 
     private data class Value(
         val signPolicy: Int? = null,
+        val signingCertHash: String? = null,
         val permission: ApplicationPermissionsEntity? = null,
         val deleteAfter: Long? = null,
     )
@@ -173,19 +174,18 @@ class ApplicationDaoCache {
 
     internal fun signPolicy(key: String, load: () -> Int?): Int? = cached(Key(Method.SIGN_POLICY, key, null, null, null), Value::signPolicy, { Value(signPolicy = it) }, load)
 
+    internal fun signingCertHash(key: String, load: () -> String?): String? = cached(Key(Method.SIGNING_CERT_HASH, key, null, null, null), Value::signingCertHash, { Value(signingCertHash = it) }, load)
+
     internal fun deleteAfter(key: String, load: () -> Long?): Long? = cached(Key(Method.DELETE_AFTER, key, null, null, null), Value::deleteAfter, { Value(deleteAfter = it) }, load)
 
-    internal fun permission(key: String, type: String, kind: Int?, load: () -> ApplicationPermissionsEntity?): ApplicationPermissionsEntity? = cachedPermission(Key(Method.PERM_KIND, key, type, kind, null), load)
-
-    internal fun permission(key: String, type: String, load: () -> ApplicationPermissionsEntity?): ApplicationPermissionsEntity? = cachedPermission(Key(Method.PERM, key, type, null, null), load)
-
-    internal fun permissionAllKinds(key: String, type: String, load: () -> ApplicationPermissionsEntity?): ApplicationPermissionsEntity? = cachedPermission(Key(Method.PERM_ALL_KINDS, key, type, null, null), load)
-
-    internal fun permissionForRelay(key: String, type: String, kind: Int, relay: String, load: () -> ApplicationPermissionsEntity?): ApplicationPermissionsEntity? = cachedPermission(Key(Method.PERM_RELAY, key, type, kind, relay), load)
-
-    internal fun wildcardRelayPermission(key: String, type: String, kind: Int, load: () -> ApplicationPermissionsEntity?): ApplicationPermissionsEntity? = cachedPermission(Key(Method.PERM_WILDCARD, key, type, kind, null), load)
-
-    private fun cachedPermission(key: Key, load: () -> ApplicationPermissionsEntity?): ApplicationPermissionsEntity? = cached(key, Value::permission, { Value(permission = it) }, load)
+    internal fun permission(
+        method: Method,
+        key: String,
+        type: String,
+        kind: Int? = null,
+        relay: String? = null,
+        load: () -> ApplicationPermissionsEntity?,
+    ): ApplicationPermissionsEntity? = cached(Key(method, key, type, kind, relay), Value::permission, { Value(permission = it) }, load)
 
     private fun <T> cached(key: Key, extract: (Value) -> T, wrap: (T) -> Value, load: () -> T): T {
         val readGeneration = synchronized(cache) { cacheGeneration }

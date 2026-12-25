@@ -1329,4 +1329,5 @@
     <string name="backup_check_relays_hint">В этом файле резервной копии нет встроенных приложений. Если вы сохраняли приложения на релеях с другого устройства, их можно восстановить сейчас.</string>
     <string name="backup_restoring">Восстановление…</string>
     <string name="backup_checking_relays">Поиск резервной копии приложений на релеях…</string>
+    <string name="signing_certificate_changed_warning">Сертификат подписи этого приложения изменился. Ранее сохранённые разрешения будут удалены, если вы подтвердите запрос.</string>
 </resources>

@@ -4,6 +4,7 @@ import com.greenart7c3.nostrsigner.Amber
 import com.greenart7c3.nostrsigner.common.backup.BackupApplication
 import com.greenart7c3.nostrsigner.common.backup.BackupPayload
 import com.greenart7c3.nostrsigner.database.ApplicationWithPermissions
+import com.greenart7c3.nostrsigner.database.PermissionLookupDao
 import com.greenart7c3.nostrsigner.database.PermissionWriteDao
 import com.greenart7c3.nostrsigner.database.relaxedApplicationDaos
 import com.vitorpamplona.quartz.utils.TimeUtils
@@ -21,10 +22,15 @@ class ApplicationBackupRestoreTest {
     private val amber = mockk<Amber>(relaxed = true)
 
     private val dao = mockk<PermissionWriteDao>(relaxed = true)
+    private val lookupDao = mockk<PermissionLookupDao>(relaxed = true)
 
     @Before
     fun setUp() {
-        every { amber.accountDatabases.daos(any()) } returns relaxedApplicationDaos(permissionWriteDao = dao)
+        every { lookupDao.getSigningCertHash(any()) } returns null
+        every { amber.accountDatabases.daos(any()) } returns relaxedApplicationDaos(
+            permissionLookupDao = lookupDao,
+            permissionWriteDao = dao,
+        )
     }
 
     private fun app(key: String, deleteAfter: Long = 0) = BackupApplication(
@@ -65,5 +71,22 @@ class ApplicationBackupRestoreTest {
 
         assertEquals(RestoreResult.Success(2, 0), result)
         assertEquals(listOf("pending", "forever"), written.map { it.application.key })
+    }
+
+    @Test
+    fun `restoreFromPayload preserves existing local signingCertHash and leaves new apps empty for TOFU`() = runBlocking {
+        val existingPin = "aa".repeat(32)
+        every { lookupDao.getSigningCertHash("com.existing.app") } returns existingPin
+        val payload = BackupPayload(
+            applications = listOf(app("com.existing.app"), app("com.new.app")),
+        )
+        val written = mutableListOf<ApplicationWithPermissions>()
+        coEvery { dao.insertApplicationWithPermissions(capture(written)) } returns Unit
+
+        val result = ApplicationBackupRestore.restoreFromPayload("npub1test", payload, amber.accountDatabases, amber.relayClient)
+
+        assertEquals(RestoreResult.Success(2, 0), result)
+        assertEquals(existingPin, written[0].application.signingCertHash)
+        assertEquals("", written[1].application.signingCertHash)
     }
 }

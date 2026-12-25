@@ -1328,4 +1328,5 @@ Ce que vous pouvez faire :
     <string name="backup_check_relays_hint">Aucune application intégrée n'a été trouvée dans ce fichier de sauvegarde. Si vous avez sauvegardé vos applications sur des relais depuis un autre appareil, vous pouvez les restaurer maintenant.</string>
     <string name="backup_restoring">Restauration…</string>
     <string name="backup_checking_relays">Recherche d'une sauvegarde d'applications sur les relais…</string>
+    <string name="signing_certificate_changed_warning">Le certificat de signature de cette application a changé. Les autorisations précédemment enregistrées seront effacées si vous approuvez.</string>
 </resources>

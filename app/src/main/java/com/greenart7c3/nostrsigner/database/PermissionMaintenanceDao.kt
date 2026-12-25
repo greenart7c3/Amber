@@ -33,4 +33,8 @@ interface PermissionMaintenanceDao {
     @Query("UPDATE application SET signPolicy = :signPolicy WHERE `key` = :key")
     @Transaction
     suspend fun updateSignPolicy(key: String, signPolicy: Int)
+
+    @Query("UPDATE application SET signingCertHash = :signingCertHash WHERE `key` = :key")
+    @Transaction
+    fun updateSigningCertHash(key: String, signingCertHash: String)
 }

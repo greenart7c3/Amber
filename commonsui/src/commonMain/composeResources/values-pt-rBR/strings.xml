@@ -1328,4 +1328,5 @@ O que você pode fazer:
     <string name="backup_check_relays_hint">Nenhum aplicativo embutido foi encontrado neste arquivo de backup. Se você fez backup dos aplicativos em relays em outro dispositivo, pode restaurá-los agora.</string>
     <string name="backup_restoring">Restaurando…</string>
     <string name="backup_checking_relays">Verificando relays em busca de backup de aplicativos…</string>
+    <string name="signing_certificate_changed_warning">O certificado de assinatura deste aplicativo mudou. As permissões salvas anteriormente serão removidas se você aprovar.</string>
 </resources>

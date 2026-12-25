@@ -209,13 +209,19 @@ val MIGRATION_20_21 = object : Migration(20, 21) {
     }
 }
 
+val MIGRATION_21_22 = object : Migration(21, 22) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `application` ADD COLUMN `signingCertHash` TEXT NOT NULL DEFAULT ''")
+    }
+}
+
 @Database(
     entities = [
         ApplicationEntity::class,
         ApplicationPermissionsEntity::class,
         BunkerEventEntity::class,
     ],
-    version = 21,
+    version = 22,
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -268,6 +274,7 @@ abstract class AppDatabase : RoomDatabase() {
                     .addMigrations(MIGRATION_18_19)
                     .addMigrations(MIGRATION_19_20)
                     .addMigrations(MIGRATION_20_21)
+                    .addMigrations(MIGRATION_21_22)
                     .build()
 
             instance

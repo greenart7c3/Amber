@@ -1327,4 +1327,5 @@ Was du tun kannst:
     <string name="backup_check_relays_hint">In dieser Backup-Datei wurden keine eingebetteten Anwendungen gefunden. Wenn du deine Apps auf einem anderen Gerät auf Relays gesichert hast, kannst du sie jetzt wiederherstellen.</string>
     <string name="backup_restoring">Wird wiederhergestellt…</string>
     <string name="backup_checking_relays">Relays werden nach Anwendungs-Backup durchsucht…</string>
+    <string name="signing_certificate_changed_warning">Das Signaturzertifikat dieser App hat sich geändert. Zuvor gespeicherte Berechtigungen werden gelöscht, wenn du zustimmst.</string>
 </resources>

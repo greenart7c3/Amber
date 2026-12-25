@@ -1344,4 +1344,5 @@ What you can do:
     <string name="backup_check_relays_hint">No embedded applications were found in this backup file. If you backed up your apps to relays on another device, you can restore them now.</string>
     <string name="backup_restoring">Restoring…</string>
     <string name="backup_checking_relays">Checking relays for application backup…</string>
+    <string name="signing_certificate_changed_warning">This app's signing certificate has changed. Previously saved permissions will be cleared if you approve.</string>
 </resources>

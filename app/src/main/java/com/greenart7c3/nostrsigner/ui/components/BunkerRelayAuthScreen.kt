@@ -53,6 +53,7 @@ fun BunkerRelayAuthScreen(
     onReject: (RememberType, RelayAuthScope) -> Unit,
     modifier: Modifier = Modifier,
     iconUrl: String = "",
+    certificateMismatch: Boolean = false,
 ) {
     var rememberType by remember { mutableStateOf(RememberType.NEVER) }
     var scope by remember { mutableStateOf(defaultScope) }
@@ -73,6 +74,11 @@ fun BunkerRelayAuthScreen(
         modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (certificateMismatch) {
+            CertificateMismatchWarningCard(
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+        }
         RelayAuthRequestHeader(
             appName = appName,
             relayUrl = relayUrl,

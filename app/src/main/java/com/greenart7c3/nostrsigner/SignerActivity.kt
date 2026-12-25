@@ -38,6 +38,8 @@ import com.greenart7c3.nostrsigner.commonsui.rate_limit_too_many_requests
 import com.greenart7c3.nostrsigner.commonsui.rate_limit_unknown_app
 import com.greenart7c3.nostrsigner.okhttp.HttpClientManager
 import com.greenart7c3.nostrsigner.service.BunkerRequestUtils
+import com.greenart7c3.nostrsigner.service.CallerCertVerifier
+import com.greenart7c3.nostrsigner.service.CertVerificationResult
 import com.greenart7c3.nostrsigner.service.IntentRateLimitInspector
 import com.greenart7c3.nostrsigner.service.IntentUtils
 import com.greenart7c3.nostrsigner.service.isWebIntent
@@ -51,7 +53,10 @@ import com.greenart7c3.nostrsigner.ui.NavHostControllerWrapper
 import com.greenart7c3.nostrsigner.ui.appDependencies
 import com.greenart7c3.nostrsigner.ui.components.rememberFullyExpandedSheetState
 import com.greenart7c3.nostrsigner.ui.theme.NostrSignerTheme
+import java.util.concurrent.CompletableFuture
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 
 @OptIn(ExperimentalMaterial3Api::class)
 class SignerActivity : AppCompatActivity() {
@@ -235,7 +240,20 @@ class SignerActivity : AppCompatActivity() {
         val userFromIntent = intent.safeStringExtra("current_user")
         val npub = mainViewModel.getAccount(userFromIntent) ?: return false
         val account = AccountStorage.loadSync(applicationContext, npub) ?: return false
-        return account.isProxy
+        if (!account.isProxy) return false
+        return isProxyCallerCertAllowed(npub, callingPackage)
+    }
+
+    private fun isProxyCallerCertAllowed(npub: String, callingPackage: String): Boolean {
+        val storedPin = CompletableFuture.supplyAsync(
+            { amber.accountDatabases.daos(npub).permissionLookupDao.getSigningCertHash(callingPackage) },
+            Dispatchers.IO.asExecutor(),
+        ).get() ?: return true
+        val installed = CallerCertVerifier.resolveInstalledSigners(applicationContext, callingPackage)
+        return when (CallerCertVerifier.verifyPin(storedPin, installed)) {
+            CertVerificationResult.Mismatch, CertVerificationResult.Unverifiable -> false
+            else -> true
+        }
     }
 
     override fun onDestroy() {

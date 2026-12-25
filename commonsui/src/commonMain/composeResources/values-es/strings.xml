@@ -1328,4 +1328,5 @@ Qué puedes hacer:
     <string name="backup_check_relays_hint">No se encontraron aplicaciones incrustadas en este archivo de copia de seguridad. Si respaldaste tus aplicaciones en relays desde otro dispositivo, puedes restaurarlas ahora.</string>
     <string name="backup_restoring">Restaurando…</string>
     <string name="backup_checking_relays">Buscando copia de seguridad de aplicaciones en relays…</string>
+    <string name="signing_certificate_changed_warning">El certificado de firma de esta aplicación ha cambiado. Los permisos guardados anteriormente se borrarán si apruebas.</string>
 </resources>

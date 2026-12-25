@@ -277,6 +277,30 @@ class ApplicationEntityCryptoTest {
         context.deleteDatabase(dbName)
     }
 
+    @Test
+    fun migration_21_22_addsEmptySigningCertHash() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(dbName)
+
+        val v21 = migrationHelper.createDatabase(dbName, 21)
+        v21.execSQL(
+            "INSERT INTO application " +
+                "(`key`, name, relays, url, icon, description, pubKey, isConnected, " +
+                "secret, useSecret, signPolicy, closeApplication, deleteAfter, lastUsed, localKey, notifyOnAutoSign) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            arrayOf<Any>("com.example.app", "Example", "", "", "", "", pubKey, 1, "", 0, 1, 1, 0L, 0L, "", 1),
+        )
+        v21.close()
+
+        val migrated = migrationHelper.runMigrationsAndValidate(dbName, 22, false, MIGRATION_21_22)
+        migrated.query("SELECT `signingCertHash` FROM application WHERE `key` = ?", arrayOf("com.example.app")).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("", c.getString(0))
+        }
+        migrated.close()
+        context.deleteDatabase(dbName)
+    }
+
     private fun SupportSQLiteDatabase.insertPlaintextApp(
         key: String,
         name: String,

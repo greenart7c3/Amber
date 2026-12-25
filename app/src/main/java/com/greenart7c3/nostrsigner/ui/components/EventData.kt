@@ -55,11 +55,17 @@ fun EventData(
     onAccept: (RememberType) -> Unit,
     onReject: (RememberType) -> Unit,
     modifier: Modifier = Modifier,
+    certificateMismatch: Boolean = false,
 ) {
     Column(
         modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (certificateMismatch) {
+            CertificateMismatchWarningCard(
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+        }
         LocalAppIcon(packageName)
 
         val text = stringResource(Res.string.wants_you_to_sign_a, eventKindLabel(event.kind, event.tags))

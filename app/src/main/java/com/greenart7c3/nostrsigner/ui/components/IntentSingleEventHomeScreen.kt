@@ -101,7 +101,10 @@ fun IntentSingleEventHomeScreen(
     modifier: Modifier = Modifier,
     viewModel: IntentSingleEventViewModel = viewModel(
         key = "intent-single-${account.npub}-$packageName-${intentData.id}",
-        factory = IntentSingleEventViewModel.factory(LocalAccountRepository.current),
+        factory = IntentSingleEventViewModel.factory(
+            accountRepository = LocalAccountRepository.current,
+            appContext = LocalContext.current.applicationContext,
+        ),
     ),
 ) {
     LaunchedEffect(intentData, account.npub, packageName) { viewModel.load(intentData, account.npub, packageName) }
@@ -111,7 +114,14 @@ fun IntentSingleEventHomeScreen(
     val request = IntentRequest(intentData, account, packageName, appName, applicationName ?: appName, loadedForThisRequest)
 
     when (intentData.type) {
-        SignerType.GET_PUBLIC_KEY -> GetPublicKeyRequest(request, horizontalPadding, scaffoldPadding, onRemoveIntentData, onLoading)
+        SignerType.GET_PUBLIC_KEY -> GetPublicKeyRequest(
+            request = request,
+            horizontalPadding = horizontalPadding,
+            scaffoldPadding = scaffoldPadding,
+            onAccountChange = { acc -> viewModel.load(intentData, acc.npub, packageName) },
+            onRemoveIntentData = onRemoveIntentData,
+            onLoading = onLoading,
+        )
         SignerType.SIGN_PSBT -> SignPsbtRequest(request, onRemoveIntentData, onLoading, modifier)
         SignerType.NIP44_V3_ENCRYPT, SignerType.NIP44_V3_DECRYPT -> Nip44v3Request(request, onRemoveIntentData, onLoading, modifier)
         SignerType.NIP04_DECRYPT, SignerType.NIP04_ENCRYPT, SignerType.NIP44_ENCRYPT, SignerType.NIP44_DECRYPT, SignerType.DECRYPT_ZAP_EVENT ->
@@ -125,6 +135,7 @@ private fun GetPublicKeyRequest(
     request: IntentRequest,
     horizontalPadding: Dp,
     scaffoldPadding: PaddingValues,
+    onAccountChange: (Account) -> Unit,
     onRemoveIntentData: (List<IntentData>, IntentResultType) -> Unit,
     onLoading: (Boolean) -> Unit,
 ) {
@@ -137,6 +148,8 @@ private fun GetPublicKeyRequest(
         packageName = request.packageName,
         account = request.account,
         permissions = request.intentData.permissions?.toImmutableList(),
+        certificateMismatch = request.saved?.certificateMismatch == true,
+        onAccountChange = onAccountChange,
         onAccept = { permissions, signPolicy, closeApplication, rememberType, acc ->
             IntentUtils.sendResult(
                 context,
@@ -193,6 +206,7 @@ private fun SignPsbtRequest(
         decoded = decodedPsbt,
         shouldRunOnAccept = remembered,
         packageName = request.packageName,
+        certificateMismatch = request.saved?.certificateMismatch == true,
         onAccept = { rememberType ->
             launchDeferredIntentAction(appScope, onLoading, "Could not sign the PSBT") {
                 val result = request.account.signPsbt(intentData.data)
@@ -217,6 +231,7 @@ private fun SignPsbtRequest(
                 onLoading = onLoading,
                 onRemoveIntentData = onRemoveIntentData,
                 kind = null,
+                context = context,
             )
         },
     )
@@ -241,6 +256,7 @@ private fun Nip44v3Request(
         prompt = Nip44v3Prompt(intentData.type, intentData.nip44v3Kind, intentData.nip44v3Scope, intentData.encryptedData),
         account = request.account,
         shouldRunOnAccept = remembered,
+        certificateMismatch = request.saved?.certificateMismatch == true,
         onAccept = { rememberType, scope ->
             val result = intentData.encryptedData?.result ?: ""
             val v3Kind = if (scope == DecryptTypeScope.SPECIFIC) intentData.nip44v3Kind else null
@@ -266,6 +282,7 @@ private fun Nip44v3Request(
                 onRemoveIntentData = onRemoveIntentData,
                 kind = v3Kind,
                 decryptTypeScope = scope,
+                context = context,
             )
         },
     )
@@ -290,6 +307,7 @@ private fun EncryptDecryptRequest(
         packageName = request.packageName,
         type = intentData.type,
         account = request.account,
+        certificateMismatch = request.saved?.certificateMismatch == true,
         onAccept = { rememberType, scope ->
             launchDeferredIntentAction(appScope, onLoading, "Could not process encryption request") {
                 val resolvedIntentData = encryptOrDecryptIfNeeded(request.account, intentData)
@@ -321,6 +339,7 @@ private fun EncryptDecryptRequest(
                 onRemoveIntentData = onRemoveIntentData,
                 kind = null,
                 decryptTypeScope = scope,
+                context = context,
             )
         },
     )
@@ -385,6 +404,7 @@ private fun RelayAuthRequest(
         shouldAcceptOrReject = remembered,
         defaultScope = RelayAuthScope.SPECIFIC,
         account = request.account,
+        certificateMismatch = request.saved?.certificateMismatch == true,
         onAccept = { rememberType, scope ->
             if (refuseCrossAccount(context, request)) return@BunkerRelayAuthScreen
             val (relayPermission, relayRemember) = relayGrant(scope, relayUrl, rememberType)
@@ -413,6 +433,7 @@ private fun RelayAuthRequest(
                 onRemoveIntentData = onRemoveIntentData,
                 kind = event.kind,
                 relay = relayPermission,
+                context = context,
             )
         },
     )
@@ -437,6 +458,7 @@ private fun EventRequest(
         packageName = request.packageName,
         event = event,
         account = request.account,
+        certificateMismatch = request.saved?.certificateMismatch == true,
         onAccept = { rememberType ->
             if (refuseCrossAccount(context, request)) return@EventData
             launchDeferredIntentAction(appScope, onLoading, "Could not sign the event") {
@@ -464,6 +486,7 @@ private fun EventRequest(
                 onLoading = onLoading,
                 onRemoveIntentData = onRemoveIntentData,
                 kind = event.kind,
+                context = context,
             )
         },
     )

@@ -27,6 +27,9 @@ import com.greenart7c3.nostrsigner.models.permissionTypeFromContent
 import com.greenart7c3.nostrsigner.service.AmberUtils
 import com.greenart7c3.nostrsigner.service.AutoSignNotificationRequest
 import com.greenart7c3.nostrsigner.service.AutoSignNotifier
+import com.greenart7c3.nostrsigner.service.CallerCertResolver
+import com.greenart7c3.nostrsigner.service.CallerCertVerifier
+import com.greenart7c3.nostrsigner.service.CertVerificationResult
 import com.greenart7c3.nostrsigner.service.EphemeralPayloadStore
 import com.greenart7c3.nostrsigner.service.IntentUtils
 import com.greenart7c3.nostrsigner.service.NativeAppMetadataCapture
@@ -47,6 +50,7 @@ class SignerProviderQuery(
     private val accountRepository: AccountRepository,
     private val scope: CoroutineScope,
     private val autoSignNotifier: AutoSignNotifier? = null,
+    private val callerCertResolver: CallerCertResolver = CallerCertVerifier,
 ) {
 
     private fun rejectedCursor(): Cursor = MatrixCursor(arrayOf("rejected")).also { it.addRow(arrayOf("true")) }
@@ -209,8 +213,37 @@ class SignerProviderQuery(
             AmberLog.d(Amber.TAG, "No account from storage")
             return null
         }
+        if (!verifyNativeCallerCertificate(account, caller)) return null
         captureCallerMetadataOffBinderThread(caller.context, caller.packageName, account)
         return account
+    }
+
+    private fun verifyNativeCallerCertificate(
+        account: Account,
+        caller: Caller,
+    ): Boolean {
+        val packageName = caller.packageName ?: return true
+        val daos = accountRepository.daos(account.npub)
+        val storedPin = daos.permissionLookupDao.getSigningCertHash(caller.requesterId) ?: return true
+        val installed = callerCertResolver.resolveInstalledSigners(caller.context, packageName)
+        return when (val result = CallerCertVerifier.verifyPin(storedPin, installed)) {
+            CertVerificationResult.NotPinned, CertVerificationResult.Match -> true
+            is CertVerificationResult.Unpinned -> {
+                daos.permissionMaintenanceDao.updateSigningCertHash(caller.requesterId, result.newPin)
+                true
+            }
+            is CertVerificationResult.Rotated -> {
+                daos.permissionMaintenanceDao.updateSigningCertHash(caller.requesterId, result.newPin)
+                true
+            }
+            CertVerificationResult.Mismatch, CertVerificationResult.Unverifiable -> {
+                AmberLog.w(
+                    Amber.TAG,
+                    "Blocking background provider query for $packageName due to signing certificate ${result::class.simpleName}",
+                )
+                false
+            }
+        }
     }
 
     private fun rememberedDecision(
@@ -549,6 +582,7 @@ class SignerProviderQuery(
         arguments: Array<String>?,
     ): Cursor? {
         val account = pingAccount(caller, arguments) ?: return null
+        if (!verifyNativeCallerCertificate(account, caller)) return null
         captureCallerMetadataOffBinderThread(caller.context, caller.packageName, account)
         val allowed = rememberedDecision(account, caller, "PING") ?: return null
         recordHistory(account, history(caller, null, accepted = allowed))

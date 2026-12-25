@@ -68,15 +68,15 @@ fun EncryptDecryptData(
     onReject: (RememberType, DecryptTypeScope) -> Unit,
     modifier: Modifier = Modifier,
     defaultScope: DecryptTypeScope = DecryptTypeScope.ALL,
+    certificateMismatch: Boolean = false,
 ) {
-    var rememberType by remember {
-        mutableStateOf(RememberType.NEVER)
-    }
+    var rememberType by remember { mutableStateOf(RememberType.NEVER) }
     var scope by remember { mutableStateOf(defaultScope) }
 
-    Column(
-        modifier,
-    ) {
+    Column(modifier) {
+        if (certificateMismatch) {
+            CertificateMismatchWarningCard(modifier = Modifier.padding(vertical = 8.dp))
+        }
         LocalAppIcon(packageName)
 
         Text(
@@ -84,22 +84,14 @@ fun EncryptDecryptData(
             fontSize = 18.sp,
         )
 
-        Card(
+        EncryptDecryptContentCard(
+            type = type,
+            encryptedData = encryptedData,
+            account = account,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            colors = CardDefaults.cardColors().copy(
-                containerColor = MaterialTheme.colorScheme.background,
-            ),
-        ) {
-            Column {
-                if (encryptedData is EventEncryptedDataKind) {
-                    requestEvent(encryptedData)?.let { EventDetailsButton(it) }
-                } else {
-                    TagArrayOrText(type, encryptedData, account)
-                }
-            }
-        }
+        )
 
         if (encryptedData !is TagArrayEncryptedDataKind) {
             Spacer(Modifier.size(16.dp))
@@ -123,13 +115,32 @@ fun EncryptDecryptData(
         )
 
         AcceptRejectButtons(
-            onAccept = {
-                onAccept(rememberType, scope)
-            },
-            onReject = {
-                onReject(rememberType, scope)
-            },
+            onAccept = { onAccept(rememberType, scope) },
+            onReject = { onReject(rememberType, scope) },
         )
+    }
+}
+
+@Composable
+private fun EncryptDecryptContentCard(
+    type: SignerType,
+    encryptedData: EncryptedDataKind?,
+    account: Account,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors().copy(
+            containerColor = MaterialTheme.colorScheme.background,
+        ),
+    ) {
+        Column {
+            if (encryptedData is EventEncryptedDataKind) {
+                requestEvent(encryptedData)?.let { EventDetailsButton(it) }
+            } else {
+                TagArrayOrText(type, encryptedData, account)
+            }
+        }
     }
 }
 

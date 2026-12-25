@@ -1350,4 +1350,5 @@ Bạn có thể làm:
     <string name="backup_check_relays_hint">Không tìm thấy ứng dụng nhúng nào trong tệp sao lưu này. Nếu bạn đã sao lưu ứng dụng lên relay từ thiết bị khác, bạn có thể khôi phục ngay bây giờ.</string>
     <string name="backup_restoring">Đang khôi phục…</string>
     <string name="backup_checking_relays">Đang kiểm tra relay để tìm bản sao lưu ứng dụng…</string>
+    <string name="signing_certificate_changed_warning">Chứng chỉ ký của ứng dụng này đã thay đổi. Các quyền đã lưu trước đó sẽ bị xóa nếu bạn chấp thuận.</string>
 </resources>

@@ -13,6 +13,7 @@ import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.EXTRA_MALFORMED_EXTRAS
 import com.greenart7c3.nostrsigner.FailedMigrationException
 import com.greenart7c3.nostrsigner.SavedAccounts
+import com.greenart7c3.nostrsigner.common.SIGN_POLICY_MANUAL
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.eventPreview
 import com.greenart7c3.nostrsigner.common.hasAmbiguousRelayTags
@@ -66,6 +67,7 @@ object IntentUtils {
     private lateinit var payloadStore: EphemeralPayloadStore
     private var autoSignNotifier: AutoSignNotifier? = null
     private lateinit var mainActivity: () -> Activity?
+    internal var certResolver: CallerCertResolver = CallerCertVerifier
 
     fun install(
         accounts: AccountRepository,
@@ -254,7 +256,7 @@ object IntentUtils {
                 emitInvalid(intent, packageName, "NIP-44 v3 is not supported for bunker proxy accounts")
                 return null
             }
-            val preview = if (isWebCaller && request.type in encryptSignerTypes) {
+            val preview = if (request.type in encryptSignerTypes) {
                 localEncryptPreviewOf(request.data, request.data) { AmberLog.e("IntentUtils", it) }
             } else {
                 null
@@ -519,17 +521,18 @@ object IntentUtils {
         reply: IntentReply,
         approval: IntentApproval,
     ) {
+        val packageName = reply.packageName ?: return
         val intentData = reply.intentData
-        val packageName = reply.packageName
         val (rememberType, kind, signPolicy, permissions, appName, shouldCloseApplication, deleteAfter, relay, decryptTypeScope) = approval
-        val key = "$packageName"
+        val key = packageName
         val daos = accountRepository.daos(account.npub)
-        val application = daos.applicationDao.getByKey(key) ?: IntentResponse.newApplication(
-            key = key,
-            name = appName ?: packageName?.let { installedAppName(context, it) } ?: "",
+        val application = resolveApplicationForApproval(
+            context = context,
             account = account,
-            closeApplication = shouldCloseApplication != false,
-            deleteAfter = deleteAfter,
+            existing = daos.applicationDao.getByKey(key),
+            packageName = packageName,
+            approval = approval,
+            certResolver = certResolver,
         )
         application.application.isConnected = true
 
@@ -538,35 +541,31 @@ object IntentUtils {
         }
 
         if (rememberType != RememberType.NEVER) {
-            appScope.launch {
-                AmberUtils.acceptPermission(
-                    application = application,
-                    key = key,
-                    type = intentData.type,
-                    kind = kind,
-                    rememberType = rememberType,
-                    relay = relay,
-                    encryptedData = intentData.encryptedData,
-                    decryptTypeScope = decryptTypeScope,
-                )
-            }
+            AmberUtils.acceptPermission(
+                application = application,
+                key = key,
+                type = intentData.type,
+                kind = kind,
+                rememberType = rememberType,
+                relay = relay,
+                encryptedData = intentData.encryptedData,
+                decryptTypeScope = decryptTypeScope,
+            )
         }
 
         if (intentData.type == SignerType.GET_PUBLIC_KEY) {
             rememberPublicKeyGrant(application, key, shouldCloseApplication)
         }
 
-        if (packageName != null) {
-            daos.permissionWriteDao.insertApplicationWithPermissions(application)
-            persistNativeAppMetadata(context, account, packageName)
-            val content = IntentResponse.historyContent(intentData, accepted = true, event = reply.event, value = reply.value)
-            val entry = IntentResponse.historyEntry(intentData, key, kind, accepted = true, content = content)
-            appScope.launch {
-                accountRepository.getHistoryDatabase(account.npub).dao().addHistory(listOf(entry), account.npub)
-            }
-            if (approval.autoApproved) {
-                notifyAutoApprovedIntent(account, key, packageName, intentData, kind)
-            }
+        daos.permissionWriteDao.insertApplicationWithPermissions(application)
+        persistNativeAppMetadata(context, account, packageName)
+        val content = IntentResponse.historyContent(intentData, accepted = true, event = reply.event, value = reply.value)
+        val entry = IntentResponse.historyEntry(intentData, key, kind, accepted = true, content = content)
+        appScope.launch {
+            accountRepository.getHistoryDatabase(account.npub).dao().addHistory(listOf(entry), account.npub)
+        }
+        if (approval.autoApproved) {
+            notifyAutoApprovedIntent(account, key, packageName, intentData, kind)
         }
     }
 
@@ -606,11 +605,14 @@ object IntentUtils {
         kind: Int? = null,
         relay: String = "",
         decryptTypeScope: DecryptTypeScope = DecryptTypeScope.ALL,
+        context: Context? = null,
     ) {
         onLoading(true)
+        val rejectionContext = context ?: mainActivity()?.applicationContext
+        val rejection = IntentRejection(key, intentData, appName, rememberType, kind, relay, decryptTypeScope)
         appScope.launch(Dispatchers.IO) {
             try {
-                val closeApplication = storeRejection(key, account, intentData, appName, rememberType, kind, relay, decryptTypeScope)
+                val closeApplication = storeRejection(rejectionContext, account, rejection)
                 val activity = mainActivity()
                 activity?.intent = null
                 activity?.setResult(
@@ -630,41 +632,40 @@ object IntentUtils {
     }
 
     private suspend fun storeRejection(
-        key: String,
+        context: Context?,
         account: Account,
-        intentData: IntentData,
-        appName: String,
-        rememberType: RememberType,
-        kind: Int?,
-        relay: String,
-        decryptTypeScope: DecryptTypeScope,
-    ): Boolean = if (key == "null") {
-        true
-    } else {
-        val application = accountRepository.daos(account.npub).applicationDao.getByKey(key)
-            ?: IntentResponse.newApplication(key, appName, account, closeApplication = true, deleteAfter = 0L)
-        if (rememberType != RememberType.NEVER) {
+        rejection: IntentRejection,
+    ): Boolean {
+        val key = rejection.key
+        if (key == "null") return true
+        val daos = accountRepository.daos(account.npub)
+        val existing = daos.applicationDao.getByKey(key)
+        val installed = context?.let { certResolver.resolveInstalledSigners(it, key) }
+        val verification = CallerCertVerifier.verifyPin(existing?.application?.signingCertHash, installed)
+        val content = IntentResponse.historyContent(rejection.intentData, accepted = false, event = "", value = "")
+        val historyEntry = IntentResponse.historyEntry(rejection.intentData, key, rejection.kind, accepted = false, content = content)
+        if (verification is CertVerificationResult.Mismatch || verification is CertVerificationResult.Unverifiable) {
+            accountRepository.getHistoryDatabase(account.npub).dao().addHistory(listOf(historyEntry), account.npub)
+            return true
+        }
+        val application = resolveApplicationForRejection(account, existing, rejection, verification, installed)
+        if (rejection.rememberType != RememberType.NEVER) {
             AmberUtils.acceptOrRejectPermission(
                 application,
                 key,
-                intentData.type,
-                kind,
+                rejection.intentData.type,
+                rejection.kind,
                 false,
-                rememberType,
-                relay,
-                intentData.encryptedData,
-                decryptTypeScope,
-                dao = accountRepository.daos(account.npub).permissionWriteDao,
+                rejection.rememberType,
+                rejection.relay,
+                rejection.intentData.encryptedData,
+                rejection.decryptTypeScope,
+                dao = daos.permissionWriteDao,
             )
         }
-
-        accountRepository.daos(account.npub).permissionWriteDao.insertApplicationWithPermissions(application)
-        val content = IntentResponse.historyContent(intentData, accepted = false, event = "", value = "")
-        accountRepository.getHistoryDatabase(account.npub).dao().addHistory(
-            listOf(IntentResponse.historyEntry(intentData, key, kind, accepted = false, content = content)),
-            account.npub,
-        )
-        application.application.closeApplication
+        daos.permissionWriteDao.insertApplicationWithPermissions(application)
+        accountRepository.getHistoryDatabase(account.npub).dao().addHistory(listOf(historyEntry), account.npub)
+        return application.application.closeApplication
     }
 
     private fun logParseErrorInEveryAccount(context: Context, e: Exception) {
@@ -733,6 +734,83 @@ private fun installedAppName(context: Context, packageName: String): String? = t
     sanitizeAppName(context.packageManager.getApplicationLabel(info).toString())
 } catch (_: Exception) {
     null
+}
+
+private data class IntentRejection(
+    val key: String,
+    val intentData: IntentData,
+    val appName: String,
+    val rememberType: RememberType,
+    val kind: Int?,
+    val relay: String,
+    val decryptTypeScope: DecryptTypeScope,
+)
+
+private fun resolveApplicationForApproval(
+    context: Context,
+    account: Account,
+    existing: ApplicationWithPermissions?,
+    packageName: String,
+    approval: IntentApproval,
+    certResolver: CallerCertResolver,
+): ApplicationWithPermissions {
+    val installed = certResolver.resolveInstalledSigners(context, packageName)
+    val verification = CallerCertVerifier.verifyPin(existing?.application?.signingCertHash, installed)
+    val isMismatch = verification is CertVerificationResult.Mismatch
+    val newPin = resolvedPin(verification, existing?.application?.signingCertHash, installed)
+    if (existing == null || isMismatch) {
+        return IntentResponse.newApplication(
+            key = packageName,
+            name = approval.appName ?: installedAppName(context, packageName) ?: "",
+            account = account,
+            closeApplication = approval.shouldCloseApplication != false,
+            deleteAfter = approval.deleteAfter,
+            signPolicy = if (isMismatch && approval.signPolicy == null) SIGN_POLICY_MANUAL else account.signPolicy,
+            signingCertHash = newPin,
+        )
+    }
+    return if (newPin != existing.application.signingCertHash) {
+        existing.copy(application = existing.application.copy(signingCertHash = newPin))
+    } else {
+        existing
+    }
+}
+
+private fun resolveApplicationForRejection(
+    account: Account,
+    existing: ApplicationWithPermissions?,
+    rejection: IntentRejection,
+    verification: CertVerificationResult,
+    installed: InstalledSigners?,
+): ApplicationWithPermissions {
+    val newPin = resolvedPin(verification, existing?.application?.signingCertHash, installed)
+    return when {
+        existing == null -> IntentResponse.newApplication(
+            key = rejection.key,
+            name = rejection.appName,
+            account = account,
+            closeApplication = true,
+            deleteAfter = 0L,
+            signingCertHash = newPin,
+        )
+        newPin != existing.application.signingCertHash -> existing.copy(
+            application = existing.application.copy(signingCertHash = newPin),
+        )
+        else -> existing
+    }
+}
+
+private fun resolvedPin(
+    verification: CertVerificationResult,
+    storedPin: String?,
+    installed: InstalledSigners?,
+): String = when (verification) {
+    CertVerificationResult.NotPinned -> installed?.canonicalPin.orEmpty()
+    CertVerificationResult.Match -> storedPin.orEmpty()
+    is CertVerificationResult.Unpinned -> verification.newPin
+    is CertVerificationResult.Rotated -> verification.newPin
+    CertVerificationResult.Mismatch -> installed?.canonicalPin.orEmpty()
+    CertVerificationResult.Unverifiable -> storedPin.orEmpty()
 }
 
 private fun rememberPublicKeyGrant(application: ApplicationWithPermissions, key: String, shouldCloseApplication: Boolean?) {

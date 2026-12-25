@@ -306,12 +306,15 @@ object ApplicationBackupRestore {
     internal fun isExpired(app: BackupApplication, now: Long): Boolean = isBackupApplicationExpired(app, now)
 
     suspend fun restoreFromPayload(npub: String, payload: BackupPayload, accountRepository: AccountRepository, relayClient: RelayClient): RestoreResult = try {
-        val dao = accountRepository.daos(npub).permissionWriteDao
+        val daos = accountRepository.daos(npub)
+        val dao = daos.permissionWriteDao
+        val lookupDao = daos.permissionLookupDao
         var apps = 0
         var permissions = 0
         val now = TimeUtils.now()
         payload.applications.filterNot { it.key.isBlank() || isExpired(it, now) }.forEach { rawApp ->
             val backupApp = sanitizeBackupAppForRestore(rawApp, ownerHexKey = rawApp.pubKey)
+            val existingCertHash = lookupDao.getSigningCertHash(backupApp.key).orEmpty()
             val entity = ApplicationEntity(
                 key = backupApp.key,
                 name = backupApp.name,
@@ -329,6 +332,7 @@ object ApplicationBackupRestore {
                 lastUsed = backupApp.lastUsed,
                 localKey = backupApp.localKey,
                 notifyOnAutoSign = backupApp.notifyOnAutoSign,
+                signingCertHash = existingCertHash,
             )
             val perms = backupApp.permissions.map { p ->
                 ApplicationPermissionsEntity(

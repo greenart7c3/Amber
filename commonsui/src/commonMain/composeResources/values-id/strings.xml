@@ -1326,4 +1326,5 @@ Yang dapat Anda lakukan:
     <string name="backup_check_relays_hint">Tidak ada aplikasi tertanam yang ditemukan di file cadangan ini. Jika Anda mencadangkan aplikasi ke relay di perangkat lain, Anda dapat memulihkannya sekarang.</string>
     <string name="backup_restoring">Memulihkan…</string>
     <string name="backup_checking_relays">Memeriksa relay untuk cadangan aplikasi…</string>
+    <string name="signing_certificate_changed_warning">Sertifikat penandatanganan aplikasi ini telah berubah. Izin yang disimpan sebelumnya akan dihapus jika Anda menyetujuinya.</string>
 </resources>

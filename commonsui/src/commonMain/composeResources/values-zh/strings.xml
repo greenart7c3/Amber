@@ -1343,4 +1343,5 @@
     <string name="backup_check_relays_hint">此备份文件中未包含嵌入式应用。如果您曾在其他设备上将应用备份到中继，现在即可恢复。</string>
     <string name="backup_restoring">正在恢复…</string>
     <string name="backup_checking_relays">正在检查中继上的应用备份…</string>
+    <string name="signing_certificate_changed_warning">此应用的签名证书已更改。如果您批准，先前保存的权限将被清除。</string>
 </resources>

@@ -32,5 +32,11 @@ class CachingPermissionMaintenanceDao(
         cache.invalidateGetAll(null)
     }
 
+    override fun updateSigningCertHash(key: String, signingCertHash: String) {
+        delegate.updateSigningCertHash(key, signingCertHash)
+        cache.invalidateApp(key)
+        cache.invalidateGetAll(null)
+    }
+
     override suspend fun insertPermissionsRaw(permissions: List<ApplicationPermissionsEntity>): List<Long>? = delegate.insertPermissionsRaw(permissions)
 }

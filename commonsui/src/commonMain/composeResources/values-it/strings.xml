@@ -1328,4 +1328,5 @@ Cosa puoi fare:
     <string name="backup_check_relays_hint">Nessuna applicazione incorporata trovata in questo file di backup. Se hai eseguito il backup delle app sui relay su un altro dispositivo, puoi ripristinarle ora.</string>
     <string name="backup_restoring">Ripristino in corso…</string>
     <string name="backup_checking_relays">Ricerca backup delle applicazioni sui relay…</string>
+    <string name="signing_certificate_changed_warning">Il certificato di firma di questa app è cambiato. Le autorizzazioni salvate in precedenza verranno rimosse se approvi.</string>
 </resources>

@@ -193,6 +193,13 @@ class CacheEvictionTest(private val case: WriteCase) {
                 { raw, during -> coEvery { raw.permissionMaintenanceDao.updateSignPolicy(APP_A, any()) } answers { during() } },
                 { it.permissionMaintenanceDao.updateSignPolicy(APP_A, 1) },
             ),
+            WriteCase(
+                "updateSigningCertHash",
+                Scope.APP,
+                evictsList = true,
+                { raw, during -> every { raw.permissionMaintenanceDao.updateSigningCertHash(APP_A, any()) } answers { during() } },
+                { it.permissionMaintenanceDao.updateSigningCertHash(APP_A, "aa".repeat(32)) },
+            ),
         )
 
         private fun listOnlyWrites() = listOf(

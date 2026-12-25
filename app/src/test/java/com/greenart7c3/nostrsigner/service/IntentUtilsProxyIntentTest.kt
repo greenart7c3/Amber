@@ -8,11 +8,15 @@ import android.provider.Browser
 import com.greenart7c3.nostrsigner.AccountStorage
 import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.common.RELAY_AUTH_KIND
+import com.greenart7c3.nostrsigner.common.SIGN_POLICY_FULLY_TRUST
+import com.greenart7c3.nostrsigner.common.SIGN_POLICY_MANUAL
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.database.ApplicationDao
 import com.greenart7c3.nostrsigner.database.ApplicationDaos
+import com.greenart7c3.nostrsigner.database.ApplicationEntity
+import com.greenart7c3.nostrsigner.database.ApplicationPermissionsEntity
 import com.greenart7c3.nostrsigner.database.ApplicationWithPermissions
 import com.greenart7c3.nostrsigner.database.HistoryDao
 import com.greenart7c3.nostrsigner.database.HistoryDatabase
@@ -27,6 +31,7 @@ import com.greenart7c3.nostrsigner.models.IntentData
 import com.greenart7c3.nostrsigner.models.PrivateZapEncryptedDataKind
 import com.greenart7c3.nostrsigner.models.ReturnType
 import com.greenart7c3.nostrsigner.models.TagArrayEncryptedDataKind
+import com.greenart7c3.nostrsigner.ui.RememberType
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip01Core.core.hexToByteArray
 import com.vitorpamplona.quartz.nip19Bech32.toNpub
@@ -34,6 +39,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkConstructor
 import io.mockk.mockkObject
 import io.mockk.slot
 import io.mockk.unmockkAll
@@ -74,6 +80,7 @@ class IntentUtilsProxyIntentTest {
         mockkObject(AmberLog)
         every { AmberLog.d(any(), any<String>()) } returns Unit
         every { AmberLog.d(any(), any(), any()) } returns Unit
+        every { AmberLog.w(any(), any<String>()) } returns Unit
         every { AmberLog.e(any(), any<String>()) } returns Unit
         every { AmberLog.e(any(), any(), any()) } returns Unit
 
@@ -97,10 +104,12 @@ class IntentUtilsProxyIntentTest {
             permissionWriteDao = permissionWriteDao,
             permissionMaintenanceDao = mockk(relaxed = true),
         )
+        val payloadStore = mockk<EphemeralPayloadStore>(relaxed = true)
+        every { payloadStore.inlineThresholdBytes } returns EphemeralPayloadStore.INLINE_THRESHOLD_BYTES
         IntentUtils.install(
             accounts = accountRepository,
             scope = CoroutineScope(Dispatchers.Unconfined),
-            payloadStore = mockk(relaxed = true),
+            payloadStore = payloadStore,
             mainActivity = { null },
         )
         ProxyIntentHandler.install(
@@ -124,6 +133,8 @@ class IntentUtilsProxyIntentTest {
 
     @After
     fun tearDown() {
+        ProxyIntentHandler.certResolver = CallerCertVerifier
+        IntentUtils.certResolver = CallerCertVerifier
         IntentUtils.clearInvalidIntents()
         IntentUtils.clear()
         unmockkAll()
@@ -502,5 +513,139 @@ class IntentUtilsProxyIntentTest {
 
         IntentUtils.removeAll(listOf(resolvedCopy))
         assertTrue(IntentUtils.intents.value.isEmpty())
+    }
+
+    @Test
+    fun `ProxyIntentHandler blocks silent passthrough on cert mismatch for pinned proxy app`() = runBlocking {
+        val certA = "aa".repeat(32)
+        val certB = "bb".repeat(32)
+        val existing = ApplicationWithPermissions(
+            application = ApplicationEntity.empty().copy(
+                key = CALLER,
+                pubKey = HEX,
+                signPolicy = SIGN_POLICY_FULLY_TRUST,
+                signingCertHash = certA,
+            ),
+            permissions = mutableListOf(),
+        )
+        coEvery { applicationDao.getByKey(CALLER) } returns existing
+        ProxyIntentHandler.certResolver = object : CallerCertResolver {
+            override fun resolveInstalledSigners(context: Context, packageName: String) = InstalledSigners(setOf(certB))
+        }
+
+        val handled = ProxyIntentHandler.handle(context, proxyAccount, intentData(type = SignerType.SIGN_EVENT, event = relayAuthEvent("wss://relay.nostr.band")), CALLER)
+
+        assertFalse(handled)
+        verify(exactly = 0) { proxyAccount.signSync<Event>(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { permissionWriteDao.insertApplicationWithPermissions(any()) }
+    }
+
+    @Test
+    fun `ProxyIntentHandler rejects PING on cert mismatch without crashing or overwriting pin`() = runBlocking {
+        val certA = "aa".repeat(32)
+        val certB = "bb".repeat(32)
+        val existing = ApplicationWithPermissions(
+            application = ApplicationEntity.empty().copy(
+                key = CALLER,
+                pubKey = HEX,
+                signPolicy = SIGN_POLICY_FULLY_TRUST,
+                signingCertHash = certA,
+            ),
+            permissions = mutableListOf(),
+        )
+        coEvery { applicationDao.getByKey(CALLER) } returns existing
+        ProxyIntentHandler.certResolver = object : CallerCertResolver {
+            override fun resolveInstalledSigners(context: Context, packageName: String) = InstalledSigners(setOf(certB))
+        }
+
+        val handled = ProxyIntentHandler.handle(context, proxyAccount, intentData(type = SignerType.PING), CALLER)
+
+        assertTrue(handled)
+        coVerify(exactly = 0) { permissionWriteDao.insertApplicationWithPermissions(any()) }
+    }
+
+    @Test
+    fun `ProxyIntentHandler TOFU-pins pre-upgrade proxy app on first verified request`() = runBlocking {
+        val certA = "aa".repeat(32)
+        val existing = ApplicationWithPermissions(
+            application = ApplicationEntity.empty().copy(
+                key = CALLER,
+                pubKey = HEX,
+                signPolicy = SIGN_POLICY_FULLY_TRUST,
+                signingCertHash = "",
+            ),
+            permissions = mutableListOf(),
+        )
+        val captured = slot<ApplicationWithPermissions>()
+        coEvery { applicationDao.getByKey(CALLER) } returns existing
+        coEvery { permissionWriteDao.insertApplicationWithPermissions(capture(captured)) } returns Unit
+        ProxyIntentHandler.certResolver = object : CallerCertResolver {
+            override fun resolveInstalledSigners(context: Context, packageName: String) = InstalledSigners(setOf(certA))
+        }
+
+        val handled = ProxyIntentHandler.handle(context, proxyAccount, intentData(), CALLER)
+
+        assertTrue(handled)
+        assertEquals(certA, captured.captured.application.signingCertHash)
+    }
+
+    @Test
+    fun `IntentUtils sendResult clears old grants and re-pins on cert mismatch while sendRejection preserves original pin`() = runBlocking {
+        mockkConstructor(Intent::class)
+        every { anyConstructed<Intent>().putExtra(any<String>(), any<String>()) } answers { self as Intent }
+        every { anyConstructed<Intent>().putExtra(any<String>(), any<Boolean>()) } answers { self as Intent }
+        every { normalAccount.npub } returns PROXY_NPUB
+        every { normalAccount.hexKey } returns HEX
+        every { normalAccount.signPolicy } returns SIGN_POLICY_FULLY_TRUST
+
+        val certA = "aa".repeat(32)
+        val certB = "bb".repeat(32)
+        val existing = ApplicationWithPermissions(
+            application = ApplicationEntity.empty().copy(
+                key = CALLER,
+                pubKey = HEX,
+                signPolicy = SIGN_POLICY_FULLY_TRUST,
+                signingCertHash = certA,
+            ),
+            permissions = mutableListOf(
+                ApplicationPermissionsEntity(1, CALLER, "SIGN_EVENT", 1, true, 4, Long.MAX_VALUE / 1000, 0L),
+            ),
+        )
+        coEvery { applicationDao.getByKey(CALLER) } returns existing
+        IntentUtils.certResolver = object : CallerCertResolver {
+            override fun resolveInstalledSigners(context: Context, packageName: String) = InstalledSigners(setOf(certB))
+        }
+
+        val rejectionDone = java.util.concurrent.CountDownLatch(1)
+        IntentUtils.sendRejection(
+            key = CALLER,
+            account = normalAccount,
+            intentData = intentData(type = SignerType.SIGN_PSBT, data = "psbt"),
+            appName = "Amethyst",
+            rememberType = RememberType.ALWAYS,
+            onLoading = {},
+            onRemoveIntentData = { _, _ -> rejectionDone.countDown() },
+            context = context,
+        )
+        assertTrue(rejectionDone.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        coVerify(exactly = 0) { permissionWriteDao.insertApplicationWithPermissions(any()) }
+
+        val captured = slot<ApplicationWithPermissions>()
+        coEvery { permissionWriteDao.insertApplicationWithPermissions(capture(captured)) } returns Unit
+
+        IntentUtils.sendResult(
+            context = context,
+            account = normalAccount,
+            reply = IntentReply(intentData(type = SignerType.SIGN_PSBT, data = "psbt"), CALLER, "signed", "signed"),
+            approval = IntentApproval(RememberType.NEVER),
+            copyToClipboard = { _, _ -> },
+            onLoading = {},
+            onRemoveIntentData = { _, _ -> },
+        )
+
+        coVerify(timeout = 5_000, exactly = 1) { permissionWriteDao.insertApplicationWithPermissions(any()) }
+        assertEquals(certB, captured.captured.application.signingCertHash)
+        assertEquals(SIGN_POLICY_MANUAL, captured.captured.application.signPolicy)
+        assertTrue(captured.captured.permissions.isEmpty())
     }
 }

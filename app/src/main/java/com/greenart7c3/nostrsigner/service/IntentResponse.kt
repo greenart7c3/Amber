@@ -61,6 +61,8 @@ object IntentResponse {
         account: Account,
         closeApplication: Boolean,
         deleteAfter: Long,
+        signPolicy: Int = account.signPolicy,
+        signingCertHash: String = "",
     ) = ApplicationWithPermissions(
         application = ApplicationEntity(
             key = key,
@@ -73,10 +75,11 @@ object IntentResponse {
             isConnected = true,
             secret = "",
             useSecret = false,
-            signPolicy = account.signPolicy,
+            signPolicy = signPolicy,
             closeApplication = closeApplication,
             deleteAfter = deleteAfter,
             lastUsed = TimeUtils.now(),
+            signingCertHash = signingCertHash,
         ),
         permissions = mutableListOf(),
     )

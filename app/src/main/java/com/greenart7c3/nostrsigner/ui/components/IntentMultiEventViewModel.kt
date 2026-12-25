@@ -13,6 +13,7 @@ import com.greenart7c3.nostrsigner.AccountStorage
 import com.greenart7c3.nostrsigner.Amber
 import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.common.AmberJson
+import com.greenart7c3.nostrsigner.common.SIGN_POLICY_MANUAL
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.response_delivery_failed
@@ -29,7 +30,11 @@ import com.greenart7c3.nostrsigner.models.IntentResultType
 import com.greenart7c3.nostrsigner.models.Result
 import com.greenart7c3.nostrsigner.models.encryptDecryptSignerTypes
 import com.greenart7c3.nostrsigner.service.AmberUtils
+import com.greenart7c3.nostrsigner.service.CallerCertResolver
+import com.greenart7c3.nostrsigner.service.CallerCertVerifier
+import com.greenart7c3.nostrsigner.service.CertVerificationResult
 import com.greenart7c3.nostrsigner.service.EphemeralPayloadStore
+import com.greenart7c3.nostrsigner.service.InstalledSigners
 import com.greenart7c3.nostrsigner.service.IntentDeliveryPlan
 import com.greenart7c3.nostrsigner.service.MultiEventScreenIntents
 import com.greenart7c3.nostrsigner.service.RelayUrlUtils
@@ -51,6 +56,9 @@ import java.lang.ref.WeakReference
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 class IntentMultiEventViewModel(
@@ -61,10 +69,36 @@ class IntentMultiEventViewModel(
     private val packageName: String?,
     private val account: Account,
     private val payloadStore: EphemeralPayloadStore = EphemeralPayloadStore(appScope),
+    private val callerCertResolver: CallerCertResolver = CallerCertVerifier,
 ) : ViewModel() {
     val choices = RequestGroupChoices()
     private val seededKeys = mutableSetOf<String>()
     private val autoDeniedKeys = mutableSetOf<String>()
+    private val _certificateMismatch = MutableStateFlow(false)
+    val certificateMismatch: StateFlow<Boolean> = _certificateMismatch.asStateFlow()
+
+    fun checkCertificateStatus(intents: List<IntentData>) {
+        val pkg = packageName?.takeIf { it.isNotBlank() } ?: run {
+            _certificateMismatch.value = false
+            return
+        }
+        val npubs = intents.map { batchAccountNpub(it.currentAccount, account.npub) }.ifEmpty { listOf(account.npub) }.distinct()
+        appScope.launch(Dispatchers.IO) {
+            val installed = callerCertResolver.resolveInstalledSigners(appContext, pkg)
+            var mismatch = false
+            npubs.forEach { npub ->
+                val daos = accountRepository.daos(npub)
+                val storedPin = daos.applicationDao.getByKey(pkg)?.application?.signingCertHash
+                when (val result = CallerCertVerifier.verifyPin(storedPin, installed)) {
+                    is CertVerificationResult.Unpinned -> daos.permissionMaintenanceDao.updateSigningCertHash(pkg, result.newPin)
+                    is CertVerificationResult.Rotated -> daos.permissionMaintenanceDao.updateSigningCertHash(pkg, result.newPin)
+                    CertVerificationResult.Mismatch -> mismatch = true
+                    else -> Unit
+                }
+            }
+            _certificateMismatch.value = mismatch
+        }
+    }
 
     fun initChoices(intents: List<IntentData>) {
         MultiEventScreenIntents.rememberType = RememberType.NEVER
@@ -246,7 +280,16 @@ class IntentMultiEventViewModel(
 
     private suspend fun confirmForAccount(account: Account, localKey: String, items: List<ResolvedBatchItem>): Boolean {
         val daos = accountRepository.daos(account.npub)
-        val application = daos.applicationDao.getByKey(localKey) ?: newApplication(localKey, account)
+        val existing = daos.applicationDao.getByKey(localKey)
+        val installed = callerCertResolver.resolveInstalledSigners(appContext, localKey)
+        val anyApproved = items.any { it.approved }
+        val resolution = resolveBatchApplication(account, localKey, existing, installed, anyApproved)
+        if (resolution == null) {
+            val history = items.map { item -> batchHistoryEntry(localKey, item.intentData, item.approved) }
+            accountRepository.getHistoryDatabase(account.npub).dao().addHistory(history, account.npub)
+            return true
+        }
+        val application = resolution.application
         var permissionsChanged = false
         val history = items.map { item ->
             val intentData = item.intentData
@@ -258,7 +301,7 @@ class IntentMultiEventViewModel(
             }
             batchHistoryEntry(localKey, intentData, item.approved)
         }
-        if (permissionsChanged || application.application.key.isBlank()) {
+        if (permissionsChanged || resolution.forcePersist || application.application.key.isBlank()) {
             daos.permissionWriteDao.insertApplicationWithPermissions(application)
         }
         accountRepository.getHistoryDatabase(account.npub).dao().addHistory(history, account.npub)
@@ -389,7 +432,59 @@ internal fun batchHistoryEntry(localKey: String, intentData: IntentData, approve
     return HistoryEntity(0, localKey, type.toString(), null, TimeUtils.now(), approved, content = if (isDecrypt) intentData.encryptedData?.result ?: "" else intentData.data)
 }
 
-private fun newApplication(localKey: String, account: Account) = ApplicationWithPermissions(
+private data class BatchAppResolution(
+    val application: ApplicationWithPermissions,
+    val forcePersist: Boolean,
+)
+
+private fun resolveBatchApplication(
+    account: Account,
+    localKey: String,
+    existing: ApplicationWithPermissions?,
+    installed: InstalledSigners?,
+    anyApproved: Boolean,
+): BatchAppResolution? {
+    val verification = CallerCertVerifier.verifyPin(existing?.application?.signingCertHash, installed)
+    if (verification is CertVerificationResult.Unverifiable) return null
+    if (verification is CertVerificationResult.Mismatch && !anyApproved) return null
+    val isMismatch = verification is CertVerificationResult.Mismatch
+    val newPin = batchResolvedPin(verification, existing?.application?.signingCertHash, installed)
+    if (existing == null || isMismatch) {
+        val created = newApplication(
+            localKey = localKey,
+            account = account,
+            signPolicy = if (isMismatch) SIGN_POLICY_MANUAL else account.signPolicy,
+            signingCertHash = newPin,
+        )
+        return BatchAppResolution(created, forcePersist = isMismatch || (anyApproved && newPin.isNotEmpty()))
+    }
+    val pinChanged = newPin != existing.application.signingCertHash
+    val updated = if (pinChanged) {
+        existing.copy(application = existing.application.copy(signingCertHash = newPin))
+    } else {
+        existing
+    }
+    return BatchAppResolution(updated, forcePersist = pinChanged)
+}
+
+private fun batchResolvedPin(
+    verification: CertVerificationResult,
+    storedPin: String?,
+    installed: InstalledSigners?,
+): String = when (verification) {
+    CertVerificationResult.NotPinned, CertVerificationResult.Mismatch -> installed?.canonicalPin.orEmpty()
+    CertVerificationResult.Match -> storedPin.orEmpty()
+    is CertVerificationResult.Unpinned -> verification.newPin
+    is CertVerificationResult.Rotated -> verification.newPin
+    CertVerificationResult.Unverifiable -> ""
+}
+
+private fun newApplication(
+    localKey: String,
+    account: Account,
+    signPolicy: Int = account.signPolicy,
+    signingCertHash: String = "",
+) = ApplicationWithPermissions(
     application = ApplicationEntity(
         localKey,
         "",
@@ -401,10 +496,11 @@ private fun newApplication(localKey: String, account: Account) = ApplicationWith
         true,
         "",
         false,
-        account.signPolicy,
+        signPolicy,
         true,
         0L,
         lastUsed = TimeUtils.now(),
+        signingCertHash = signingCertHash,
     ),
     permissions = mutableListOf(),
 )

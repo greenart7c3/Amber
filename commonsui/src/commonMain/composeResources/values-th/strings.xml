@@ -1350,4 +1350,5 @@
     <string name="backup_check_relays_hint">ไม่พบแอปพลิเคชันที่ฝังอยู่ในไฟล์สำรองนี้ หากคุณสำรองแอปไว้บนรีเลย์จากอุปกรณ์อื่น คุณสามารถกู้คืนได้ตอนนี้</string>
     <string name="backup_restoring">กำลังกู้คืน…</string>
     <string name="backup_checking_relays">กำลังตรวจสอบรีเลย์สำหรับข้อมูลสำรองแอป…</string>
+    <string name="signing_certificate_changed_warning">ใบรับรองการลงนามของแอปนี้เปลี่ยนแปลงแล้ว สิทธิ์ที่บันทึกไว้ก่อนหน้านี้จะถูกล้างหากคุณอนุมัติ</string>
 </resources>

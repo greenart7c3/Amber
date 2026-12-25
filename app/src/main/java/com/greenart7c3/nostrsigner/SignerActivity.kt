@@ -166,6 +166,7 @@ class SignerActivity : AppCompatActivity() {
         Amber.isAppInForeground = true
         amber.setMainActivity(this)
         amber.syncConnectivityServiceAsync()
+        BunkerRequestUtils.pruneExpired(applicationContext)
         if (::mainViewModel.isInitialized) {
             mainViewModel.showBunkerRequests()
         }

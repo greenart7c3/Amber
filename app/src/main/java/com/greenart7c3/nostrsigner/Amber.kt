@@ -24,6 +24,7 @@ import com.greenart7c3.nostrsigner.service.AppLockManager
 import com.greenart7c3.nostrsigner.service.AutoSignNotifier
 import com.greenart7c3.nostrsigner.service.BackupApplicationsWorker
 import com.greenart7c3.nostrsigner.service.BunkerNotificationActions
+import com.greenart7c3.nostrsigner.service.BunkerRequestUtils
 import com.greenart7c3.nostrsigner.service.BunkerResponder
 import com.greenart7c3.nostrsigner.service.ClearLogsWorker
 import com.greenart7c3.nostrsigner.service.ConnectivityService
@@ -52,6 +53,7 @@ import com.greenart7c3.nostrsigner.service.ZapstoreUpdater
 import com.greenart7c3.nostrsigner.service.crashreports.AppPendingReports
 import com.greenart7c3.nostrsigner.service.crashreports.CrashReportCache
 import com.greenart7c3.nostrsigner.service.crashreports.UnexpectedCrashSaver
+import com.greenart7c3.nostrsigner.service.watchBunkerRequestExpiry
 import com.vitorpamplona.quartz.nip01Core.relay.client.auth.RelayAuthenticator
 import com.vitorpamplona.quartz.nip01Core.signers.EventTemplate
 import com.vitorpamplona.quartz.nip42RelayAuth.RelayAuthEvent
@@ -310,6 +312,7 @@ class Amber :
             AmberLog.d("ProcessLifecycleOwner", "App in foreground")
             isAppInForeground = true
             appLock.onAppForegrounded()
+            BunkerRequestUtils.pruneExpired(this@Amber)
 
             if (!settings.killSwitch.value && settings.autoCheckUpdates) {
                 applicationIOScope.launch {
@@ -356,6 +359,12 @@ class Amber :
         HttpClientManager.setDefaultUserAgent("Amber/${BuildConfig.VERSION_NAME}")
         settings.language?.let { AppLanguage.apply(it) }
         ProcessLifecycleOwner.get().lifecycle.addObserver(processLifecycleObserver)
+        watchBunkerRequestExpiry(
+            scope = applicationIOScope,
+            state = BunkerRequestUtils.state,
+        ) { now ->
+            BunkerRequestUtils.pruneExpired(this@Amber, now)
+        }
         if (!BuildFlavorChecker.isOfflineFlavor()) {
             TorManager.init(this)
             applicationIOScope.launch {

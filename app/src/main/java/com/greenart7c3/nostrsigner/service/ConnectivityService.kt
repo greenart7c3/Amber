@@ -48,6 +48,7 @@ class ConnectivityService : Service() {
     private val unlockReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != Intent.ACTION_USER_PRESENT) return
+            BunkerRequestUtils.pruneExpired(applicationContext)
             if (!KeystorePolicy.requireUnlockedDevice(context)) return
             if (amber.settings.killSwitch.value) return
             AmberLog.d(Amber.TAG, "Device unlocked, refreshing relay subscriptions")
@@ -196,6 +197,7 @@ class ConnectivityService : Service() {
         timer.schedule(
             object : TimerTask() {
                 override fun run() {
+                    BunkerRequestUtils.pruneExpired(applicationContext)
                     if (BuildFlavorChecker.isOfflineFlavor()) {
                         return
                     }

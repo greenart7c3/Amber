@@ -21,6 +21,7 @@ import com.greenart7c3.nostrsigner.models.ThemeMode
 import com.greenart7c3.nostrsigner.ui.RememberType
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerRequest
+import com.vitorpamplona.quartz.utils.TimeUtils
 import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.every
@@ -403,5 +404,21 @@ class BunkerNotificationActionHandlerTest {
         verify(exactly = 1) {
             responder.sendRejection(key = "clientKey", account = account, bunkerRequest = req, appName = "Saved App", rememberType = RememberType.NEVER, signerType = SignerType.PING, kind = null, onLoading = any(), closeActivity = false)
         }
+    }
+
+    @Test
+    fun `approve and deny on expired queued requests cancel notification without answering`() {
+        val expiredApprove = request(id = "exp-a", method = "ping").copy(expiresAt = TimeUtils.now() - 5)
+        val expiredDeny = request(id = "exp-d", method = "ping").copy(expiresAt = TimeUtils.now() - 5)
+        BunkerRequestUtils.state.value = kotlinx.collections.immutable.persistentListOf(expiredApprove, expiredDeny)
+
+        val h = handler()
+        h.handle(context, BunkerNotificationActionReceiver.ACTION_APPROVE, expiredApprove.queueKey)
+        h.handle(context, BunkerNotificationActionReceiver.ACTION_DENY, expiredDeny.queueKey)
+
+        assertTrue(BunkerRequestUtils.state.value.isEmpty())
+        assertEquals(listOf(expiredApprove.queueKey.hashCode(), expiredDeny.queueKey.hashCode()), cancelledIds)
+        verify(exactly = 0) { responder.sendResult(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { responder.sendRejection(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 }

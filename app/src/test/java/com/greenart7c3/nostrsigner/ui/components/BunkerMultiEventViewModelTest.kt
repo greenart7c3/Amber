@@ -343,4 +343,42 @@ class BunkerMultiEventViewModelTest {
         assertFalse(postConfirm.queueKey in MultiEventScreenIntents.checkedStates)
         verify(exactly = 0) { activity.finishAndRemoveTask() }
     }
+
+    @Test
+    fun `confirm skips expired items in a mixed batch and signs only fresh requests`() {
+        val viewModel = viewModel()
+        val now = TimeUtils.now()
+        val expired = signRequest("id-expired", "Too late").copy(expiresAt = now - 5)
+        val fresh = signRequest("id-fresh", "Still valid").copy(expiresAt = now + 300)
+        BunkerRequestUtils.state.value = kotlinx.collections.immutable.persistentListOf(expired, fresh)
+        viewModel.initChoices(listOf(expired, fresh))
+
+        viewModel.confirm(listOf(expired, fresh), activity, {})
+
+        val sent = response("id-fresh")
+        assertNull(sent.error)
+        coVerify(exactly = 1) {
+            bunkerResponder.sendBunkerResponse(any(), any(), any(), any(), any(), any(), any())
+        }
+        assertTrue(BunkerRequestUtils.state.value.isEmpty())
+        assertFalse(expired.queueKey in MultiEventScreenIntents.checkedStates)
+        verify { notificationManager.cancel(expired.queueKey.hashCode()) }
+    }
+
+    @Test
+    fun `confirm sends nothing and closes activity when all batch items have expired`() {
+        val viewModel = viewModel()
+        val expired = signRequest("id-all-expired", "Expired").copy(closeApplication = true, expiresAt = TimeUtils.now() - 5)
+        BunkerRequestUtils.state.value = kotlinx.collections.immutable.persistentListOf(expired)
+        viewModel.initChoices(listOf(expired))
+
+        viewModel.confirm(listOf(expired), activity, {})
+
+        coVerify(exactly = 0) {
+            bunkerResponder.sendBunkerResponse(any(), any(), any(), any(), any(), any(), any())
+        }
+        coVerify(exactly = 0) { permissionWriteDao.insertApplicationWithPermissions(any()) }
+        assertTrue(BunkerRequestUtils.state.value.isEmpty())
+        verify(exactly = 1) { activity.finishAndRemoveTask() }
+    }
 }

@@ -140,6 +140,7 @@ object NotificationUtils {
         allowQuickApprove: Boolean = bunkerRequest.allowsQuickApprove(),
         publicMessageBody: String = messageBody,
     ) {
+        BunkerRequestUtils.pruneExpired(applicationContext)
         val notId = notificationIdKeyedLikeTheQueueNotByClientChosenId(bunkerRequest)
         if (activeNotifications.any { it.id == notId }) return
 

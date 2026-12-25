@@ -79,15 +79,20 @@ object BunkerRequestUtils {
 
     val state = MutableStateFlow<ImmutableList<AmberBunkerRequest>>(persistentListOf())
 
-    fun addRequest(request: AmberBunkerRequest) {
+    fun addRequest(request: AmberBunkerRequest, now: Long = TimeUtils.now()) {
+        if (request.isExpired(now)) {
+            AmberLog.w(Amber.TAG, "Dropping expired bunker request ${request.request.id}")
+            return
+        }
         state.update { current ->
+            val live = current.filterNot { it.isExpired(now) }
             when {
-                current.any { it.queueKey == request.queueKey } -> current
-                current.size >= MAX_QUEUED_REQUESTS -> {
+                live.any { it.queueKey == request.queueKey } -> if (live.size == current.size) current else live.toPersistentList()
+                live.size >= MAX_QUEUED_REQUESTS -> {
                     AmberLog.w(Amber.TAG, "Dropping bunker request ${request.request.id}: queue full ($MAX_QUEUED_REQUESTS)")
-                    current
+                    if (live.size == current.size) current else live.toPersistentList()
                 }
-                else -> (current + request).toPersistentList()
+                else -> (live + request).toPersistentList()
             }
         }
     }
@@ -102,16 +107,55 @@ object BunkerRequestUtils {
         }
     }
 
-    fun takeIf(queueKey: String, predicate: (AmberBunkerRequest) -> Boolean): AmberBunkerRequest? {
+    fun pruneExpired(context: Context? = null, now: Long = TimeUtils.now()): List<AmberBunkerRequest> {
+        val removed = mutableListOf<AmberBunkerRequest>()
+        state.update { current ->
+            removed.clear()
+            val live = current.filter { request ->
+                if (request.isExpired(now)) {
+                    removed.add(request)
+                    false
+                } else {
+                    true
+                }
+            }
+            if (removed.isEmpty()) current else live.toPersistentList()
+        }
+        if (context != null && removed.isNotEmpty()) {
+            val notificationManager = context.getSystemService(NotificationManager::class.java)
+            removed.forEach { notificationManager?.cancel(NotificationUtils.notificationIdKeyedLikeTheQueueNotByClientChosenId(it.queueKey)) }
+            if (state.value.isEmpty()) {
+                NotificationUtils.cancelBunkerNotifications(notificationManager)
+            }
+        }
+        return removed
+    }
+
+    fun takeIf(
+        queueKey: String,
+        now: Long = TimeUtils.now(),
+        predicate: (AmberBunkerRequest) -> Boolean,
+    ): AmberBunkerRequest? {
         var taken: AmberBunkerRequest? = null
         state.update { current ->
             val match = current.firstOrNull { it.queueKey == queueKey }
-            if (match == null || !predicate(match)) {
-                taken = null
-                current
-            } else {
-                taken = match
-                current.filter { it.queueKey != queueKey }.toPersistentList()
+            when {
+                match == null -> {
+                    taken = null
+                    current
+                }
+                match.isExpired(now) -> {
+                    taken = null
+                    current.filter { it.queueKey != queueKey }.toPersistentList()
+                }
+                !predicate(match) -> {
+                    taken = null
+                    current
+                }
+                else -> {
+                    taken = match
+                    current.filter { it.queueKey != queueKey }.toPersistentList()
+                }
             }
         }
         return taken
@@ -131,7 +175,7 @@ object BunkerRequestUtils {
         }
     }
 
-    fun getBunkerRequests(): List<AmberBunkerRequest> = state.value
+    fun getBunkerRequests(now: Long = TimeUtils.now()): List<AmberBunkerRequest> = state.value.filterNot { it.isExpired(now) }
 
     fun responseRelays(
         bunkerRequest: AmberBunkerRequest,
@@ -274,6 +318,18 @@ class BunkerResponder(
         override fun sign(createdAt: Long, kind: Int, tags: Array<Array<String>>, content: String): Event = signSync(createdAt, kind, tags, content)
     }
 
+    private fun dropIfExpired(
+        bunkerRequest: AmberBunkerRequest,
+        closeActivity: Boolean,
+        onLoading: (Boolean) -> Unit,
+    ): Boolean {
+        if (!bunkerRequest.isExpired()) return false
+        AmberLog.d(Amber.TAG, "Ignoring expired bunker request ${bunkerRequest.request.id}")
+        finishRequest(bunkerRequest, bunkerRequest.closeApplication, closeActivity)
+        onLoading(false)
+        return true
+    }
+
     fun sendResult(
         account: Account,
         key: String,
@@ -294,6 +350,7 @@ class BunkerResponder(
         closeActivity: Boolean = true,
         autoApproved: Boolean = false,
     ) {
+        if (dropIfExpired(bunkerRequest, closeActivity, onLoading)) return
         onLoading(true)
         scope.launch {
             val dao = accountRepository.daos(account.npub).permissionWriteDao
@@ -618,6 +675,7 @@ class BunkerResponder(
         decryptTypeScope: DecryptTypeScope = DecryptTypeScope.ALL,
         closeActivity: Boolean = true,
     ) {
+        if (dropIfExpired(bunkerRequest, closeActivity, onLoading)) return
         onLoading(true)
         scope.launch(Dispatchers.IO) {
             val savedApplication = accountRepository.daos(account.npub).applicationDao.getByKey(key)

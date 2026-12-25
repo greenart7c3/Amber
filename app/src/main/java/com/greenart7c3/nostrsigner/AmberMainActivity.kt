@@ -108,6 +108,7 @@ class AmberMainActivity : AppCompatActivity() {
         amber.setMainActivity(this)
         amber.syncConnectivityServiceAsync()
         amber.onDemandBuiltInTor.ensureForeground()
+        BunkerRequestUtils.pruneExpired(applicationContext)
         mainViewModel.showBunkerRequests()
         if (!BuildFlavorChecker.isOfflineFlavor()) {
             val connectivityManager =

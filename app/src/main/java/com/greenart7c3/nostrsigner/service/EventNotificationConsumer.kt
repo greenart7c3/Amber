@@ -29,6 +29,7 @@ import com.greenart7c3.nostrsigner.Amber
 import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.SavedAccounts
 import com.greenart7c3.nostrsigner.common.EncryptionType
+import com.greenart7c3.nostrsigner.common.nip46PendingExpiresAt
 import com.greenart7c3.nostrsigner.common.nip46SignerType
 import com.greenart7c3.nostrsigner.common.nip46StaleReason
 import com.greenart7c3.nostrsigner.common.relays.SenderRateLimiter
@@ -307,6 +308,7 @@ class EventNotificationConsumer(
             isNostrConnectUri = false,
             signerPrivKey = connectionPrivKey,
             clientMetadata = clientMetadata,
+            expiresAt = nip46PendingExpiresAt(TimeUtils.now(), event.expiration()),
         )
 
         val type = nip46SignerType(bunkerRequest.method)

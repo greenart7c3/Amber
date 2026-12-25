@@ -133,11 +133,15 @@ internal class BunkerNotificationActionHandler(
     private fun canCompleteApprove(context: Context, account: Account): Boolean = !isDeviceLocked(context) && !appAuthLockEnabled() && !isKeyAccessRefused(account)
 
     private suspend fun approve(context: Context, request: AmberBunkerRequest, notId: Int) {
+        if (request.isExpired()) {
+            cancelNotification(context, notId)
+            return
+        }
         val account = loadAccountOrNull(context, request.currentAccount)
         val type = nip46SignerType(request.request.method)
         val payload = account?.takeIf { canCompleteApprove(context, it) }?.let { quickApproveResponse(request, it, type) }
         if (account == null || payload == null) {
-            BunkerRequestUtils.addRequest(request)
+            if (request.isExpired()) cancelNotification(context, notId) else BunkerRequestUtils.addRequest(request)
             return
         }
         val (response, kind) = payload
@@ -158,9 +162,13 @@ internal class BunkerNotificationActionHandler(
     }
 
     private suspend fun deny(context: Context, request: AmberBunkerRequest, notId: Int) {
+        if (request.isExpired()) {
+            cancelNotification(context, notId)
+            return
+        }
         val account = loadAccountOrNull(context, request.currentAccount)
         if (account == null || isDeviceLocked(context)) {
-            BunkerRequestUtils.addRequest(request)
+            if (request.isExpired()) cancelNotification(context, notId) else BunkerRequestUtils.addRequest(request)
             return
         }
         val type = nip46SignerType(request.request.method)

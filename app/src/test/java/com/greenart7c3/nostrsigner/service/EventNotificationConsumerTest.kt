@@ -1,18 +1,22 @@
 package com.greenart7c3.nostrsigner.service
 
+import android.app.NotificationManager
 import androidx.collection.LruCache
 import com.greenart7c3.nostrsigner.AccountStorage
 import com.greenart7c3.nostrsigner.Amber
 import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.LocalPreferences
 import com.greenart7c3.nostrsigner.common.BUNKER_REPLY_ATTEMPTS
+import com.greenart7c3.nostrsigner.common.NIP46_PENDING_TTL_SECONDS
 import com.greenart7c3.nostrsigner.common.UNVERIFIED_REPLY_ATTEMPTS
+import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.database.AppDatabase
 import com.greenart7c3.nostrsigner.database.ApplicationDao
 import com.greenart7c3.nostrsigner.database.ApplicationEntity
 import com.greenart7c3.nostrsigner.database.BunkerEventDao
 import com.greenart7c3.nostrsigner.database.relaxedApplicationDaos
 import com.greenart7c3.nostrsigner.models.Account
+import com.greenart7c3.nostrsigner.models.AmberBunkerRequest
 import com.greenart7c3.nostrsigner.models.AmberSettings
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
@@ -23,6 +27,7 @@ import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.nip01Core.tags.people.PTag
 import com.vitorpamplona.quartz.nip01Core.tags.people.taggedUsers
 import com.vitorpamplona.quartz.nip40Expiration.ExpirationTag
+import com.vitorpamplona.quartz.nip40Expiration.expiration
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerResponse
 import com.vitorpamplona.quartz.nip46RemoteSigner.NostrConnectEvent
 import com.vitorpamplona.quartz.utils.TimeUtils
@@ -45,7 +50,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.Test
@@ -582,6 +589,72 @@ class EventNotificationConsumerTest {
         assertEquals(1, responses.size)
         assertEquals("ack", responses.single().result)
         assertEquals(event.createdAt, notificationCache[event.id])
+    }
+
+    @Test
+    fun `consume stamps ten-minute TTL and respects shorter NIP-40 expiration on queued requests`() = runBlocking {
+        val acc = spyk(
+            Account(
+                signer = mockk<NostrSignerInternal>(relaxed = true) { every { keyPair } returns KeyPair() },
+                name = MutableStateFlow(""),
+                picture = MutableStateFlow(""),
+                signPolicy = 1,
+                didBackup = false,
+                scope = scope,
+                keyAccessCheck = {},
+            ),
+        )
+        val crypto = spyk(acc.crypto)
+        every { acc.crypto } returns crypto
+        val client = KeyPair().pubKey.toHexKey()
+        val row = legacyConnection(client, acc.hexKey).copy(signPolicy = 1)
+        coEvery { AccountStorage.loadSync(any(), any()) } returns acc
+        coEvery { AccountStorage.load(any(), any()) } returns acc
+        coEvery { bunkerEventDao.exists(any()) } returns false
+        coEvery { bunkerEventDao.insert(any()) } returns 1L
+        coEvery { dao.getByKey(client) } returns mockk(relaxed = true) {
+            every { application } returns row
+            every { permissions } returns mutableListOf()
+        }
+        every { amber.applicationIOScope } returns CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+
+        val queued = mutableListOf<AmberBunkerRequest>()
+        mockkStatic("com.greenart7c3.nostrsigner.commonsui.StringsKt")
+        mockkStatic(android.net.Uri::class)
+        try {
+            every { android.net.Uri.parse(any()) } returns mockk(relaxed = true)
+            every { getStringBlocking(any(), *anyVararg()) } returns "msg"
+            with(NotificationUtils) {
+                every {
+                    any<NotificationManager>().sendNotification(any(), any(), any(), any(), any(), any(), any())
+                } answers {
+                    queued += arg<AmberBunkerRequest>(5)
+                }
+            }
+
+            val beforeDefault = TimeUtils.now()
+            coEvery { crypto.decrypt(any(), any()) } returns """{"id":"ttl-default","method":"ping","params":[]}"""
+            val defaultEvent = requestEvent("evt-ttl-default", from = client, to = acc.hexKey)
+            every { defaultEvent.expiration() } returns null
+            consumer.consume(defaultEvent, NormalizedRelayUrl("wss://relay.com"))
+            val afterDefault = TimeUtils.now()
+
+            val shortExpiry = TimeUtils.now() + 90L
+            coEvery { crypto.decrypt(any(), any()) } returns """{"id":"ttl-short","method":"ping","params":[]}"""
+            val shortEvent = requestEvent("evt-ttl-short", from = client, to = acc.hexKey)
+            every { shortEvent.tags } returns arrayOf(arrayOf("p", acc.hexKey), arrayOf(ExpirationTag.TAG_NAME, shortExpiry.toString()))
+            every { shortEvent.expiration() } returns shortExpiry
+            consumer.consume(shortEvent, NormalizedRelayUrl("wss://relay.com"))
+
+            assertEquals(2, queued.size)
+            val defaultExpiresAt = queued[0].expiresAt
+            assertNotNull(defaultExpiresAt)
+            assertTrue(defaultExpiresAt!! in (beforeDefault + NIP46_PENDING_TTL_SECONDS)..(afterDefault + NIP46_PENDING_TTL_SECONDS))
+            assertEquals(shortExpiry, queued[1].expiresAt)
+        } finally {
+            unmockkStatic(android.net.Uri::class)
+            unmockkStatic("com.greenart7c3.nostrsigner.commonsui.StringsKt")
+        }
     }
 
     private fun requestEvent(id: String, from: String, to: String): Event {

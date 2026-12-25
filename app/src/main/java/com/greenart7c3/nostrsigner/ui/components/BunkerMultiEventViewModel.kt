@@ -170,8 +170,19 @@ class BunkerMultiEventViewModel(
     }
 
     fun confirm(batchRequests: List<AmberBunkerRequest>, activity: Activity?, onLoading: (Boolean) -> Unit) {
-        val confirmed = snapshotConfirmedBatch(batchRequests)
-        if (confirmed.isEmpty()) return
+        val now = TimeUtils.now()
+        val expired = BunkerRequestUtils.pruneExpired(appContext, now)
+        if (expired.isNotEmpty()) clearBatchState(expired)
+        val expiredFromBatch = batchRequests.filter { it.isExpired(now) }
+        if (expiredFromBatch.isNotEmpty()) clearBatchState(expiredFromBatch)
+        val confirmed = snapshotConfirmedBatch(batchRequests, now)
+        if (confirmed.isEmpty()) {
+            val anyExpired = expired.isNotEmpty() || expiredFromBatch.isNotEmpty()
+            if (anyExpired && batchRequests.any { it.closeApplication } && BunkerRequestUtils.getBunkerRequests(now).isEmpty()) {
+                finishActivity(activity, closeApp = true)
+            }
+            return
+        }
         onLoading(true)
         val confirmedRequests = confirmed.map { it.request }
         dequeueOnlyThisBatchLeavingLaterConnectsPending(confirmedRequests)
@@ -190,8 +201,8 @@ class BunkerMultiEventViewModel(
         }
     }
 
-    private fun snapshotConfirmedBatch(batchRequests: List<AmberBunkerRequest>): List<ConfirmedBunkerItem> = batchRequests
-        .filter { it.queueKey in MultiEventScreenIntents.checkedStates }
+    private fun snapshotConfirmedBatch(batchRequests: List<AmberBunkerRequest>, now: Long): List<ConfirmedBunkerItem> = batchRequests
+        .filter { !it.isExpired(now) && it.queueKey in MultiEventScreenIntents.checkedStates }
         .map { request ->
             val blocked = isBlocked(request)
             val approved = !blocked && (MultiEventScreenIntents.checkedStates[request.queueKey] == true)
@@ -225,6 +236,10 @@ class BunkerMultiEventViewModel(
 
     private suspend fun confirmOne(item: ConfirmedBunkerItem) {
         val request = item.request
+        if (request.isExpired()) {
+            BunkerRequestUtils.remove(request)
+            return
+        }
         val thisAccount = if (request.currentAccount.isNotBlank()) {
             AccountStorage.load(appContext, request.currentAccount)
         } else {

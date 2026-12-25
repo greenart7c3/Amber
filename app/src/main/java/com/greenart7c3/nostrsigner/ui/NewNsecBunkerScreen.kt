@@ -67,13 +67,14 @@ import com.greenart7c3.nostrsigner.commonsui.use_this_url_in_your_app
 import com.greenart7c3.nostrsigner.commonsui.wss
 import com.greenart7c3.nostrsigner.commonsui.your_nsec_bunker_has_been_created
 import com.greenart7c3.nostrsigner.models.Account
+import com.greenart7c3.nostrsigner.models.TimeUtils
 import com.greenart7c3.nostrsigner.okhttp.OkHttpWebSocket
 import com.greenart7c3.nostrsigner.ui.actions.onAddRelay
 import com.greenart7c3.nostrsigner.ui.components.AmberButton
 import com.greenart7c3.nostrsigner.ui.components.TitleExplainer
 import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import java.util.UUID
-import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -125,7 +126,10 @@ fun NewNsecBunkerScreen(
 
             BunkerNameField(name = form.name, onNameChange = { form.name = it }, focusRequester = focusRequester)
 
-            DeleteAfterSetting(selectedIndex = form.deleteAfterIndex, onSelect = { form.deleteAfterIndex = it })
+            DeleteAfterSetting(
+                selected = parseDeleteAfterType(form.deleteAfterIndex),
+                onSelect = { form.deleteAfterIndex = (it ?: DeleteAfterType.NEVER).screenCode },
+            )
 
             RelayUrlField(
                 text = form.relayText.value.text,
@@ -182,29 +186,47 @@ private class NewBunkerForm(initialRelays: List<NormalizedRelayUrl>) {
     }
 }
 
+internal fun deleteAfterSettingIndex(selected: DeleteAfterType?, existingDeleteAfter: Long): Int = if (existingDeleteAfter > 0L) {
+    if (selected == null) 0 else selected.screenCode + 1
+} else {
+    (selected ?: DeleteAfterType.NEVER).screenCode
+}
+
+internal fun deleteAfterFromSettingIndex(index: Int, existingDeleteAfter: Long): DeleteAfterType? = if (existingDeleteAfter > 0L) {
+    if (index == 0) null else parseDeleteAfterType(index - 1)
+} else {
+    parseDeleteAfterType(index)
+}
+
 @Composable
 internal fun DeleteAfterSetting(
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
+    selected: DeleteAfterType?,
+    onSelect: (DeleteAfterType?) -> Unit,
     modifier: Modifier = Modifier,
+    existingDeleteAfter: Long = 0L,
 ) {
-    val deleteAfterItems =
-        persistentListOf(
-            TitleExplainer(stringResource(DeleteAfterType.NEVER.resourceId)),
-            TitleExplainer(stringResource(DeleteAfterType.FIVE_MINUTES.resourceId)),
-            TitleExplainer(stringResource(DeleteAfterType.TEN_MINUTES.resourceId)),
-            TitleExplainer(stringResource(DeleteAfterType.ONE_HOUR.resourceId)),
-            TitleExplainer(stringResource(DeleteAfterType.ONE_DAY.resourceId)),
-            TitleExplainer(stringResource(DeleteAfterType.ONE_WEEK.resourceId)),
-        )
+    val context = LocalContext.current
+    val standardItems = listOf(
+        TitleExplainer(stringResource(DeleteAfterType.NEVER.resourceId)),
+        TitleExplainer(stringResource(DeleteAfterType.FIVE_MINUTES.resourceId)),
+        TitleExplainer(stringResource(DeleteAfterType.TEN_MINUTES.resourceId)),
+        TitleExplainer(stringResource(DeleteAfterType.ONE_HOUR.resourceId)),
+        TitleExplainer(stringResource(DeleteAfterType.ONE_DAY.resourceId)),
+        TitleExplainer(stringResource(DeleteAfterType.ONE_WEEK.resourceId)),
+    )
+    val deleteAfterItems = if (existingDeleteAfter > 0L) {
+        (listOf(TitleExplainer(TimeUtils.formatDateTime(context, existingDeleteAfter * 1000))) + standardItems).toImmutableList()
+    } else {
+        standardItems.toImmutableList()
+    }
 
     Box(modifier) {
         SettingsRow(
             Res.string.delete_after,
             null,
             deleteAfterItems,
-            selectedIndex,
-            onSelect = onSelect,
+            deleteAfterSettingIndex(selected, existingDeleteAfter),
+            onSelect = { index -> onSelect(deleteAfterFromSettingIndex(index, existingDeleteAfter)) },
         )
     }
 }

@@ -29,7 +29,7 @@ data class ConnectChoice(
     val signPolicy: Int,
     val granted: List<Permission>,
     val accountNpub: String,
-    val deleteAfter: DeleteAfterType = DeleteAfterType.NEVER,
+    val deleteAfter: DeleteAfterType? = DeleteAfterType.NEVER,
 )
 
 data class RequestGroup(
@@ -130,8 +130,13 @@ object RequestKeyboard {
         val request = UiState.selectedRequest() ?: return
         if (request.type == SignerType.CONNECT) {
             val choice = RequestChoices.connectChoiceFor(request)
-            val order = DeleteAfterType.entries
-            RequestChoices.setConnectChoice(request.queueKey, choice.copy(deleteAfter = order[(order.indexOf(choice.deleteAfter) + delta).mod(order.size)]))
+            val order: List<DeleteAfterType?> = if (request.existingDeleteAfter > 0L) {
+                listOf(null) + DeleteAfterType.entries
+            } else {
+                DeleteAfterType.entries
+            }
+            val current = order.indexOf(choice.deleteAfter).coerceAtLeast(0)
+            RequestChoices.setConnectChoice(request.queueKey, choice.copy(deleteAfter = order[(current + delta).mod(order.size)]))
             return
         }
         val order = rememberTypeDisplayOrder

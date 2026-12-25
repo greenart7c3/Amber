@@ -57,7 +57,7 @@ data class ConnectApproval(
     val signPolicy: Int,
     val closeApplication: Boolean?,
     val rememberType: RememberType,
-    val deleteAfter: Long,
+    val deleteAfter: Long?,
     val account: Account,
 )
 

@@ -100,6 +100,7 @@ data class PendingBunkerRequest(
     val responder: (suspend (BunkerResponse) -> Unit)? = null,
     val socketSecretHash: String = "",
     val allowAccountSwitch: Boolean = false,
+    val existingDeleteAfter: Long = 0L,
 ) {
     val isLocalSocket: Boolean get() = responder != null
 
@@ -593,6 +594,7 @@ class BunkerEngine(
             nip44v3Scope = if (a.type in nip44v3SignerTypes) request.nip44v3Scope() else "",
             relayHost = a.relayHost,
             expiresAt = minOf(TimeUtils.now() + PENDING_TTL_SECONDS, a.event.expiration() ?: Long.MAX_VALUE),
+            existingDeleteAfter = a.app?.app?.deleteAfter ?: 0L,
         )
     }
 

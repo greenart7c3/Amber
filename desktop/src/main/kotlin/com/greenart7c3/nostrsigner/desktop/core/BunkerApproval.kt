@@ -28,7 +28,7 @@ fun BunkerEngine.approve(
     rememberType: RememberType,
     grantedPermissions: List<Permission> = emptyList(),
     signPolicy: Int? = null,
-    deleteAfter: Long = 0L,
+    deleteAfter: Long? = null,
     accountNpub: String? = null,
     encryptionScope: EncryptionScope = req.defaultScope,
 ): Job = scope.launch { approveNow(req, rememberType, grantedPermissions, signPolicy, deleteAfter, accountNpub, encryptionScope) }
@@ -38,7 +38,7 @@ suspend fun BunkerEngine.approveNow(
     rememberType: RememberType,
     grantedPermissions: List<Permission> = emptyList(),
     signPolicy: Int? = null,
-    deleteAfter: Long = 0L,
+    deleteAfter: Long? = null,
     accountNpub: String? = null,
     encryptionScope: EncryptionScope = req.defaultScope,
 ) = doApprove(req, rememberType, grantedPermissions, signPolicy, deleteAfter, accountNpub, encryptionScope)
@@ -60,7 +60,7 @@ private suspend fun BunkerEngine.doApprove(
     rememberType: RememberType,
     grantedPermissions: List<Permission>,
     signPolicy: Int?,
-    deleteAfter: Long,
+    deleteAfter: Long?,
     accountNpub: String?,
     encryptionScope: EncryptionScope,
 ) {
@@ -78,7 +78,7 @@ private suspend fun BunkerEngine.doApprove(
         return
     }
 
-    var application = savedApplication ?: newApplication(req, acc, relays, signPolicy ?: acc.signPolicy, deleteAfter)
+    var application = savedApplication ?: newApplication(req, acc, relays, signPolicy ?: acc.signPolicy, deleteAfter ?: 0L)
     application = application.copy(
         app = application.app.copy(isConnected = true, lastUsed = TimeUtils.now()),
         permissions = application.permissions.toMutableList(),
@@ -200,11 +200,11 @@ private fun newApplication(
 private fun applyConnect(
     application: AppWithPermissions,
     signPolicy: Int,
-    deleteAfter: Long,
+    deleteAfter: Long?,
     grantedPermissions: List<Permission>,
 ): AppWithPermissions {
     val result = application.copy(
-        app = application.app.copy(signPolicy = signPolicy, deleteAfter = deleteAfter),
+        app = application.app.copy(signPolicy = signPolicy, deleteAfter = deleteAfter ?: application.app.deleteAfter),
         permissions = application.permissions.toMutableList(),
     )
     applySignPolicy(result, signPolicy, grantedPermissions)

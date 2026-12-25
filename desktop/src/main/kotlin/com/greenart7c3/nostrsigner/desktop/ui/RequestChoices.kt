@@ -2,6 +2,7 @@ package com.greenart7c3.nostrsigner.desktop.ui
 
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.desktop.core.AmberDesktop
+import com.greenart7c3.nostrsigner.desktop.core.DeleteAfterType
 import com.greenart7c3.nostrsigner.desktop.core.EncryptionScope
 import com.greenart7c3.nostrsigner.desktop.core.PendingBunkerRequest
 import com.greenart7c3.nostrsigner.desktop.core.RememberType
@@ -29,6 +30,7 @@ object RequestChoices {
         signPolicy = request.account.signPolicy,
         granted = request.requestedPermissions.map { it.copy() },
         accountNpub = request.account.npub,
+        deleteAfter = if (request.existingDeleteAfter > 0L) null else DeleteAfterType.NEVER,
     )
 
     fun setConnectChoice(requestId: String, choice: ConnectChoice) {
@@ -43,7 +45,7 @@ object RequestChoices {
                 RememberType.ALWAYS,
                 choice.granted,
                 signPolicy = choice.signPolicy,
-                deleteAfter = choice.deleteAfter.deleteAt(),
+                deleteAfter = choice.deleteAfter?.deleteAt(),
                 accountNpub = choice.accountNpub,
             )
         } else {

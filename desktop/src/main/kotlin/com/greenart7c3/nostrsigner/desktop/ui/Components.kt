@@ -86,6 +86,7 @@ import com.greenart7c3.nostrsigner.commonsui.sign_policy_fully
 import com.greenart7c3.nostrsigner.commonsui.sign_policy_fully_explainer
 import com.greenart7c3.nostrsigner.commonsui.sign_policy_manual_new_app
 import com.greenart7c3.nostrsigner.commonsui.sign_policy_manual_new_app_explainer
+import com.greenart7c3.nostrsigner.desktop.core.DateTimes
 import com.greenart7c3.nostrsigner.desktop.core.DeleteAfterType
 import com.greenart7c3.nostrsigner.desktop.core.RememberType
 import com.greenart7c3.nostrsigner.desktop.core.rememberTypeDisplayOrder
@@ -374,12 +375,34 @@ fun DeleteAfterSelector(
     onSelect: (DeleteAfterType) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    DeleteAfterSelector(
+        selected = selected,
+        existingDeleteAfter = 0L,
+        onSelect = { it?.let(onSelect) },
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun DeleteAfterSelector(
+    selected: DeleteAfterType?,
+    existingDeleteAfter: Long,
+    onSelect: (DeleteAfterType?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(modifier) {
         Text(
             stringResource(Res.string.delete_after),
             style = MaterialTheme.typography.titleSmall,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (existingDeleteAfter > 0L) {
+                FilterChip(
+                    selected = selected == null,
+                    onClick = { onSelect(null) },
+                    label = { Text(DateTimes.format(existingDeleteAfter * 1000)) },
+                )
+            }
             DeleteAfterType.entries.forEach { type ->
                 FilterChip(
                     selected = selected == type,

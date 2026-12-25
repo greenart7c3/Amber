@@ -287,7 +287,7 @@ class BunkerResponder(
         shouldCloseApplication: Boolean? = null,
         rememberType: RememberType,
         oldKey: String = "",
-        deleteAfter: Long = 0L,
+        deleteAfter: Long? = null,
         relay: String = "",
         encryptedData: EncryptedDataKind? = null,
         decryptTypeScope: DecryptTypeScope = DecryptTypeScope.ALL,
@@ -314,7 +314,7 @@ class BunkerResponder(
                 account,
                 bunkerRequest,
                 shouldCloseApplication ?: bunkerRequest.closeApplication,
-                deleteAfter,
+                deleteAfter ?: 0L,
             )
             application.application.isConnected = true
             application = withConnectDetails(application, bunkerRequest, relays, isNew = savedApplication == null)
@@ -391,7 +391,7 @@ class BunkerResponder(
         key: String,
         bunkerRequest: AmberBunkerRequest,
         oldKey: String,
-        deleteAfter: Long,
+        deleteAfter: Long?,
     ): ApplicationWithPermissions? {
         val daos = accountRepository.daos(account.npub)
         if (oldKey.isNotBlank()) {
@@ -400,7 +400,7 @@ class BunkerResponder(
         }
         attachBunkerConnection(account, key, bunkerRequest)
         val saved = daos.applicationDao.getByKey(key)
-        if (bunkerRequest.request is BunkerRequestConnect) {
+        if (bunkerRequest.request is BunkerRequestConnect && deleteAfter != null) {
             saved?.application?.deleteAfter = deleteAfter
         }
         return saved

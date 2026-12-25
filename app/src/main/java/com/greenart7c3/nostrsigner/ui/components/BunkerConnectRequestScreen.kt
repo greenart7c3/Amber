@@ -78,7 +78,6 @@ import com.greenart7c3.nostrsigner.ui.DeleteAfterType
 import com.greenart7c3.nostrsigner.ui.LocalSettingsStore
 import com.greenart7c3.nostrsigner.ui.RememberType
 import com.greenart7c3.nostrsigner.ui.deleteAfterToSeconds
-import com.greenart7c3.nostrsigner.ui.parseDeleteAfterType
 import com.greenart7c3.nostrsigner.ui.theme.amoledBorder
 import com.greenart7c3.nostrsigner.ui.theme.outlineIfAny
 import com.greenart7c3.nostrsigner.ui.verticalScrollbar
@@ -98,9 +97,10 @@ fun BunkerConnectRequestScreen(
     account: Account,
     bunkerRequest: AmberBunkerRequest,
     permissions: ImmutableList<Permission>?,
-    onAccept: (List<Permission>?, Int, Boolean?, RememberType, Long, Account) -> Unit,
+    onAccept: (List<Permission>?, Int, Boolean?, RememberType, Long?, Account) -> Unit,
     onReject: (RememberType) -> Unit,
     modifier: Modifier = Modifier,
+    existingDeleteAfter: Long = 0L,
     loadConnectionName: suspend (npub: String, secret: String) -> String? = { _, _ -> null },
 ) {
     val state = remember { ConnectRequestState(bunkerRequest, account, permissions, shouldCloseApp) }
@@ -122,7 +122,7 @@ fun BunkerConnectRequestScreen(
                 horizontalPadding = horizontalPadding,
                 onCancel = { onReject(RememberType.NEVER) },
                 onConnect = {
-                    val deleteAfter = deleteAfterToSeconds(parseDeleteAfterType(state.deleteAfterIndex))
+                    val deleteAfter = state.deleteAfterOverride?.let(::deleteAfterToSeconds)
                     onAccept(state.localPermissions, state.selectedOption, state.closeApp, RememberType.ALWAYS, deleteAfter, state.selectedAccount)
                 },
             )
@@ -131,6 +131,7 @@ fun BunkerConnectRequestScreen(
         ConnectRequestContent(
             state = state,
             bunkerRequest = bunkerRequest,
+            existingDeleteAfter = existingDeleteAfter,
             contentPadding = innerPadding,
             horizontalPadding = horizontalPadding,
         )
@@ -151,7 +152,7 @@ private class ConnectRequestState(
     val selectedAccount: Account get() = accounts[selectedAccountIndex]
     val connectionRelays = bunkerRequest.relays
     var appName by mutableStateOf(bunkerRequest.name)
-    var deleteAfterIndex by mutableIntStateOf(DeleteAfterType.NEVER.screenCode)
+    var deleteAfterOverride by mutableStateOf<DeleteAfterType?>(null)
     var closeApp by mutableStateOf(shouldCloseApp)
 }
 
@@ -159,6 +160,7 @@ private class ConnectRequestState(
 private fun ConnectRequestContent(
     state: ConnectRequestState,
     bunkerRequest: AmberBunkerRequest,
+    existingDeleteAfter: Long,
     contentPadding: PaddingValues,
     horizontalPadding: Dp,
     modifier: Modifier = Modifier,
@@ -205,8 +207,9 @@ private fun ConnectRequestContent(
         AdvancedConnectOptions(
             closeApp = state.closeApp,
             onCloseAppChange = { state.closeApp = it },
-            deleteAfterIndex = state.deleteAfterIndex,
-            onDeleteAfterChange = { state.deleteAfterIndex = it },
+            deleteAfter = state.deleteAfterOverride,
+            existingDeleteAfter = existingDeleteAfter,
+            onDeleteAfterChange = { state.deleteAfterOverride = it },
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -474,8 +477,9 @@ private fun RequestedPermissionsSheet(
 private fun AdvancedConnectOptions(
     closeApp: Boolean,
     onCloseAppChange: (Boolean) -> Unit,
-    deleteAfterIndex: Int,
-    onDeleteAfterChange: (Int) -> Unit,
+    deleteAfter: DeleteAfterType?,
+    existingDeleteAfter: Long,
+    onDeleteAfterChange: (DeleteAfterType?) -> Unit,
 ) {
     var advancedOpen by remember { mutableStateOf(false) }
 
@@ -524,7 +528,8 @@ private fun AdvancedConnectOptions(
                 }
 
                 DeleteAfterSetting(
-                    selectedIndex = deleteAfterIndex,
+                    selected = deleteAfter,
+                    existingDeleteAfter = existingDeleteAfter,
                     onSelect = onDeleteAfterChange,
                     modifier = Modifier.padding(vertical = 6.dp),
                 )

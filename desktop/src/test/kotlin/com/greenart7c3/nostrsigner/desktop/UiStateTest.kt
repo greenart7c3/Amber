@@ -4,6 +4,7 @@ import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.desktop.core.AmberDesktop
 import com.greenart7c3.nostrsigner.desktop.core.AppRecord
 import com.greenart7c3.nostrsigner.desktop.core.AppWithPermissions
+import com.greenart7c3.nostrsigner.desktop.core.DeleteAfterType
 import com.greenart7c3.nostrsigner.desktop.core.DesktopAccount
 import com.greenart7c3.nostrsigner.desktop.core.DesktopMasterKey
 import com.greenart7c3.nostrsigner.desktop.core.EncryptionScope
@@ -210,6 +211,52 @@ class UiStateTest {
 
         RequestKeyboard.cycleRememberChoice(1)
         assertEquals("a connect's remember choice stays unchanged", RememberType.NEVER, RequestChoices.rememberChoiceFor(req.queueKey))
+    }
+
+    @Test
+    fun connectDeleteAfterCyclingIncludesExistingExpiryWhenPresent() = runBlocking {
+        val account = com.greenart7c3.nostrsigner.desktop.core.AccountManager.addAccount(
+            com.vitorpamplona.quartz.nip01Core.crypto.KeyPair(),
+        )
+        val timed = PendingBunkerRequest(
+            request = BunkerRequest("c-timed", "connect", arrayOf()),
+            type = SignerType.CONNECT,
+            account = account,
+            localKey = "k-timed",
+            relays = emptyList(),
+            existingDeleteAfter = 1_800_003_600L,
+        )
+        AmberDesktop.engine.pending.value = listOf(timed)
+        UiState.selectedRequestId.value = timed.queueKey
+
+        assertNull(RequestChoices.connectChoiceFor(timed).deleteAfter)
+        RequestKeyboard.cycleRememberChoice(1)
+        assertEquals(DeleteAfterType.NEVER, RequestChoices.connectChoiceFor(timed).deleteAfter)
+        RequestKeyboard.cycleRememberChoice(1)
+        assertEquals(DeleteAfterType.FIVE_MINUTES, RequestChoices.connectChoiceFor(timed).deleteAfter)
+        RequestKeyboard.cycleRememberChoice(-2)
+        assertNull(RequestChoices.connectChoiceFor(timed).deleteAfter)
+        RequestKeyboard.cycleRememberChoice(-1)
+        assertEquals(DeleteAfterType.ONE_WEEK, RequestChoices.connectChoiceFor(timed).deleteAfter)
+        RequestKeyboard.cycleRememberChoice(1)
+        assertNull(RequestChoices.connectChoiceFor(timed).deleteAfter)
+
+        val plain = PendingBunkerRequest(
+            request = BunkerRequest("c-plain", "connect", arrayOf()),
+            type = SignerType.CONNECT,
+            account = account,
+            localKey = "k-plain",
+            relays = emptyList(),
+            existingDeleteAfter = 0L,
+        )
+        AmberDesktop.engine.pending.value = listOf(plain)
+        UiState.selectedRequestId.value = plain.queueKey
+
+        assertEquals(DeleteAfterType.NEVER, RequestChoices.connectChoiceFor(plain).deleteAfter)
+        RequestKeyboard.cycleRememberChoice(1)
+        assertEquals(DeleteAfterType.FIVE_MINUTES, RequestChoices.connectChoiceFor(plain).deleteAfter)
+        RequestKeyboard.cycleRememberChoice(-2)
+        assertEquals(DeleteAfterType.ONE_WEEK, RequestChoices.connectChoiceFor(plain).deleteAfter)
     }
 
     private class BatchRequests(private val account: DesktopAccount) {

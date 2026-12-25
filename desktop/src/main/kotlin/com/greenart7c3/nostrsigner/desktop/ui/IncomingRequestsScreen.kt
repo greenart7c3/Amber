@@ -315,9 +315,11 @@ private fun ConnectRequestSection(
             ConnectPermissionChecklist(connectChoice, onChoiceChange)
         }
         Spacer(Modifier.height(8.dp))
-        DeleteAfterSelector(connectChoice.deleteAfter, onSelect = {
-            onChoiceChange(connectChoice.copy(deleteAfter = it))
-        })
+        DeleteAfterSelector(
+            selected = connectChoice.deleteAfter,
+            existingDeleteAfter = req.existingDeleteAfter,
+            onSelect = { onChoiceChange(connectChoice.copy(deleteAfter = it)) },
+        )
     }
 }
 

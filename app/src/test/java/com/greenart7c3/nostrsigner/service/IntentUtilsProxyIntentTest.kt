@@ -529,6 +529,7 @@ class IntentUtilsProxyIntentTest {
             permissions = mutableListOf(),
         )
         coEvery { applicationDao.getByKey(CALLER) } returns existing
+        coEvery { applicationDao.getByKeyRaw(any()) } returns null
         ProxyIntentHandler.certResolver = object : CallerCertResolver {
             override fun resolveInstalledSigners(context: Context, packageName: String) = InstalledSigners(setOf(certB))
         }
@@ -554,6 +555,7 @@ class IntentUtilsProxyIntentTest {
             permissions = mutableListOf(),
         )
         coEvery { applicationDao.getByKey(CALLER) } returns existing
+        coEvery { applicationDao.getByKeyRaw(any()) } returns null
         ProxyIntentHandler.certResolver = object : CallerCertResolver {
             override fun resolveInstalledSigners(context: Context, packageName: String) = InstalledSigners(setOf(certB))
         }
@@ -578,6 +580,7 @@ class IntentUtilsProxyIntentTest {
         )
         val captured = slot<ApplicationWithPermissions>()
         coEvery { applicationDao.getByKey(CALLER) } returns existing
+        coEvery { applicationDao.getByKeyRaw(any()) } returns null
         coEvery { permissionWriteDao.insertApplicationWithPermissions(capture(captured)) } returns Unit
         ProxyIntentHandler.certResolver = object : CallerCertResolver {
             override fun resolveInstalledSigners(context: Context, packageName: String) = InstalledSigners(setOf(certA))
@@ -612,6 +615,7 @@ class IntentUtilsProxyIntentTest {
             ),
         )
         coEvery { applicationDao.getByKey(CALLER) } returns existing
+        coEvery { applicationDao.getByKeyRaw(any()) } returns null
         IntentUtils.certResolver = object : CallerCertResolver {
             override fun resolveInstalledSigners(context: Context, packageName: String) = InstalledSigners(setOf(certB))
         }

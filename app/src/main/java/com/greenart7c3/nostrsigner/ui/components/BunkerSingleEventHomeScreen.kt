@@ -200,6 +200,7 @@ private fun ConnectRequest(
             onApprove(ConnectApproval(permissions, signPolicy, closeApplication, rememberType, deleteAfter, acc))
         },
         onReject = { responder.reject(request, it, onLoading) },
+        existingDeleteAfter = request.application?.application?.deleteAfter ?: 0L,
         loadConnectionName = loadConnectionName,
     )
 }

@@ -99,7 +99,7 @@ class SignerProviderQueryTest {
         every { amber.settings } returns AmberSettings()
         every { amber.applicationIOScope } returns CoroutineScope(Dispatchers.Unconfined)
         every { amber.accountDatabases.getHistoryDatabase(any()) } returns historyDatabase
-        every { amber.accountDatabases.daos(any()) } returns ApplicationDaos(appDao, mockk(), mockk(), dao, mockk(), maintenanceDao)
+        every { amber.accountDatabases.daos(any()) } returns ApplicationDaos(appDao, mockk(), mockk(relaxed = true), dao, mockk(), maintenanceDao)
 
         account = mockk()
         every { account.npub } returns NPUB

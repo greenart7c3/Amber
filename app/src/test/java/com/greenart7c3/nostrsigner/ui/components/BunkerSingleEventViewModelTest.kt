@@ -40,7 +40,7 @@ class BunkerSingleEventViewModelTest {
     private val accountRepository = mockk<AccountRepository> { every { daos(any()).applicationDao } returns dao }
     private val responder = mockk<BunkerResponder>(relaxed = true)
     private val account = mockk<Account> { every { npub } returns "npub1" }
-    private val approval = ConnectApproval(null, 0, true, RememberType.ALWAYS, 0L, account)
+    private val approval = ConnectApproval(null, 0, true, RememberType.ALWAYS, null, account)
 
     private fun connect(secret: String? = null, isNostrConnectUri: Boolean = true) = AmberBunkerRequest(
         request = BunkerRequestConnect(id = "1", remoteKey = clientKey, secret = secret),
@@ -106,8 +106,21 @@ class BunkerSingleEventViewModelTest {
 
         viewModel.approveConnect(BunkerSingleRequest(request, account, null), approval, onLoading = {})
 
-        verify(timeout = 5_000) { responder.sendResult(oldKey = "", account = account, key = clientKey, response = "ack", bunkerRequest = any(), kind = null, onLoading = any(), permissions = null, appName = any(), signPolicy = 0, shouldCloseApplication = true, rememberType = RememberType.ALWAYS, deleteAfter = 0L) }
+        verify(timeout = 5_000) { responder.sendResult(oldKey = "", account = account, key = clientKey, response = "ack", bunkerRequest = any(), kind = null, onLoading = any(), permissions = null, appName = any(), signPolicy = 0, shouldCloseApplication = true, rememberType = RememberType.ALWAYS, deleteAfter = null) }
         assertNull(viewModel.replacePrompt.value)
+    }
+
+    @Test
+    fun `an explicit deleteAfter override is forwarded on connect approval`() {
+        coEvery { dao.getByKey(any()) } returns null
+        coEvery { dao.getByName(any()) } returns null
+        val request = connect()
+        val viewModel = viewModel()
+        val explicit = ConnectApproval(null, 1, true, RememberType.ALWAYS, 1_800_000_000L, account)
+
+        viewModel.approveConnect(BunkerSingleRequest(request, account, null), explicit, onLoading = {})
+
+        verify(timeout = 5_000) { responder.sendResult(oldKey = "", account = account, key = clientKey, response = "ack", bunkerRequest = any(), kind = null, onLoading = any(), permissions = null, appName = any(), signPolicy = 1, shouldCloseApplication = true, rememberType = RememberType.ALWAYS, deleteAfter = 1_800_000_000L) }
     }
 
     @Test
@@ -126,7 +139,7 @@ class BunkerSingleEventViewModelTest {
 
         viewModel.replaceConnection(onLoading = {})
 
-        verify { responder.sendResult(oldKey = clientKey, account = account, key = clientKey, response = "ack", bunkerRequest = any(), kind = null, onLoading = any(), permissions = null, appName = any(), signPolicy = 0, shouldCloseApplication = true, rememberType = RememberType.ALWAYS, deleteAfter = 0L) }
+        verify { responder.sendResult(oldKey = clientKey, account = account, key = clientKey, response = "ack", bunkerRequest = any(), kind = null, onLoading = any(), permissions = null, appName = any(), signPolicy = 0, shouldCloseApplication = true, rememberType = RememberType.ALWAYS, deleteAfter = null) }
         assertNull("an answered prompt never comes back", viewModel.replacePrompt.value)
     }
 }

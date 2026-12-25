@@ -26,8 +26,6 @@ import com.greenart7c3.nostrsigner.ui.IntentWrapper
 import com.greenart7c3.nostrsigner.ui.NavHostControllerWrapper
 import com.greenart7c3.nostrsigner.ui.appDependencies
 import com.greenart7c3.nostrsigner.ui.theme.NostrSignerTheme
-import java.time.Duration
-import java.time.Instant
 import kotlinx.collections.immutable.persistentListOf
 
 fun Intent.isLaunchFromHistory(): Boolean = this.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY
@@ -93,6 +91,11 @@ class AmberMainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        amber.appLock.onAppForegrounded()
+    }
+
     override fun onPause() {
         AmberLog.d(Amber.TAG, "onPause AmberMainActivity")
         Amber.isAppInForeground = false
@@ -130,11 +133,4 @@ class AmberMainActivity : AppCompatActivity() {
         }
         super.onDestroy()
     }
-}
-
-fun minutesBetween(startMillis: Long, endMillis: Long): Long {
-    val start = Instant.ofEpochMilli(startMillis)
-    val end = Instant.ofEpochMilli(endMillis)
-    val duration = Duration.between(start, end)
-    return duration.toMinutes()
 }

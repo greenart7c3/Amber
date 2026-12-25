@@ -601,6 +601,7 @@
     <string name="setup_pin">Установить PIN</string>
     <string name="pin">PIN</string>
     <string name="pin_does_not_match">PIN не совпадает</string>
+    <string name="pin_locked_try_again">Слишком много неудачных попыток. Попробуйте снова через %1$s.</string>
     <string name="confirm_pin">Подтвердите PIN</string>
     <string name="enter_pin">Введите PIN</string>
     <string name="permission_needed">Требуется разрешение</string>

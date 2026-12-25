@@ -619,6 +619,7 @@
     <string name="setup_pin">设置 PIN</string>
     <string name="pin">固定</string>
     <string name="pin_does_not_match">Pin 不匹配</string>
+    <string name="pin_locked_try_again">失败次数过多。请在 %1$s 后重试。</string>
     <string name="confirm_pin">确认 Pin</string>
     <string name="enter_pin">输入 PIN</string>
     <string name="permission_needed">需要权限</string>

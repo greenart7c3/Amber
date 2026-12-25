@@ -601,6 +601,7 @@ Ancak Amber'ı kullanmak için başka seçenekleriniz de var:</string>
     <string name="setup_pin">PIN Ayarla</string>
     <string name="pin">PIN</string>
     <string name="pin_does_not_match">Pin eşleşmiyor</string>
+    <string name="pin_locked_try_again">Çok fazla başarısız deneme. %1$s sonra tekrar deneyin.</string>
     <string name="confirm_pin">PIN'i Onayla</string>
     <string name="enter_pin">PIN girin</string>
     <string name="permission_needed">İzin Gerekli</string>

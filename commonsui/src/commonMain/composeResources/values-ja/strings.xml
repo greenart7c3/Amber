@@ -625,6 +625,7 @@ Amber を使用する他の方法もあります:</string>
     <string name="setup_pin">PIN を設定</string>
     <string name="pin">PIN</string>
     <string name="pin_does_not_match">PIN が一致しません</string>
+    <string name="pin_locked_try_again">失敗回数が多すぎます。%1$s 後にもう一度お試しください。</string>
     <string name="confirm_pin">PIN を確認</string>
     <string name="enter_pin">PIN を入力</string>
     <string name="permission_needed">権限が必要です</string>

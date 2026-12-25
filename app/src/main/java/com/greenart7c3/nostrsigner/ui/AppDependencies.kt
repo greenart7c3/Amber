@@ -7,6 +7,7 @@ import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.data.PendingReports
 import com.greenart7c3.nostrsigner.data.RelayClient
 import com.greenart7c3.nostrsigner.data.SettingsStore
+import com.greenart7c3.nostrsigner.service.AppLockManager
 import com.greenart7c3.nostrsigner.service.BunkerResponder
 import com.greenart7c3.nostrsigner.service.EphemeralPayloadStore
 import com.greenart7c3.nostrsigner.service.LocalBunkerRelayServer
@@ -26,6 +27,7 @@ val LocalPendingReports = staticCompositionLocalOf<PendingReports> { error("No P
 val LocalZapstoreUpdater = staticCompositionLocalOf<ZapstoreUpdater?> { null }
 val LocalAppScope = staticCompositionLocalOf<CoroutineScope> { error("No app scope provided") }
 val LocalPayloadStore = staticCompositionLocalOf<EphemeralPayloadStore> { error("No PayloadStore provided") }
+val LocalAppLock = staticCompositionLocalOf<AppLockManager> { error("No AppLockManager provided") }
 
 fun appDependencies(amber: Amber): Array<ProvidedValue<*>> = arrayOf(
     LocalSettingsStore provides amber,
@@ -39,4 +41,5 @@ fun appDependencies(amber: Amber): Array<ProvidedValue<*>> = arrayOf(
     LocalProfileSubscription provides amber.profileSubscription,
     LocalPendingReports provides amber.pendingReports,
     LocalZapstoreUpdater provides amber.zapstoreUpdater,
+    LocalAppLock provides amber.appLock,
 )

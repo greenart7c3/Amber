@@ -4,9 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -82,7 +80,6 @@ import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.password_too_short
 import com.greenart7c3.nostrsigner.commonsui.preparing_export
 import com.greenart7c3.nostrsigner.service.AccountExportService
-import com.greenart7c3.nostrsigner.service.Biometrics.authenticate
 import com.greenart7c3.nostrsigner.service.SharedFiles
 import com.greenart7c3.nostrsigner.service.WebDavService
 import com.greenart7c3.nostrsigner.service.WebDavTransportPolicy
@@ -92,7 +89,10 @@ import com.greenart7c3.nostrsigner.ui.LocalRelayClient
 import com.greenart7c3.nostrsigner.ui.LocalSettingsStore
 import com.greenart7c3.nostrsigner.ui.components.AmberButton
 import com.greenart7c3.nostrsigner.ui.components.PasswordTextField
+import com.greenart7c3.nostrsigner.ui.components.SensitiveActionAuth
+import com.greenart7c3.nostrsigner.ui.components.SensitiveActionAuthDialog
 import com.greenart7c3.nostrsigner.ui.components.rememberFullyExpandedSheetState
+import com.greenart7c3.nostrsigner.ui.components.rememberSensitiveActionAuth
 import com.greenart7c3.nostrsigner.ui.theme.amoledBorder
 import com.greenart7c3.nostrsigner.ui.theme.outlineIfAny
 import java.io.File
@@ -117,9 +117,10 @@ fun CloudBackupScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    val keyguardLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
-    val actions = CloudBackupActions(state, context, appScope, webDavService, keyguardLauncher)
+    val auth = rememberSensitiveActionAuth()
+    val actions = CloudBackupActions(state, context, appScope, webDavService, auth)
+
+    SensitiveActionAuthDialog(auth)
 
     val filePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let { fileUri ->
@@ -202,7 +203,7 @@ private class CloudBackupActions(
     private val context: Context,
     private val appScope: CoroutineScope,
     private val webDavService: WebDavService,
-    private val keyguardLauncher: ManagedActivityResultLauncher<Intent, ActivityResult>,
+    private val auth: SensitiveActionAuth,
 ) {
     fun saveWebDavSettings() {
         appScope.launch {
@@ -424,16 +425,9 @@ private class CloudBackupActions(
         title: StringResource,
         onApproved: () -> Unit,
     ) {
-        authenticate(
+        auth.authenticate(
             title = getStringBlocking(title),
-            context = context,
-            keyguardLauncher = keyguardLauncher,
             onApproved = onApproved,
-            onError = { _, msg ->
-                appScope.launch(Dispatchers.Main) {
-                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                }
-            },
         )
     }
 }

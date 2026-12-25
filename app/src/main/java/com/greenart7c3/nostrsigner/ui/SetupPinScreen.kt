@@ -1,5 +1,6 @@
 package com.greenart7c3.nostrsigner.ui
 
+import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
@@ -12,8 +13,12 @@ import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.pin
 import com.greenart7c3.nostrsigner.commonsui.pin_does_not_match
+import com.greenart7c3.nostrsigner.data.SettingsStore
+import com.greenart7c3.nostrsigner.service.AppLockManager
 import com.greenart7c3.nostrsigner.ui.components.RandomPinInput
+import com.greenart7c3.nostrsigner.ui.components.VerifiedPinInput
 import com.greenart7c3.nostrsigner.ui.navigation.Route
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -41,36 +46,61 @@ fun ConfirmPinScreen(
 ) {
     val context = LocalContext.current
     val settingsStore = LocalSettingsStore.current
+    val appLock = LocalAppLock.current
     val scope = rememberCoroutineScope()
+    val disablingPin = settingsStore.settings.usePin
+
     Column(
         modifier,
     ) {
-        RandomPinInput(
-            onPinEnter = { enteredPin ->
-                if (enteredPin != pin) {
-                    ToastManager.toast(getStringBlocking(Res.string.pin), getStringBlocking(Res.string.pin_does_not_match))
-                } else {
-                    val usePin = settingsStore.settings.usePin
-                    scope.launch(Dispatchers.IO) {
-                        if (usePin) {
-                            settingsStore.settings = settingsStore.settings.copy(usePin = false)
-                            LocalPreferences.saveSettingsToEncryptedStorage(context, settingsStore.settings)
-                            LockSettings.savePinToEncryptedStorage(context, null)
-                        } else {
-                            settingsStore.settings = settingsStore.settings.copy(usePin = true)
-                            LocalPreferences.saveSettingsToEncryptedStorage(context, settingsStore.settings)
-                            LockSettings.savePinToEncryptedStorage(context, pin)
-                        }
-                        scope.launch(Dispatchers.Main) {
-                            navController.navigate(Route.Security.route) {
-                                popUpTo(Route.Security.route) {
-                                    inclusive = true
-                                }
-                            }
-                        }
+        if (disablingPin) {
+            VerifiedPinInput(
+                onVerify = {
+                    persistPinSetting(scope, context, settingsStore, appLock, navController, pin = null)
+                },
+            )
+        } else {
+            RandomPinInput(
+                onPinEnter = { enteredPin ->
+                    if (enteredPin != pin) {
+                        ToastManager.toast(getStringBlocking(Res.string.pin), getStringBlocking(Res.string.pin_does_not_match))
+                    } else {
+                        persistPinSetting(scope, context, settingsStore, appLock, navController, pin = pin)
                     }
-                }
-            },
+                },
+            )
+        }
+    }
+}
+
+private fun persistPinSetting(
+    scope: CoroutineScope,
+    context: Context,
+    settingsStore: SettingsStore,
+    appLock: AppLockManager,
+    navController: NavController,
+    pin: String?,
+) {
+    scope.launch(Dispatchers.IO) {
+        val enabled = pin != null
+        val updated = settingsStore.settings.copy(
+            usePin = enabled,
+            lastBiometricsTime = if (enabled) System.currentTimeMillis() else settingsStore.settings.lastBiometricsTime,
         )
+        settingsStore.settings = updated
+        LocalPreferences.saveSettingsToEncryptedStorage(context, updated)
+        LockSettings.savePinToEncryptedStorage(context, pin)
+        if (AppLockManager.isLockEnabled(updated)) {
+            appLock.recordUnlock()
+        } else {
+            appLock.syncWithSettings()
+        }
+        scope.launch(Dispatchers.Main) {
+            navController.navigate(Route.Security.route) {
+                popUpTo(Route.Security.route) {
+                    inclusive = true
+                }
+            }
+        }
     }
 }

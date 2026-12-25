@@ -625,6 +625,7 @@ Bạn sắp xuất **TẤT CẢ** tài khoản Amber của mình. Tệp này s�
     <string name="setup_pin">Thiết lập PIN</string>
     <string name="pin">Mã PIN</string>
     <string name="pin_does_not_match">Mã PIN không khớp</string>
+    <string name="pin_locked_try_again">Quá nhiều lần thử thất bại. Hãy thử lại sau %1$s.</string>
     <string name="confirm_pin">Xác nhận mã PIN</string>
     <string name="enter_pin">Nhập PIN</string>
     <string name="permission_needed">Cần Quyền</string>

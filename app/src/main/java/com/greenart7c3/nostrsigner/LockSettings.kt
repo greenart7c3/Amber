@@ -2,6 +2,7 @@ package com.greenart7c3.nostrsigner
 
 import android.content.Context
 import androidx.core.content.edit
+import com.greenart7c3.nostrsigner.service.PinAttemptTracker
 
 object LockSettings {
     suspend fun loadPinFromEncryptedStorage(context: Context): String? {
@@ -15,6 +16,7 @@ object LockSettings {
 
     suspend fun savePinToEncryptedStorage(context: Context, pin: String?) {
         DataStoreAccess.savePin(context, pin)
+        PinAttemptTracker.reset(context)
     }
 
     suspend fun updateRequireUnlockedDevice(context: Context, enabled: Boolean) {

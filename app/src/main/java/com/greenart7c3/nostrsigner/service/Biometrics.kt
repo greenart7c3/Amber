@@ -17,12 +17,19 @@ import com.greenart7c3.nostrsigner.commonsui.biometric_authentication_failed_exp
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 
 object Biometrics {
+    fun isDeviceSecure(context: Context): Boolean {
+        val keyguardManager = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        return keyguardManager.isDeviceSecure
+    }
+
     fun authenticate(
         title: String,
         context: Context,
         keyguardLauncher: ManagedActivityResultLauncher<Intent, ActivityResult>,
         onApproved: () -> Unit,
         onError: (String, String) -> Unit,
+        onBeforeKeyguardLaunch: () -> Unit = {},
+        onKeyguardLaunchFailed: () -> Unit = {},
     ) {
         val fragmentContext = context.showingActivity()
         val keyguardManager =
@@ -35,13 +42,19 @@ object Biometrics {
 
         @Suppress("DEPRECATION")
         fun keyguardPrompt() {
-            val intent =
-                keyguardManager.createConfirmDeviceCredentialIntent(
-                    context.getString(R.string.app_name_release),
-                    title,
-                )
-
-            keyguardLauncher.launch(intent)
+            launchKeyguardPrompt(
+                createIntent = {
+                    keyguardManager.createConfirmDeviceCredentialIntent(
+                        context.getString(R.string.app_name_release),
+                        title,
+                    )
+                },
+                launch = { keyguardLauncher.launch(it) },
+                onBeforeLaunch = onBeforeKeyguardLaunch,
+                onLaunchFailed = onKeyguardLaunchFailed,
+                onError = onError,
+                formatError = ::formatAuthenticationError,
+            )
         }
 
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q) {
@@ -104,13 +117,42 @@ object Biometrics {
         }
     }
 
-    private fun formatAuthenticationError(errString: CharSequence): Pair<String, String> = Pair(
-        getStringBlocking(Res.string.biometric_authentication_failed),
-        getStringBlocking(
-            Res.string.biometric_authentication_failed_explainer_with_error,
-            errString,
-        ),
-    )
+    internal fun launchKeyguardPrompt(
+        createIntent: () -> Intent?,
+        launch: (Intent) -> Unit,
+        onBeforeLaunch: () -> Unit,
+        onLaunchFailed: () -> Unit,
+        onError: (String, String) -> Unit,
+        formatError: (CharSequence) -> Pair<String, String>,
+    ) {
+        val intent = createIntent()
+        if (intent == null) {
+            val (errorTitle, message) = formatError("")
+            onError(errorTitle, message)
+            return
+        }
+        onBeforeLaunch()
+        try {
+            launch(intent)
+        } catch (e: Exception) {
+            onLaunchFailed()
+            val (errorTitle, message) = formatError(e.message ?: "")
+            onError(errorTitle, message)
+        }
+    }
+
+    private fun formatAuthenticationError(errString: CharSequence): Pair<String, String> {
+        val title = getStringBlocking(Res.string.biometric_authentication_failed)
+        val message = if (errString.isBlank()) {
+            title
+        } else {
+            getStringBlocking(
+                Res.string.biometric_authentication_failed_explainer_with_error,
+                errString,
+            )
+        }
+        return Pair(title, message)
+    }
 
     private fun Context.showingActivity(): FragmentActivity = generateSequence(this) { (it as? ContextWrapper)?.baseContext }
         .filterIsInstance<FragmentActivity>()

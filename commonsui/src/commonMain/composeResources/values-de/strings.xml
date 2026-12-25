@@ -601,6 +601,7 @@ Du bist dabei, **ALLE** deine Amber-Konten zu exportieren. Diese Datei enthält 
     <string name="setup_pin">PIN einrichten</string>
     <string name="pin">PIN</string>
     <string name="pin_does_not_match">PIN stimmt nicht überein</string>
+    <string name="pin_locked_try_again">Zu viele fehlgeschlagene Versuche. Versuche es in %1$s erneut.</string>
     <string name="confirm_pin">PIN bestätigen</string>
     <string name="enter_pin">PIN eingeben</string>
     <string name="permission_needed">Berechtigung erforderlich</string>

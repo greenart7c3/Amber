@@ -12,6 +12,8 @@ import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.models.AmberSettings
 import com.greenart7c3.nostrsigner.models.ThemeMode
+import com.greenart7c3.nostrsigner.service.AppLockManager
+import com.greenart7c3.nostrsigner.ui.LocalAppLock
 import com.greenart7c3.nostrsigner.ui.LocalSettingsStore
 import com.vitorpamplona.quartz.nip01Core.core.hexToByteArray
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
@@ -32,7 +34,11 @@ fun AmberPreview(modifier: Modifier = Modifier, content: @Composable () -> Unit)
             override val themeMode = MutableStateFlow(ThemeMode.SYSTEM)
         }
     }
-    CompositionLocalProvider(LocalSettingsStore provides inMemorySettingsStore) {
+    val previewAppLock = remember { AppLockManager(settingsProvider = { inMemorySettingsStore.settings }) }
+    CompositionLocalProvider(
+        LocalSettingsStore provides inMemorySettingsStore,
+        LocalAppLock provides previewAppLock,
+    ) {
         NostrSignerTheme {
             Surface(modifier = modifier, color = MaterialTheme.colorScheme.background) {
                 content()

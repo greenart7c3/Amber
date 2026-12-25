@@ -1,13 +1,9 @@
 package com.greenart7c3.nostrsigner.ui.actions
 
-import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -73,13 +69,15 @@ import com.greenart7c3.nostrsigner.commonsui.passwords_do_not_match
 import com.greenart7c3.nostrsigner.commonsui.preparing_export
 import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.service.AccountExportService
-import com.greenart7c3.nostrsigner.service.Biometrics.authenticate
 import com.greenart7c3.nostrsigner.ui.CenterCircularProgressIndicator
 import com.greenart7c3.nostrsigner.ui.LocalAccountRepository
 import com.greenart7c3.nostrsigner.ui.LocalAppScope
 import com.greenart7c3.nostrsigner.ui.components.AmberButton
 import com.greenart7c3.nostrsigner.ui.components.MarkdownText
 import com.greenart7c3.nostrsigner.ui.components.PasswordTextField
+import com.greenart7c3.nostrsigner.ui.components.SensitiveActionAuth
+import com.greenart7c3.nostrsigner.ui.components.SensitiveActionAuthDialog
+import com.greenart7c3.nostrsigner.ui.components.rememberSensitiveActionAuth
 import com.greenart7c3.nostrsigner.ui.theme.amoledBorder
 import com.greenart7c3.nostrsigner.ui.theme.outlineIfAny
 import java.text.SimpleDateFormat
@@ -113,12 +111,9 @@ fun ExportAllAccountsScreen(
         uri?.let { state.export(appScope, context, it, accountRepository) }
     }
 
-    val keyguardLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result: ActivityResult ->
-            if (result.resultCode == Activity.RESULT_OK) {
-                state.showConfirmationDialog = true
-            }
-        }
+    val auth = rememberSensitiveActionAuth()
+
+    SensitiveActionAuthDialog(auth)
 
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -135,7 +130,7 @@ fun ExportAllAccountsScreen(
                 ExportForm(
                     state = state,
                     onDone = { keyboardController?.hide() },
-                    onExport = { requestExport(state, context, keyguardLauncher, appScope) },
+                    onExport = { requestExport(state, auth) },
                 )
             }
         }
@@ -156,21 +151,12 @@ fun ExportAllAccountsScreen(
 
 private fun requestExport(
     state: ExportAllAccountsState,
-    context: Context,
-    keyguardLauncher: ManagedActivityResultLauncher<Intent, ActivityResult>,
-    appScope: CoroutineScope,
+    auth: SensitiveActionAuth,
 ) {
     if (!state.checkPassword()) return
-    authenticate(
+    auth.authenticate(
         title = getStringBlocking(Res.string.export_all_accounts_title),
-        context = context,
-        keyguardLauncher = keyguardLauncher,
         onApproved = { state.showConfirmationDialog = true },
-        onError = { _, message ->
-            appScope.launch(Dispatchers.Main) {
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-            }
-        },
     )
 }
 

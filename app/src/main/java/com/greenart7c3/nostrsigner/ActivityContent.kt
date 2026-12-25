@@ -9,12 +9,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.greenart7c3.nostrsigner.common.sanitizeAppName
@@ -22,10 +23,11 @@ import com.greenart7c3.nostrsigner.models.AmberBunkerRequest
 import com.greenart7c3.nostrsigner.service.safeStringExtra
 import com.greenart7c3.nostrsigner.ui.AccountStateViewModel
 import com.greenart7c3.nostrsigner.ui.LocalAccountRepository
+import com.greenart7c3.nostrsigner.ui.LocalAppLock
 import com.greenart7c3.nostrsigner.ui.LocalAppScope
 import com.greenart7c3.nostrsigner.ui.LocalRelayClient
 import com.greenart7c3.nostrsigner.ui.LocalSettingsStore
-import com.greenart7c3.nostrsigner.ui.components.BiometricAuthScreen
+import com.greenart7c3.nostrsigner.ui.components.LockOverlayDialog
 import com.greenart7c3.nostrsigner.ui.navigation.Route
 import com.greenart7c3.nostrsigner.ui.navigation.externalRoute
 import kotlinx.collections.immutable.ImmutableList
@@ -45,15 +47,26 @@ internal fun Context.callerAppName(packageName: String?): String? = packageName?
 
 @Composable
 internal fun AuthGate(content: @Composable () -> Unit) {
-    var isAuthenticated by remember { mutableStateOf(false) }
+    val appLock = LocalAppLock.current
+    val lockState by appLock.state.collectAsStateWithLifecycle()
+    var hasUnlockedOnce by rememberSaveable { mutableStateOf(!lockState.isLocked) }
+
+    LaunchedEffect(lockState.isLocked) {
+        if (!lockState.isLocked) {
+            hasUnlockedOnce = true
+        }
+    }
+
     Box(propagateMinConstraints = true) {
-        BiometricAuthScreen(onAuth = { isAuthenticated = it })
-        if (isAuthenticated) {
+        if (hasUnlockedOnce) {
             content()
         } else {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
+        }
+        if (lockState.isLocked) {
+            LockOverlayDialog(lockState = lockState)
         }
     }
 }

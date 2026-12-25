@@ -1,11 +1,7 @@
 package com.greenart7c3.nostrsigner.ui.actions
 
-import android.app.Activity
 import android.content.Context
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.ActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -24,8 +20,9 @@ import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.password_is_required
 import com.greenart7c3.nostrsigner.commonsui.secret_key_copied_to_clipboard
 import com.greenart7c3.nostrsigner.models.Account
-import com.greenart7c3.nostrsigner.service.Biometrics.authenticate
 import com.greenart7c3.nostrsigner.ui.LocalAppScope
+import com.greenart7c3.nostrsigner.ui.components.SensitiveActionAuthDialog
+import com.greenart7c3.nostrsigner.ui.components.rememberSensitiveActionAuth
 import com.greenart7c3.nostrsigner.ui.setSensitiveClip
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,18 +40,10 @@ internal fun NSecCopyButton(
     val appScope = LocalAppScope.current
     val appContext = LocalContext.current.applicationContext
     val clipboardManager = LocalClipboard.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val auth = rememberSensitiveActionAuth()
 
-    val keyguardLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result: ActivityResult ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            if (password.isNotBlank()) {
-                encryptCopyNSec(password, appContext, account, clipboardManager, appScope, onLoading, onBackupFinish)
-            } else {
-                copyNSec(account, clipboardManager, onBackupFinish)
-            }
-        }
-    }
+    SensitiveActionAuthDialog(auth)
 
     val text = stringResource(if (password.isBlank()) Res.string.copy_to_clipboard else Res.string.encrypt_and_copy_to_clipboard)
 
@@ -63,27 +52,17 @@ internal fun NSecCopyButton(
         icon = { Icon(AmberIcons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp)) },
         text = text,
         onClick = {
-            authenticate(
-                title = text,
-                context = context,
-                keyguardLauncher = keyguardLauncher,
-                onApproved = {
-                    scope.launch(Dispatchers.IO) {
-                        account.didBackup = true
-                        onBackupFinish()
-                        if (password.isNotBlank()) {
-                            encryptCopyNSec(password, appContext, account, clipboardManager, appScope, onLoading, onBackupFinish)
-                        } else {
-                            copyNSec(account, clipboardManager, onBackupFinish)
-                        }
+            auth.authenticate(title = text) {
+                scope.launch(Dispatchers.IO) {
+                    account.didBackup = true
+                    onBackupFinish()
+                    if (password.isNotBlank()) {
+                        encryptCopyNSec(password, appContext, account, clipboardManager, appScope, onLoading, onBackupFinish)
+                    } else {
+                        copyNSec(account, clipboardManager, onBackupFinish)
                     }
-                },
-                onError = { _, message ->
-                    scope.launch {
-                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                    }
-                },
-            )
+                }
+            }
         },
     )
 }

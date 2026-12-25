@@ -126,4 +126,5 @@
     <string name="backup_check_relays_hint">No embedded applications were found in this backup file. If you backed up your apps to relays on another device, you can restore them now.</string>
     <string name="backup_restoring">Restoring…</string>
     <string name="backup_checking_relays">Checking relays for application backup…</string>
+    <string name="pin_locked_try_again">Too many failed attempts. Try again in %1$s.</string>
 </resources>

@@ -625,6 +625,7 @@
     <string name="setup_pin">ตั้งค่า PIN</string>
     <string name="pin">PIN</string>
     <string name="pin_does_not_match">PIN ไม่ตรงกัน</string>
+    <string name="pin_locked_try_again">ลองผิดหลายครั้งเกินไป โปรดลองอีกครั้งใน %1$s</string>
     <string name="confirm_pin">ยืนยัน PIN</string>
     <string name="enter_pin">ป้อน PIN</string>
     <string name="permission_needed">จำเป็นต้องมีสิทธิ์</string>

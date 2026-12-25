@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Done
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -34,6 +35,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -47,37 +49,16 @@ fun RandomPinInput(
     onPinEnter: (String) -> Unit,
     modifier: Modifier = Modifier,
     text: String? = null,
+    enabled: Boolean = true,
+    errorMessage: String? = null,
+    secureActivityWindow: Boolean = true,
 ) {
     val randomNumbers = remember { (0..9).shuffled() }
     var selectedPin by remember { mutableStateOf("") }
     var obscureText by remember { mutableStateOf(true) }
 
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val activity = LocalActivity.current
-
-    DisposableEffect(key1 = lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_START -> {
-                    activity?.window?.setFlags(
-                        WindowManager.LayoutParams.FLAG_SECURE,
-                        WindowManager.LayoutParams.FLAG_SECURE,
-                    )
-                }
-
-                Lifecycle.Event.ON_PAUSE -> {
-                    activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                }
-
-                else -> {}
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-
-        onDispose {
-            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
+    if (secureActivityWindow) {
+        SecurePinWindowEffect()
     }
 
     Column(
@@ -93,25 +74,75 @@ fun RandomPinInput(
             onToggleObscure = { obscureText = !obscureText },
         )
 
+        if (!errorMessage.isNullOrBlank()) {
+            Text(
+                text = errorMessage,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+
         PinKeypad(
             digits = randomNumbers,
-            canConfirm = selectedPin.length >= 4,
+            enabled = enabled,
+            canConfirm = enabled && selectedPin.length >= 4,
             onDigit = { digit ->
-                if (selectedPin.length < 6) {
+                if (enabled && selectedPin.length < 6) {
                     selectedPin += digit.toString()
                 }
             },
             onErase = {
-                if (selectedPin.isNotEmpty()) {
+                if (enabled && selectedPin.isNotEmpty()) {
                     selectedPin = selectedPin.dropLast(1)
                 }
             },
             onConfirm = {
-                if (selectedPin.length >= 4) {
-                    onPinEnter(selectedPin)
+                if (enabled && selectedPin.length >= 4) {
+                    val entered = selectedPin
+                    selectedPin = ""
+                    onPinEnter(entered)
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun SecurePinWindowEffect() {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val activity = LocalActivity.current
+
+    DisposableEffect(key1 = lifecycleOwner) {
+        val window = activity?.window
+        val hadSecureFlag = ((window?.attributes?.flags ?: 0) and WindowManager.LayoutParams.FLAG_SECURE) != 0
+        if (hadSecureFlag) {
+            onDispose {}
+        } else {
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_START -> {
+                        window?.setFlags(
+                            WindowManager.LayoutParams.FLAG_SECURE,
+                            WindowManager.LayoutParams.FLAG_SECURE,
+                        )
+                    }
+
+                    Lifecycle.Event.ON_PAUSE -> {
+                        window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+
+                    else -> {}
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+
+            onDispose {
+                window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                lifecycleOwner.lifecycle.removeObserver(observer)
+            }
+        }
     }
 }
 
@@ -164,6 +195,7 @@ private fun PinDisplay(
 @Composable
 private fun ColumnScope.PinKeypad(
     digits: List<Int>,
+    enabled: Boolean,
     canConfirm: Boolean,
     onDigit: (Int) -> Unit,
     onErase: () -> Unit,
@@ -177,6 +209,7 @@ private fun ColumnScope.PinKeypad(
         itemsIndexed(digits.dropLast(1)) { _, number ->
             PinDigitButton(
                 digit = number,
+                enabled = enabled,
                 onClick = { onDigit(number) },
                 modifier = Modifier.padding(8.dp),
             )
@@ -186,6 +219,7 @@ private fun ColumnScope.PinKeypad(
             PinIconButton(
                 imageVector = AmberIcons.AutoMirrored.Backspace,
                 contentDescription = "Erase",
+                enabled = enabled,
                 onClick = onErase,
                 modifier = Modifier
                     .weight(1f)
@@ -196,6 +230,7 @@ private fun ColumnScope.PinKeypad(
         item {
             PinDigitButton(
                 digit = digits.last(),
+                enabled = enabled,
                 onClick = { onDigit(digits.last()) },
                 modifier = Modifier
                     .weight(1f)
@@ -222,9 +257,11 @@ private fun PinDigitButton(
     digit: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Button(
         shape = RoundedCornerShape(20),
+        enabled = enabled,
         onClick = onClick,
         modifier = modifier,
     ) {

@@ -49,6 +49,7 @@ import com.greenart7c3.nostrsigner.LocalPreferences
 import com.greenart7c3.nostrsigner.LockSettings
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.authenticate
+import com.greenart7c3.nostrsigner.commonsui.biometric_authentication_failed
 import com.greenart7c3.nostrsigner.commonsui.enable_biometrics
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.history_retention
@@ -70,7 +71,8 @@ import com.greenart7c3.nostrsigner.commonsui.when_to_ask
 import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.models.AmberSettings
 import com.greenart7c3.nostrsigner.models.RetentionPeriod
-import com.greenart7c3.nostrsigner.service.Biometrics.authenticate
+import com.greenart7c3.nostrsigner.service.AppLockManager
+import com.greenart7c3.nostrsigner.service.Biometrics
 import com.greenart7c3.nostrsigner.ui.components.AmberButton
 import com.greenart7c3.nostrsigner.ui.components.TitleExplainer
 import com.greenart7c3.nostrsigner.ui.navigation.Route
@@ -89,17 +91,19 @@ fun SecurityScreen(
     modifier: Modifier = Modifier,
 ) {
     val settingsStore = LocalSettingsStore.current
+    val appLock = LocalAppLock.current
     val appScope = LocalAppScope.current
     val context = LocalContext.current
     val state = remember { SecurityState(settingsStore.settings, KeystorePolicy.requireUnlockedDevice(context)) }
     val scope = rememberCoroutineScope()
     val biometricsKeyguardLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result: ActivityResult ->
+            appLock.endSystemAuth(authenticated = false)
             if (result.resultCode == Activity.RESULT_OK) {
                 state.enableBiometrics = !state.enableBiometrics
             }
         }
-    val actions = SecurityActions(state, context, appScope, scope, biometricsKeyguardLauncher, navController)
+    val actions = SecurityActions(state, context, appScope, scope, biometricsKeyguardLauncher, navController, appLock)
 
     Surface(
         modifier.fillMaxSize(),
@@ -143,9 +147,20 @@ private class SecurityActions(
     private val scope: CoroutineScope,
     private val keyguardLauncher: ManagedActivityResultLauncher<Intent, ActivityResult>,
     private val navController: NavController,
+    private val appLock: AppLockManager,
 ) {
     fun toggleBiometrics() {
-        authenticate(
+        if (!state.enableBiometrics && !Biometrics.isDeviceSecure(context)) {
+            appScope.launch(Dispatchers.Main) {
+                Toast.makeText(
+                    context,
+                    getStringBlocking(Res.string.biometric_authentication_failed),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            return
+        }
+        Biometrics.authenticate(
             title = getStringBlocking(Res.string.authenticate),
             context = context,
             keyguardLauncher = keyguardLauncher,
@@ -161,6 +176,8 @@ private class SecurityActions(
                     ).show()
                 }
             },
+            onBeforeKeyguardLaunch = { appLock.beginSystemAuth() },
+            onKeyguardLaunchFailed = { appLock.endSystemAuth(authenticated = false) },
         )
     }
 
@@ -225,11 +242,18 @@ private class SecurityActions(
 
     fun save(settingsStore: SettingsStore) {
         scope.launch(Dispatchers.IO) {
-            settingsStore.settings = settingsStore.settings.copy(
+            val updated = settingsStore.settings.copy(
                 useAuth = state.enableBiometrics,
                 biometricsTimeType = parseBiometricsTimeType(state.biometricsIndex),
+                lastBiometricsTime = if (state.enableBiometrics) System.currentTimeMillis() else settingsStore.settings.lastBiometricsTime,
             )
-            LocalPreferences.saveSettingsToEncryptedStorage(context, settingsStore.settings)
+            settingsStore.settings = updated
+            LocalPreferences.saveSettingsToEncryptedStorage(context, updated)
+            if (AppLockManager.isLockEnabled(updated)) {
+                appLock.recordUnlock()
+            } else {
+                appLock.syncWithSettings()
+            }
             scope.launch(Dispatchers.Main) {
                 navController.navigateUp()
             }

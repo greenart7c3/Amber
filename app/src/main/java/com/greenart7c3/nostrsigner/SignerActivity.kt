@@ -143,6 +143,13 @@ class SignerActivity : AppCompatActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (hasRenderedContent) {
+            amber.appLock.onAppForegrounded()
+        }
+    }
+
     override fun onPause() {
         AmberLog.d(Amber.TAG, "onPause SignerActivity")
         Amber.isAppInForeground = false

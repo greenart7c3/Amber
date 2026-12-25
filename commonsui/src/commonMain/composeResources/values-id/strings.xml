@@ -601,6 +601,7 @@ Anda akan mengekspor **SEMUA** akun Amber Anda. File ini akan berisi kunci priva
     <string name="setup_pin">Atur PIN</string>
     <string name="pin">Pin</string>
     <string name="pin_does_not_match">Pin tidak cocok</string>
+    <string name="pin_locked_try_again">Terlalu banyak percobaan gagal. Coba lagi dalam %1$s.</string>
     <string name="confirm_pin">Konfirmasi Pin</string>
     <string name="enter_pin">Masukkan PIN</string>
     <string name="permission_needed">Izin Diperlukan</string>

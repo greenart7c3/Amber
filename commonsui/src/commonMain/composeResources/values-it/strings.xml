@@ -601,6 +601,7 @@ Stai per esportare **TUTTI** i tuoi account Amber. Questo file conterrà le tue 
     <string name="setup_pin">Configura PIN</string>
     <string name="pin">PIN</string>
     <string name="pin_does_not_match">Il PIN non corrisponde</string>
+    <string name="pin_locked_try_again">Troppi tentativi falliti. Riprova tra %1$s.</string>
     <string name="confirm_pin">Conferma PIN</string>
     <string name="enter_pin">Inserisci PIN</string>
     <string name="permission_needed">Permesso necessario</string>

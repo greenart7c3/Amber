@@ -31,6 +31,8 @@ internal enum class SettingsKeys(val key: String) {
     USE_PIN("use_pin"),
     RATIONALE("rationale"),
     PIN("pin"),
+    PIN_FAILED_ATTEMPTS("pin_failed_attempts"),
+    PIN_LOCKED_UNTIL("pin_locked_until"),
     USE_PROXY("use_proxy"),
     PROXY_PORT("proxy_port"),
     TOR_MODE("tor_mode"),

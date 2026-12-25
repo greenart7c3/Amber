@@ -20,6 +20,7 @@ import com.greenart7c3.nostrsigner.okhttp.HttpClientManager
 import com.greenart7c3.nostrsigner.relays.AppRelayClient
 import com.greenart7c3.nostrsigner.relays.NostrClientLoggerListener
 import com.greenart7c3.nostrsigner.service.AndroidAutoSignNotifier
+import com.greenart7c3.nostrsigner.service.AppLockManager
 import com.greenart7c3.nostrsigner.service.AutoSignNotifier
 import com.greenart7c3.nostrsigner.service.BackupApplicationsWorker
 import com.greenart7c3.nostrsigner.service.BunkerNotificationActions
@@ -101,6 +102,8 @@ class Amber :
     internal val trampolineWarmup by lazy { IntentTrampolineWarmup(this, applicationIOScope) }
 
     override var settings: AmberSettings = AmberSettings()
+
+    val appLock = AppLockManager(settingsProvider = { settings })
 
     init {
         if (!isIntentTrampolineProcess()) {
@@ -306,6 +309,7 @@ class Amber :
         override fun onStart(owner: LifecycleOwner) {
             AmberLog.d("ProcessLifecycleOwner", "App in foreground")
             isAppInForeground = true
+            appLock.onAppForegrounded()
 
             if (!settings.killSwitch.value && settings.autoCheckUpdates) {
                 applicationIOScope.launch {
@@ -317,6 +321,7 @@ class Amber :
         override fun onStop(owner: LifecycleOwner) {
             AmberLog.d("ProcessLifecycleOwner", "App in background")
             isAppInForeground = false
+            appLock.onAppBackgrounded()
             onDemandBuiltInTor.cancelForeground()
             if (!BuildFlavorChecker.isOfflineFlavor()) {
                 applicationIOScope.launch {
@@ -347,6 +352,7 @@ class Amber :
         LocalPreferences.presetProxyFromPrefs(this)
         settings = LocalPreferences.loadSettingsAtStartup(this)
         isSettingsLoaded = true
+        appLock.initialize()
         HttpClientManager.setDefaultUserAgent("Amber/${BuildConfig.VERSION_NAME}")
         settings.language?.let { AppLanguage.apply(it) }
         ProcessLifecycleOwner.get().lifecycle.addObserver(processLifecycleObserver)
@@ -467,6 +473,7 @@ class Amber :
         if (isIntentTrampolineProcess()) return
 
         if (level == TRIM_MEMORY_UI_HIDDEN) {
+            appLock.onAppBackgrounded()
             imageLoaderFactory.trimMemoryCache(this)
         } else if (level >= TRIM_MEMORY_BACKGROUND) {
             imageLoaderFactory.trimMemoryCache(this)

@@ -1,11 +1,7 @@
 package com.greenart7c3.nostrsigner.ui.actions
 
-import android.app.Activity
 import android.content.Context
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.ActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -13,7 +9,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -29,8 +24,9 @@ import com.greenart7c3.nostrsigner.commonsui.failed_to_export_key
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.show_qr_code
 import com.greenart7c3.nostrsigner.models.Account
-import com.greenart7c3.nostrsigner.service.Biometrics.authenticate
 import com.greenart7c3.nostrsigner.ui.LocalAppScope
+import com.greenart7c3.nostrsigner.ui.components.SensitiveActionAuthDialog
+import com.greenart7c3.nostrsigner.ui.components.rememberSensitiveActionAuth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -77,8 +73,10 @@ internal fun NSecQrButton(
 ) {
     val appScope = LocalAppScope.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val showDialog = remember { mutableStateOf(false) }
+    val auth = rememberSensitiveActionAuth()
+
+    SensitiveActionAuthDialog(auth)
 
     if (showDialog.value) {
         NsecQrDialog(
@@ -107,29 +105,13 @@ internal fun NSecQrButton(
         }
     }
 
-    val keyguardLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result: ActivityResult ->
-        if (result.resultCode == Activity.RESULT_OK) showQr()
-    }
-
     val text = stringResource(if (password.isBlank()) Res.string.show_qr_code else Res.string.encrypt_and_show_qr_code)
 
     BackupIconButton(
         modifier = modifier,
         icon = { Icon(AmberIcons.Outlined.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp)) },
         text = text,
-        onClick = {
-            authenticate(
-                title = text,
-                context = context,
-                keyguardLauncher = keyguardLauncher,
-                onApproved = showQr,
-                onError = { _, message ->
-                    scope.launch {
-                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                    }
-                },
-            )
-        },
+        onClick = { auth.authenticate(title = text, onApproved = showQr) },
     )
 }
 

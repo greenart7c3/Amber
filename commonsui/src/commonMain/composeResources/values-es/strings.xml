@@ -1038,6 +1038,10 @@ Qué puedes hacer:
     <string name="d_theme_system">Sistema</string>
     <string name="d_theme_light">Claro</string>
     <string name="d_theme_dark">Oscuro</string>
+    <string name="d_tray_icon">Icono de la bandeja</string>
+    <string name="d_tray_icon_default">Predeterminado</string>
+    <string name="d_tray_icon_white">Blanco</string>
+    <string name="d_tray_icon_black">Negro</string>
     <string name="d_desktop">Escritorio</string>
     <string name="d_keep_in_tray">Mantener en la bandeja</string>
     <string name="d_keep_in_tray_sub">Al cerrar la ventana, Amber se minimiza a la bandeja del sistema para seguir respondiendo a las solicitudes.</string>

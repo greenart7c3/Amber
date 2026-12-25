@@ -1037,6 +1037,10 @@ Yapabilecekleriniz:
     <string name="d_theme_system">Sistem</string>
     <string name="d_theme_light">Açık</string>
     <string name="d_theme_dark">Koyu</string>
+    <string name="d_tray_icon">Sistem tepsisi simgesi</string>
+    <string name="d_tray_icon_default">Varsayılan</string>
+    <string name="d_tray_icon_white">Beyaz</string>
+    <string name="d_tray_icon_black">Siyah</string>
     <string name="d_desktop">Masaüstü</string>
     <string name="d_keep_in_tray">Sistem tepsisinde çalışmaya devam et</string>
     <string name="d_keep_in_tray_sub">Pencereyi kapatmak Amber'i sistem tepsisine küçültür, böylece istekleri yanıtlamaya devam eder.</string>

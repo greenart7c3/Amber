@@ -8,6 +8,7 @@ import dorkbox.systemTray.Separator
 import dorkbox.systemTray.SystemTray
 import java.io.File
 import java.nio.file.Files
+import java.security.MessageDigest
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -17,6 +18,7 @@ class NativeTray private constructor(
     private val tray: SystemTray,
     private val openItem: MenuItem,
     private val lockItem: MenuItem,
+    private val iconCacheDir: File,
 ) {
     fun update(tooltip: String, openLabel: String, lockLabel: String, showLock: Boolean) {
         runCatching {
@@ -27,8 +29,13 @@ class NativeTray private constructor(
         }.onFailure { AmberLogger.d("NativeTray", "update failed: ${it.message}") }
     }
 
+    fun setIcon(iconStream: () -> java.io.InputStream?): Boolean = runCatching {
+        applyTrayImage(tray, iconStream, iconCacheDir)
+    }.onFailure { AmberLogger.d("NativeTray", "setIcon failed: ${it.message}") }.getOrDefault(false)
+
     fun shutdown() {
         runCatching { tray.shutdown() }
+        runCatching { iconCacheDir.deleteRecursively() }
     }
 
     companion object {
@@ -55,13 +62,52 @@ class NativeTray private constructor(
             }.onFailure { AmberLogger.e("NativeTray", "AppIndicator shim failed: ${it.message}") }
         }
 
-        internal fun newShimDir(): File {
-            val dir = Files.createTempDirectory("amber-appindicator-shim").toFile()
+        internal fun newShimDir(): File = newOwnerTempDir("amber-appindicator-shim")
+
+        private fun newIconCacheDir(): File = newOwnerTempDir("amber-tray-icons", preferRuntimeDir = true)
+
+        private fun newOwnerTempDir(prefix: String, preferRuntimeDir: Boolean = false): File {
+            val runtimeDir = if (preferRuntimeDir) {
+                System.getenv("XDG_RUNTIME_DIR")?.let(::File)?.takeIf { it.isDirectory && it.canWrite() }
+            } else {
+                null
+            }
+            val dir = if (runtimeDir != null) {
+                Files.createTempDirectory(runtimeDir.toPath(), prefix).toFile()
+            } else {
+                Files.createTempDirectory(prefix).toFile()
+            }
             AppDirs.restrictToOwner(dir)
             Runtime.getRuntime().addShutdownHook(
-                Thread({ runCatching { dir.deleteRecursively() } }, "amber-appindicator-shim-cleanup"),
+                Thread({ runCatching { dir.deleteRecursively() } }, "$prefix-cleanup"),
             )
             return dir
+        }
+
+        internal fun stageIconFile(dir: File, bytes: ByteArray): File {
+            dir.mkdirs()
+            val hash = MessageDigest.getInstance("SHA-256")
+                .digest(bytes)
+                .joinToString("") { "%02x".format(it) }
+            val file = File(dir, "$hash.png")
+            if (!file.isFile) {
+                AppDirs.writeAtomically(file, bytes)
+            }
+            return file
+        }
+
+        private fun applyTrayImage(
+            tray: SystemTray,
+            iconStream: () -> java.io.InputStream?,
+            iconCacheDir: File,
+        ): Boolean {
+            if (tray.type == SystemTray.TrayType.AppIndicator) {
+                val bytes = iconStream()?.use { it.readBytes() } ?: return false
+                SystemTray.AUTO_SIZE = false
+                tray.setImage(stageIconFile(iconCacheDir, bytes))
+                return true
+            }
+            return iconStream()?.use { tray.setImage(it) } != null
         }
 
         internal fun buildAppIndicatorShim(libDirs: List<String>, shimDir: File): String? {
@@ -227,8 +273,9 @@ class NativeTray private constructor(
                 return null
             }
 
+            val iconCacheDir = newIconCacheDir()
             return try {
-                iconStream()?.use { tray.setImage(it) }
+                applyTrayImage(tray, iconStream, iconCacheDir)
                 tray.setTooltip(tooltip)
                 val menu = tray.menu
                 val openItem = MenuItem(openLabel) { onToggle() }
@@ -239,10 +286,11 @@ class NativeTray private constructor(
                 menu.add(Separator())
                 menu.add(quitItem)
                 AmberLogger.i("NativeTray", "tray ready (backend=$type)")
-                NativeTray(tray, openItem, lockItem)
+                NativeTray(tray, openItem, lockItem, iconCacheDir)
             } catch (t: Throwable) {
                 AmberLogger.e("NativeTray", "Failed to build the tray", t as? Exception)
                 runCatching { tray.shutdown() }
+                runCatching { iconCacheDir.deleteRecursively() }
                 null
             }
         }

@@ -1060,6 +1060,10 @@ Bạn có thể làm:
     <string name="d_theme_system">Theo hệ thống</string>
     <string name="d_theme_light">Sáng</string>
     <string name="d_theme_dark">Tối</string>
+    <string name="d_tray_icon">Biểu tượng khay hệ thống</string>
+    <string name="d_tray_icon_default">Mặc định</string>
+    <string name="d_tray_icon_white">Trắng</string>
+    <string name="d_tray_icon_black">Đen</string>
     <string name="d_desktop">Máy tính</string>
     <string name="d_keep_in_tray">Tiếp tục chạy ở khay hệ thống</string>
     <string name="d_keep_in_tray_sub">Đóng cửa sổ sẽ thu nhỏ Amber vào khay hệ thống để tiếp tục phản hồi các yêu cầu.</string>

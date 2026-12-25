@@ -79,9 +79,11 @@ import com.greenart7c3.nostrsigner.commonsui.sign_policy_manual_new_app
 import com.greenart7c3.nostrsigner.commonsui.sign_policy_manual_new_app_explainer
 import com.greenart7c3.nostrsigner.desktop.core.DeleteAfterType
 import com.greenart7c3.nostrsigner.desktop.core.RememberType
+import com.greenart7c3.nostrsigner.desktop.core.TrayIcon
 import com.greenart7c3.nostrsigner.desktop.core.rememberTypeDisplayOrder
 import java.awt.datatransfer.StringSelection
 import java.awt.image.BufferedImage
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
@@ -98,13 +100,18 @@ fun rememberCopyText(): (String) -> Unit {
     }
 }
 
-private val amberIconBitmapFromClasspath: ImageBitmap by lazy {
-    val bytes = checkNotNull(Toaster::class.java.getResourceAsStream("/icon.png")) { "icon.png is missing from the resources" }.use { it.readAllBytes() }
+private val classpathBitmaps = ConcurrentHashMap<String, ImageBitmap>()
+
+private fun classpathIconBitmap(resourcePath: String): ImageBitmap = classpathBitmaps.computeIfAbsent(resourcePath) { path ->
+    val bytes = checkNotNull(Toaster::class.java.getResourceAsStream(path)) { "$path is missing from the resources" }.use { it.readAllBytes() }
     SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap()
 }
 
 @Composable
-fun amberIconPainter(): Painter = remember { BitmapPainter(amberIconBitmapFromClasspath) }
+fun amberIconPainter(): Painter = remember { BitmapPainter(classpathIconBitmap(TrayIcon.DEFAULT.resourcePath)) }
+
+@Composable
+fun trayIconPainter(trayIcon: TrayIcon): Painter = remember(trayIcon) { BitmapPainter(classpathIconBitmap(trayIcon.resourcePath)) }
 
 object Toaster {
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)

@@ -1037,6 +1037,10 @@ Was du tun kannst:
     <string name="d_theme_system">System</string>
     <string name="d_theme_light">Hell</string>
     <string name="d_theme_dark">Dunkel</string>
+    <string name="d_tray_icon">Infobereich-Symbol</string>
+    <string name="d_tray_icon_default">Standard</string>
+    <string name="d_tray_icon_white">Weiß</string>
+    <string name="d_tray_icon_black">Schwarz</string>
     <string name="d_desktop">Desktop</string>
     <string name="d_keep_in_tray">Im Infobereich weiterlaufen</string>
     <string name="d_keep_in_tray_sub">Beim Schließen des Fensters wird Amber in den Infobereich minimiert und beantwortet weiterhin Anfragen.</string>

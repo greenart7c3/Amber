@@ -1036,6 +1036,10 @@ Android용 모든 Nostr 앱 보기:</string>
     <string name="d_theme_system">시스템</string>
     <string name="d_theme_light">밝게</string>
     <string name="d_theme_dark">어둡게</string>
+    <string name="d_tray_icon">트레이 아이콘</string>
+    <string name="d_tray_icon_default">기본</string>
+    <string name="d_tray_icon_white">흰색</string>
+    <string name="d_tray_icon_black">검은색</string>
     <string name="d_desktop">데스크톱</string>
     <string name="d_keep_in_tray">트레이에서 계속 실행</string>
     <string name="d_keep_in_tray_sub">창을 닫으면 Amber가 시스템 트레이로 최소화되어 계속 요청에 응답합니다.</string>

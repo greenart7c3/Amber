@@ -77,6 +77,10 @@ import com.greenart7c3.nostrsigner.commonsui.d_route_incoming_title
 import com.greenart7c3.nostrsigner.commonsui.d_socket_name_unverified
 import com.greenart7c3.nostrsigner.commonsui.d_start_minimized
 import com.greenart7c3.nostrsigner.commonsui.d_start_minimized_sub
+import com.greenart7c3.nostrsigner.commonsui.d_tray_icon
+import com.greenart7c3.nostrsigner.commonsui.d_tray_icon_black
+import com.greenart7c3.nostrsigner.commonsui.d_tray_icon_default
+import com.greenart7c3.nostrsigner.commonsui.d_tray_icon_white
 import com.greenart7c3.nostrsigner.commonsui.d_tray_locked
 import com.greenart7c3.nostrsigner.commonsui.d_windows_hello
 import com.greenart7c3.nostrsigner.commonsui.d_windows_hello_confirm
@@ -281,6 +285,10 @@ class StringsTest {
             Res.string.d_lock_never_confirm_button,
             Res.string.d_start_minimized,
             Res.string.d_start_minimized_sub,
+            Res.string.d_tray_icon,
+            Res.string.d_tray_icon_default,
+            Res.string.d_tray_icon_white,
+            Res.string.d_tray_icon_black,
         ).forEach(::assertTranslatedEverywhere)
 
         Strings.supportedLanguages.forEach { (tag, _) ->

@@ -1053,6 +1053,10 @@
     <string name="d_theme_system">跟随系统</string>
     <string name="d_theme_light">浅色</string>
     <string name="d_theme_dark">深色</string>
+    <string name="d_tray_icon">托盘图标</string>
+    <string name="d_tray_icon_default">默认</string>
+    <string name="d_tray_icon_white">白色</string>
+    <string name="d_tray_icon_black">黑色</string>
     <string name="d_desktop">桌面</string>
     <string name="d_keep_in_tray">保持在托盘中运行</string>
     <string name="d_keep_in_tray_sub">关闭窗口会将 Amber 最小化到系统托盘，以便它继续响应请求。</string>

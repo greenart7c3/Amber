@@ -1060,6 +1060,10 @@ Android 向け Nostr アプリをすべて見つけるには</string>
     <string name="d_theme_system">システム</string>
     <string name="d_theme_light">ライト</string>
     <string name="d_theme_dark">ダーク</string>
+    <string name="d_tray_icon">トレイアイコン</string>
+    <string name="d_tray_icon_default">デフォルト</string>
+    <string name="d_tray_icon_white">白</string>
+    <string name="d_tray_icon_black">黒</string>
     <string name="d_desktop">デスクトップ</string>
     <string name="d_keep_in_tray">トレイで実行を継続</string>
     <string name="d_keep_in_tray_sub">ウィンドウを閉じると Amber がシステムトレイに最小化され、リクエストへの応答を続けます。</string>

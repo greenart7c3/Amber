@@ -1345,4 +1345,10 @@ What you can do:
     <string name="backup_restoring">Restoring…</string>
     <string name="backup_checking_relays">Checking relays for application backup…</string>
     <string name="signing_certificate_changed_warning">This app's signing certificate has changed. Previously saved permissions will be cleared if you approve.</string>
+    <string name="web_request_title">Web request</string>
+    <string name="callback_destination_label">Result will be sent to</string>
+    <string name="callback_destination_clipboard">Result will be copied to clipboard</string>
+    <string name="web_request_origin">Requested by %1$s</string>
+    <string name="callback_origin_mismatch_warning">The callback destination does not match the requesting website.</string>
+    <string name="callback_insecure_http_warning">Insecure (http://) callback sends the result without encryption.</string>
 </resources>

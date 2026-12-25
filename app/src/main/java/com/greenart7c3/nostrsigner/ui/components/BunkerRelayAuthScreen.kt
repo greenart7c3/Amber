@@ -54,6 +54,9 @@ fun BunkerRelayAuthScreen(
     modifier: Modifier = Modifier,
     iconUrl: String = "",
     certificateMismatch: Boolean = false,
+    isWebRequest: Boolean = false,
+    callBackUrl: String? = null,
+    referrerOrigin: String? = null,
 ) {
     var rememberType by remember { mutableStateOf(RememberType.NEVER) }
     var scope by remember { mutableStateOf(defaultScope) }
@@ -74,11 +77,8 @@ fun BunkerRelayAuthScreen(
         modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (certificateMismatch) {
-            CertificateMismatchWarningCard(
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-        }
+        if (certificateMismatch) CertificateMismatchWarningCard(Modifier.padding(vertical = 8.dp))
+        if (isWebRequest) WebRequestDestinationCard(callBackUrl, referrerOrigin, Modifier.padding(vertical = 8.dp))
         RelayAuthRequestHeader(
             appName = appName,
             relayUrl = relayUrl,

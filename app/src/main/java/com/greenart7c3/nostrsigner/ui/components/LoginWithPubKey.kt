@@ -79,6 +79,8 @@ fun LoginWithPubKey(
     onReject: (RememberType) -> Unit,
     modifier: Modifier = Modifier,
     certificateMismatch: Boolean = false,
+    callBackUrl: String? = null,
+    referrerOrigin: String? = null,
     onAccountChange: (Account) -> Unit = {},
 ) {
     val localPermissions = rememberLocalPermissions(permissions)
@@ -99,6 +101,8 @@ fun LoginWithPubKey(
         LoginContent(
             packageName = packageName,
             certificateMismatch = certificateMismatch,
+            callBackUrl = callBackUrl,
+            referrerOrigin = referrerOrigin,
             accounts = accounts,
             selectedAccountIndex = selectedAccountIndex,
             onSelectAccount = {
@@ -160,6 +164,8 @@ private fun rememberLoginAccounts(account: Account): SnapshotStateList<Account> 
 private fun LoginContent(
     packageName: String?,
     certificateMismatch: Boolean,
+    callBackUrl: String?,
+    referrerOrigin: String?,
     accounts: List<Account>,
     selectedAccountIndex: Int,
     onSelectAccount: (Int) -> Unit,
@@ -177,8 +183,14 @@ private fun LoginContent(
             .verticalScroll(scrollState)
             .padding(horizontal = horizontalPadding),
     ) {
-        packageName?.let {
+        if (packageName != null) {
             RequestingApp(packageName)
+        } else {
+            WebRequestDestinationCard(
+                callBackUrl = callBackUrl,
+                referrerOrigin = referrerOrigin,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
         }
         if (certificateMismatch) {
             CertificateMismatchWarningCard(

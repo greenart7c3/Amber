@@ -6,7 +6,6 @@ import android.app.Activity.RESULT_OK
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.core.net.toUri
 import com.greenart7c3.nostrsigner.AccountStorage
 import com.greenart7c3.nostrsigner.Amber
 import com.greenart7c3.nostrsigner.AmberLog
@@ -216,23 +215,12 @@ object IntentUtils {
             emitInvalid(intent, packageName, it)
             return null
         }
-        val base = IntentData(
-            data = request.data,
-            name = displayName(request),
-            type = request.type,
-            pubKey = request.pubKey,
-            id = intent.safeBundleString("id") ?: "",
-            callBackUrl = request.callbackUrl,
-            compression = request.compression,
-            returnType = request.returnType,
-            permissions = request.permissions,
-            currentAccount = "",
-            route = route,
-            event = null,
-            encryptedData = null,
-            acceptResultUri = request.acceptResultUri,
-            explicitSignatureOnly = request.explicitSignatureOnly,
-        )
+        val callbackDestination = if (isWebCaller) parseCallbackDestination(request.callbackUrl) else null
+        if (callbackDestination is CallbackDestination.Invalid) {
+            emitInvalid(intent, packageName, callbackDestination.reason)
+            return null
+        }
+        val base = buildBaseIntentData(request, intent, route, isWebCaller, callbackDestination)
         return when (request.type) {
             SignerType.SIGN_EVENT -> signedIntentData(base, request, intent, packageName, account)
             in encryptDecryptSignerTypes -> encryptDecryptIntentData(base, request, intent, packageName, account, isWebCaller)
@@ -402,7 +390,7 @@ object IntentUtils {
         val account = currentUserAccount(context, intent) ?: currentLoggedInAccount
         val webIntent = isWebIntent(context, intent, referrer)
         val isWebCaller = packageName.isNullOrBlank() || webIntent
-        when {
+        val parsed = when {
             intent.dataString?.startsWith("nostrconnect:") == true -> {
                 NostrConnectUtils.getIntentFromNostrConnect(intent, account, accountRepository, appScope)
                 null
@@ -410,6 +398,7 @@ object IntentUtils {
             webIntent -> getIntentDataWithoutExtras(intent.data?.toString() ?: "", intent, packageName, route, account, isWebCaller)
             else -> parseNativeIntent(context, intent, packageName, route, account, isWebCaller)
         }
+        if (isWebCaller) parsed?.copy(referrerOrigin = parseWebOrigin(referrer)) else parsed
     } catch (e: OutOfMemoryError) {
         emitInvalid(intent, packageName, "Request payload is too large to process", e)
         null
@@ -718,9 +707,45 @@ private fun getPublicKeyAccount(request: NostrSignerRequest): String {
     } ?: ""
 }
 
-private fun displayName(request: NostrSignerRequest): String {
-    val callbackHost = request.callbackUrl?.takeIf { !request.fromUri && it.isNotBlank() }?.toUri()?.host
-    return callbackHost?.ifBlank { null } ?: request.appName
+private fun buildBaseIntentData(
+    request: NostrSignerRequest,
+    intent: Intent,
+    route: String?,
+    isWebCaller: Boolean,
+    callbackDestination: CallbackDestination?,
+): IntentData {
+    val validatedCallbackUrl = when (callbackDestination) {
+        is CallbackDestination.WebUrl -> callbackDestination.rawUrl
+        CallbackDestination.Clipboard -> null
+        else -> request.callbackUrl
+    }
+    return IntentData(
+        data = request.data,
+        name = displayName(request, isWebCaller, callbackDestination),
+        type = request.type,
+        pubKey = request.pubKey,
+        id = intent.safeBundleString("id") ?: "",
+        callBackUrl = validatedCallbackUrl,
+        compression = request.compression,
+        returnType = request.returnType,
+        permissions = request.permissions,
+        currentAccount = "",
+        route = route,
+        event = null,
+        encryptedData = null,
+        acceptResultUri = request.acceptResultUri,
+        explicitSignatureOnly = request.explicitSignatureOnly,
+    )
+}
+
+private fun displayName(
+    request: NostrSignerRequest,
+    isWebCaller: Boolean,
+    callbackDestination: CallbackDestination?,
+): String = if (isWebCaller) {
+    (callbackDestination as? CallbackDestination.WebUrl)?.host.orEmpty()
+} else {
+    request.appName
 }
 
 private fun nip44v3WireToPlaintext(base64Wire: String): String = try {

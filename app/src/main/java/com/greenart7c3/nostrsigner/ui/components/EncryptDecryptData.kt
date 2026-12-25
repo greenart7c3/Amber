@@ -69,14 +69,15 @@ fun EncryptDecryptData(
     modifier: Modifier = Modifier,
     defaultScope: DecryptTypeScope = DecryptTypeScope.ALL,
     certificateMismatch: Boolean = false,
+    callBackUrl: String? = null,
+    referrerOrigin: String? = null,
 ) {
     var rememberType by remember { mutableStateOf(RememberType.NEVER) }
     var scope by remember { mutableStateOf(defaultScope) }
 
     Column(modifier) {
-        if (certificateMismatch) {
-            CertificateMismatchWarningCard(modifier = Modifier.padding(vertical = 8.dp))
-        }
+        if (certificateMismatch) CertificateMismatchWarningCard(Modifier.padding(vertical = 8.dp))
+        if (packageName == null) WebRequestDestinationCard(callBackUrl, referrerOrigin, Modifier.padding(vertical = 8.dp))
         LocalAppIcon(packageName)
 
         Text(

@@ -61,15 +61,14 @@ fun SignPsbt(
     onReject: (RememberType) -> Unit,
     modifier: Modifier = Modifier,
     certificateMismatch: Boolean = false,
+    callBackUrl: String? = null,
+    referrerOrigin: String? = null,
 ) {
     var rememberType by remember { mutableStateOf(RememberType.NEVER) }
 
     Column(modifier) {
-        if (certificateMismatch) {
-            CertificateMismatchWarningCard(
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-        }
+        if (certificateMismatch) CertificateMismatchWarningCard(Modifier.padding(vertical = 8.dp))
+        if (packageName == null) WebRequestDestinationCard(callBackUrl, referrerOrigin, Modifier.padding(vertical = 8.dp))
         LocalAppIcon(packageName)
 
         val message = stringResource(Res.string.sign_psbt)

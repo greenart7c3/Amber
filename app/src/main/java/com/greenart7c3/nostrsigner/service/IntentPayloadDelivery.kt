@@ -344,27 +344,44 @@ private fun deliverCallbackResult(
     value: String,
     onDismissClose: () -> Unit,
 ): Boolean {
-    val callbackUri = intentData.callBackUrl + Uri.encode(IntentResponse.callbackPayload(intentData, event, value))
+    val destination = parseCallbackDestination(intentData.callBackUrl)
+    if (destination !is CallbackDestination.WebUrl) {
+        AmberLog.w(Amber.TAG, "Refusing invalid callback destination for ${intentData.type}")
+        activity?.setResult(Activity.RESULT_CANCELED)
+        showResponseErrorDialog(Res.string.response_delivery_failed, onDismissClose)
+        return false
+    }
+    val callbackUri = destination.rawUrl + Uri.encode(IntentResponse.callbackPayload(intentData, event, value))
     if (estimatedStringParcelBytes(callbackUri) > MAX_INLINE_INTENT_PARCEL_BYTES.toLong()) {
         AmberLog.w(Amber.TAG, "Refusing oversized callback URI (${callbackUri.length} chars)")
         activity?.setResult(Activity.RESULT_CANCELED)
         showResponseErrorDialog(Res.string.response_too_large_for_intent, onDismissClose)
         return false
     }
-    val intent = Intent(Intent.ACTION_VIEW).apply { data = callbackUri.toUri() }
-    return try {
-        context.startActivity(intent)
-        true
-    } catch (e: ActivityNotFoundException) {
-        AmberLog.e(Amber.TAG, "No activity found for callback URL", e)
-        true
-    } catch (e: RuntimeException) {
-        if (!isTransactionTooLarge(e)) throw e
-        AmberLog.e(Amber.TAG, "Callback URI exceeded Binder limit", e)
-        activity?.setResult(Activity.RESULT_CANCELED)
-        showResponseErrorDialog(Res.string.response_too_large_for_intent, onDismissClose)
-        false
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        addCategory(Intent.CATEGORY_BROWSABLE)
+        data = callbackUri.toUri()
     }
+    return launchCallbackIntent(context, activity, intent, onDismissClose)
+}
+
+private fun launchCallbackIntent(
+    context: Context,
+    activity: Activity?,
+    intent: Intent,
+    onDismissClose: () -> Unit,
+): Boolean = try {
+    context.startActivity(intent)
+    true
+} catch (e: ActivityNotFoundException) {
+    AmberLog.e(Amber.TAG, "No activity found for callback URL", e)
+    true
+} catch (e: RuntimeException) {
+    if (!isTransactionTooLarge(e)) throw e
+    AmberLog.e(Amber.TAG, "Callback URI exceeded Binder limit", e)
+    activity?.setResult(Activity.RESULT_CANCELED)
+    showResponseErrorDialog(Res.string.response_too_large_for_intent, onDismissClose)
+    false
 }
 
 private suspend fun deliverClipboardResult(

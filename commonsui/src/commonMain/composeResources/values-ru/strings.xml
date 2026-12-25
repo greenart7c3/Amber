@@ -1330,4 +1330,10 @@
     <string name="backup_restoring">Восстановление…</string>
     <string name="backup_checking_relays">Поиск резервной копии приложений на релеях…</string>
     <string name="signing_certificate_changed_warning">Сертификат подписи этого приложения изменился. Ранее сохранённые разрешения будут удалены, если вы подтвердите запрос.</string>
+    <string name="web_request_title">Веб-запрос</string>
+    <string name="callback_destination_label">Результат будет отправлен на</string>
+    <string name="callback_destination_clipboard">Результат будет скопирован в буфер обмена</string>
+    <string name="web_request_origin">Запрошено сайтом %1$s</string>
+    <string name="callback_origin_mismatch_warning">Адрес возврата не совпадает с запрашивающим сайтом.</string>
+    <string name="callback_insecure_http_warning">Незащищённый возврат (http://) передаёт результат без шифрования.</string>
 </resources>

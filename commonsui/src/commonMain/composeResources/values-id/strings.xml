@@ -1327,4 +1327,10 @@ Yang dapat Anda lakukan:
     <string name="backup_restoring">Memulihkan…</string>
     <string name="backup_checking_relays">Memeriksa relay untuk cadangan aplikasi…</string>
     <string name="signing_certificate_changed_warning">Sertifikat penandatanganan aplikasi ini telah berubah. Izin yang disimpan sebelumnya akan dihapus jika Anda menyetujuinya.</string>
+    <string name="web_request_title">Permintaan web</string>
+    <string name="callback_destination_label">Hasil akan dikirim ke</string>
+    <string name="callback_destination_clipboard">Hasil akan disalin ke papan klip</string>
+    <string name="web_request_origin">Diminta oleh %1$s</string>
+    <string name="callback_origin_mismatch_warning">Tujuan panggilan balik tidak cocok dengan situs web yang meminta.</string>
+    <string name="callback_insecure_http_warning">Panggilan balik tidak aman (http://) mengirim hasil tanpa enkripsi.</string>
 </resources>

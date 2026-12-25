@@ -28,6 +28,7 @@ data class IntentData(
     val owner: String = "",
     val acceptResultUri: Boolean = false,
     val explicitSignatureOnly: Boolean = false,
+    val referrerOrigin: String? = null,
 ) {
     val queueKey: String get() = "$owner:$id"
 }

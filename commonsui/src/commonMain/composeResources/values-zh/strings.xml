@@ -1344,4 +1344,10 @@
     <string name="backup_restoring">正在恢复…</string>
     <string name="backup_checking_relays">正在检查中继上的应用备份…</string>
     <string name="signing_certificate_changed_warning">此应用的签名证书已更改。如果您批准，先前保存的权限将被清除。</string>
+    <string name="web_request_title">网页请求</string>
+    <string name="callback_destination_label">结果将发送至</string>
+    <string name="callback_destination_clipboard">结果将复制到剪贴板</string>
+    <string name="web_request_origin">请求来源：%1$s</string>
+    <string name="callback_origin_mismatch_warning">回调目标与发起请求的网站不匹配。</string>
+    <string name="callback_insecure_http_warning">不安全的 (http://) 回调将以未加密方式发送结果。</string>
 </resources>

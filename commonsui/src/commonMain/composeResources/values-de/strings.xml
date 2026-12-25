@@ -1328,4 +1328,10 @@ Was du tun kannst:
     <string name="backup_restoring">Wird wiederhergestellt…</string>
     <string name="backup_checking_relays">Relays werden nach Anwendungs-Backup durchsucht…</string>
     <string name="signing_certificate_changed_warning">Das Signaturzertifikat dieser App hat sich geändert. Zuvor gespeicherte Berechtigungen werden gelöscht, wenn du zustimmst.</string>
+    <string name="web_request_title">Web-Anfrage</string>
+    <string name="callback_destination_label">Ergebnis wird gesendet an</string>
+    <string name="callback_destination_clipboard">Ergebnis wird in die Zwischenablage kopiert</string>
+    <string name="web_request_origin">Angefordert von %1$s</string>
+    <string name="callback_origin_mismatch_warning">Das Rückrufziel stimmt nicht mit der anfordernden Website überein.</string>
+    <string name="callback_insecure_http_warning">Unsicherer Rückruf (http://) sendet das Ergebnis unverschlüsselt.</string>
 </resources>

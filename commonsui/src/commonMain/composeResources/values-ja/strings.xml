@@ -1351,4 +1351,10 @@ Android 向け Nostr アプリをすべて見つけるには</string>
     <string name="backup_restoring">復元中…</string>
     <string name="backup_checking_relays">リレーでアプリのバックアップを確認中…</string>
     <string name="signing_certificate_changed_warning">このアプリの署名証明書が変更されました。承認すると、以前に保存された権限は削除されます。</string>
+    <string name="web_request_title">Webリクエスト</string>
+    <string name="callback_destination_label">結果の送信先</string>
+    <string name="callback_destination_clipboard">結果はクリップボードにコピーされます</string>
+    <string name="web_request_origin">リクエスト元: %1$s</string>
+    <string name="callback_origin_mismatch_warning">コールバック先がリクエスト元のウェブサイトと一致しません。</string>
+    <string name="callback_insecure_http_warning">安全でない (http://) コールバックは結果を暗号化せずに送信します。</string>
 </resources>

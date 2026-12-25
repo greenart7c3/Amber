@@ -1329,4 +1329,10 @@ Qué puedes hacer:
     <string name="backup_restoring">Restaurando…</string>
     <string name="backup_checking_relays">Buscando copia de seguridad de aplicaciones en relays…</string>
     <string name="signing_certificate_changed_warning">El certificado de firma de esta aplicación ha cambiado. Los permisos guardados anteriormente se borrarán si apruebas.</string>
+    <string name="web_request_title">Solicitud web</string>
+    <string name="callback_destination_label">El resultado se enviará a</string>
+    <string name="callback_destination_clipboard">El resultado se copiará al portapapeles</string>
+    <string name="web_request_origin">Solicitado por %1$s</string>
+    <string name="callback_origin_mismatch_warning">El destino de respuesta no coincide con el sitio web solicitante.</string>
+    <string name="callback_insecure_http_warning">Una respuesta insegura (http://) envía el resultado sin cifrado.</string>
 </resources>

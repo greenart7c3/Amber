@@ -56,13 +56,20 @@ fun EventData(
     onReject: (RememberType) -> Unit,
     modifier: Modifier = Modifier,
     certificateMismatch: Boolean = false,
+    callBackUrl: String? = null,
+    referrerOrigin: String? = null,
 ) {
     Column(
         modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (certificateMismatch) {
-            CertificateMismatchWarningCard(
+            CertificateMismatchWarningCard(modifier = Modifier.padding(vertical = 8.dp))
+        }
+        if (packageName == null) {
+            WebRequestDestinationCard(
+                callBackUrl = callBackUrl,
+                referrerOrigin = referrerOrigin,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
         }

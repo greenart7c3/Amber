@@ -1328,4 +1328,10 @@ Yapabilecekleriniz:
     <string name="backup_restoring">Geri yükleniyor…</string>
     <string name="backup_checking_relays">Uygulama yedeği için röleler kontrol ediliyor…</string>
     <string name="signing_certificate_changed_warning">Bu uygulamanın imzalama sertifikası değişti. Onaylarsanız daha önce kaydedilen izinler temizlenecektir.</string>
+    <string name="web_request_title">Web isteği</string>
+    <string name="callback_destination_label">Sonuç şuraya gönderilecek</string>
+    <string name="callback_destination_clipboard">Sonuç panoya kopyalanacak</string>
+    <string name="web_request_origin">İsteyen: %1$s</string>
+    <string name="callback_origin_mismatch_warning">Geri dönüş hedefi istekte bulunan web sitesiyle eşleşmiyor.</string>
+    <string name="callback_insecure_http_warning">Güvensiz (http://) geri dönüş, sonucu şifrelemeden gönderir.</string>
 </resources>

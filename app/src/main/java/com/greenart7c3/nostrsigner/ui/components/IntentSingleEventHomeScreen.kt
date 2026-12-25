@@ -37,9 +37,11 @@ import com.greenart7c3.nostrsigner.commonsui.event_pubkey_is_not_equal_to_curren
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.not_logged_in
 import com.greenart7c3.nostrsigner.commonsui.warning
+import com.greenart7c3.nostrsigner.commonsui.web_request_title
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.models.IntentData
 import com.greenart7c3.nostrsigner.models.IntentResultType
+import com.greenart7c3.nostrsigner.service.CallbackDestination
 import com.greenart7c3.nostrsigner.service.IntentApproval
 import com.greenart7c3.nostrsigner.service.IntentReply
 import com.greenart7c3.nostrsigner.service.IntentUtils
@@ -49,6 +51,7 @@ import com.greenart7c3.nostrsigner.service.isBlockedByAuthWhitelist
 import com.greenart7c3.nostrsigner.service.isCrossAccountSignEvent
 import com.greenart7c3.nostrsigner.service.isPrivateEvent
 import com.greenart7c3.nostrsigner.service.model.AmberEvent
+import com.greenart7c3.nostrsigner.service.parseCallbackDestination
 import com.greenart7c3.nostrsigner.service.relayAuthRememberType
 import com.greenart7c3.nostrsigner.service.signEventIfNeeded
 import com.greenart7c3.nostrsigner.service.toShortenHex
@@ -110,8 +113,10 @@ fun IntentSingleEventHomeScreen(
     LaunchedEffect(intentData, account.npub, packageName) { viewModel.load(intentData, account.npub, packageName) }
     val loaded by viewModel.loaded.collectAsStateWithLifecycle()
     val loadedForThisRequest = loaded?.takeIf { it.intentData === intentData }
-    val appName = sanitizeAppName(loadedForThisRequest?.name ?: packageName ?: intentData.name).ifBlank { "$packageName".toShortenHex() }
-    val request = IntentRequest(intentData, account, packageName, appName, applicationName ?: appName, loadedForThisRequest)
+    val webTitle = stringResource(Res.string.web_request_title)
+    val appName = resolveSingleIntentAppName(packageName, applicationName, loadedForThisRequest?.name, intentData.callBackUrl, webTitle)
+    val approvalAppName = if (packageName != null) applicationName?.ifBlank { null } ?: appName else appName
+    val request = IntentRequest(intentData, account, packageName, appName, approvalAppName, loadedForThisRequest)
 
     when (intentData.type) {
         SignerType.GET_PUBLIC_KEY -> GetPublicKeyRequest(
@@ -149,6 +154,8 @@ private fun GetPublicKeyRequest(
         account = request.account,
         permissions = request.intentData.permissions?.toImmutableList(),
         certificateMismatch = request.saved?.certificateMismatch == true,
+        callBackUrl = request.intentData.callBackUrl,
+        referrerOrigin = request.intentData.referrerOrigin,
         onAccountChange = onAccountChange,
         onAccept = { permissions, signPolicy, closeApplication, rememberType, acc ->
             IntentUtils.sendResult(
@@ -207,6 +214,8 @@ private fun SignPsbtRequest(
         shouldRunOnAccept = remembered,
         packageName = request.packageName,
         certificateMismatch = request.saved?.certificateMismatch == true,
+        callBackUrl = intentData.callBackUrl,
+        referrerOrigin = intentData.referrerOrigin,
         onAccept = { rememberType ->
             launchDeferredIntentAction(appScope, onLoading, "Could not sign the PSBT") {
                 val result = request.account.signPsbt(intentData.data)
@@ -257,6 +266,8 @@ private fun Nip44v3Request(
         account = request.account,
         shouldRunOnAccept = remembered,
         certificateMismatch = request.saved?.certificateMismatch == true,
+        callBackUrl = intentData.callBackUrl,
+        referrerOrigin = intentData.referrerOrigin,
         onAccept = { rememberType, scope ->
             val result = intentData.encryptedData?.result ?: ""
             val v3Kind = if (scope == DecryptTypeScope.SPECIFIC) intentData.nip44v3Kind else null
@@ -308,6 +319,8 @@ private fun EncryptDecryptRequest(
         type = intentData.type,
         account = request.account,
         certificateMismatch = request.saved?.certificateMismatch == true,
+        callBackUrl = intentData.callBackUrl,
+        referrerOrigin = intentData.referrerOrigin,
         onAccept = { rememberType, scope ->
             launchDeferredIntentAction(appScope, onLoading, "Could not process encryption request") {
                 val resolvedIntentData = encryptOrDecryptIfNeeded(request.account, intentData)
@@ -405,6 +418,9 @@ private fun RelayAuthRequest(
         defaultScope = RelayAuthScope.SPECIFIC,
         account = request.account,
         certificateMismatch = request.saved?.certificateMismatch == true,
+        isWebRequest = request.packageName == null,
+        callBackUrl = intentData.callBackUrl,
+        referrerOrigin = intentData.referrerOrigin,
         onAccept = { rememberType, scope ->
             if (refuseCrossAccount(context, request)) return@BunkerRelayAuthScreen
             val (relayPermission, relayRemember) = relayGrant(scope, relayUrl, rememberType)
@@ -459,6 +475,8 @@ private fun EventRequest(
         event = event,
         account = request.account,
         certificateMismatch = request.saved?.certificateMismatch == true,
+        callBackUrl = intentData.callBackUrl,
+        referrerOrigin = intentData.referrerOrigin,
         onAccept = { rememberType ->
             if (refuseCrossAccount(context, request)) return@EventData
             launchDeferredIntentAction(appScope, onLoading, "Could not sign the event") {
@@ -529,6 +547,22 @@ private fun refuseCrossAccount(context: Context, request: IntentRequest): Boolea
         )
     }
     return crossAccount
+}
+
+internal fun resolveSingleIntentAppName(
+    packageName: String?,
+    applicationName: String?,
+    savedName: String?,
+    callBackUrl: String?,
+    webTitle: String,
+): String {
+    if (packageName != null) {
+        return sanitizeAppName(savedName.orEmpty()).ifBlank {
+            sanitizeAppName(applicationName.orEmpty()).ifBlank { packageName }
+        }
+    }
+    val verifiedHost = (parseCallbackDestination(callBackUrl) as? CallbackDestination.WebUrl)?.host
+    return verifiedHost?.takeIf { it.isNotBlank() } ?: webTitle
 }
 
 private fun relayGrant(scope: RelayAuthScope, relayUrl: String, rememberType: RememberType): Pair<String, RememberType> = Pair(

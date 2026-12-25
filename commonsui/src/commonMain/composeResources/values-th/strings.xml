@@ -1351,4 +1351,10 @@
     <string name="backup_restoring">กำลังกู้คืน…</string>
     <string name="backup_checking_relays">กำลังตรวจสอบรีเลย์สำหรับข้อมูลสำรองแอป…</string>
     <string name="signing_certificate_changed_warning">ใบรับรองการลงนามของแอปนี้เปลี่ยนแปลงแล้ว สิทธิ์ที่บันทึกไว้ก่อนหน้านี้จะถูกล้างหากคุณอนุมัติ</string>
+    <string name="web_request_title">คำขอจากเว็บ</string>
+    <string name="callback_destination_label">ผลลัพธ์จะถูกส่งไปยัง</string>
+    <string name="callback_destination_clipboard">ผลลัพธ์จะถูกคัดลอกไปยังคลิปบอร์ด</string>
+    <string name="web_request_origin">ร้องขอโดย %1$s</string>
+    <string name="callback_origin_mismatch_warning">ปลายทางสำหรับส่งกลับไม่ตรงกับเว็บไซต์ที่ร้องขอ</string>
+    <string name="callback_insecure_http_warning">การส่งกลับที่ไม่ปลอดภัย (http://) จะส่งผลลัพธ์โดยไม่เข้ารหัส</string>
 </resources>

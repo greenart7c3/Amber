@@ -21,6 +21,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -112,5 +113,6 @@ class NostrConnectReplaceTest {
         assertEquals(listOf("wss://a.invalid/", "wss://b.invalid/"), card.relays.map { it.url })
         assertEquals("the secret is kept byte for byte", "XQUdha4rjh_gjAgHN8X5yg==", card.nostrConnectSecret)
         assertEquals("only grantable permissions are requested", listOf("sign_event" to 1, "nip" to 44), card.requestedPermissions.map { it.type to it.kind })
+        assertTrue("requested permissions default unchecked", card.requestedPermissions.none { it.checked })
     }
 }

@@ -33,7 +33,7 @@ fun BunkerEngine.addNostrConnect(uriString: String, account: DesktopAccount): St
             return e.message ?: "Invalid public key in URI"
         }
         val pubKey = uri.clientPubKey
-        val permissions = uri.permissions.map { Permission(it.type, it.kind) }
+        val permissions = uri.permissions.map { Permission(it.type, it.kind, checked = false) }
 
         addPending(
             PendingBunkerRequest(

@@ -1333,4 +1333,6 @@ Yang dapat Anda lakukan:
     <string name="web_request_origin">Diminta oleh %1$s</string>
     <string name="callback_origin_mismatch_warning">Tujuan panggilan balik tidak cocok dengan situs web yang meminta.</string>
     <string name="callback_insecure_http_warning">Panggilan balik tidak aman (http://) mengirim hasil tanpa enkripsi.</string>
+    <string name="connect_permissions_count">Izin (%1$d/%2$d)</string>
+    <string name="connect_permissions_forever_note">Izin yang dipilih akan disetujui secara otomatis hingga Anda mengubah atau menghapusnya.</string>
 </resources>

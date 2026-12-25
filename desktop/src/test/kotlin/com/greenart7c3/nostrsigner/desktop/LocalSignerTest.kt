@@ -310,7 +310,8 @@ class LocalSignerTest {
         assertEquals("https://tool.example", connect.appUrl)
         assertEquals("https://tool.example/icon.png", connect.appIcon)
         assertEquals(listOf("sign_event" to 1), connect.requestedPermissions.map { it.type to it.kind })
-        AmberDesktop.engine.approve(connect, RememberType.NEVER, grantedPermissions = connect.requestedPermissions, signPolicy = 1, accountNpub = account.npub).join()
+        assertTrue(connect.requestedPermissions.none { it.checked })
+        AmberDesktop.engine.approve(connect, RememberType.NEVER, grantedPermissions = connect.requestedPermissions.map { it.copy(checked = true) }, signPolicy = 1, accountNpub = account.npub).join()
         assertEquals(account.hexKey, c.reply().get("result").asText())
         val app = AmberDesktop.store(account.npub).apps.value.first { it.app.name == name }.app
         assertEquals("https://tool.example", app.url)
@@ -644,7 +645,8 @@ class LocalSignerTest {
         val asked = JsonArray(listOf(JsonObject(mapOf("type" to JsonPrimitive("sign_event"), "kind" to JsonPrimitive(1)))))
         c.call("relogin", "get_public_key", asked)
         val connect = awaitPending(SignerType.CONNECT, name)
-        AmberDesktop.engine.approve(connect, RememberType.NEVER, grantedPermissions = connect.requestedPermissions, signPolicy = 1, accountNpub = account.npub).join()
+        assertTrue(connect.requestedPermissions.none { it.checked })
+        AmberDesktop.engine.approve(connect, RememberType.NEVER, grantedPermissions = connect.requestedPermissions.map { it.copy(checked = true) }, signPolicy = 1, accountNpub = account.npub).join()
         assertEquals(account.hexKey, c.reply().get("result").asText())
 
         c.call("after", "sign_event", note, account.hexKey)

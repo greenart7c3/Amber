@@ -1,5 +1,6 @@
 package com.greenart7c3.nostrsigner.desktop.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -32,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,6 +44,8 @@ import com.greenart7c3.nostrsigner.common.nip44v3SignerTypes
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.account
+import com.greenart7c3.nostrsigner.commonsui.connect_permissions_count
+import com.greenart7c3.nostrsigner.commonsui.connect_permissions_forever_note
 import com.greenart7c3.nostrsigner.commonsui.d_approve
 import com.greenart7c3.nostrsigner.commonsui.d_no_requests_sub
 import com.greenart7c3.nostrsigner.commonsui.d_no_requests_title
@@ -62,6 +67,7 @@ import com.greenart7c3.nostrsigner.commonsui.for_this_method_only
 import com.greenart7c3.nostrsigner.commonsui.for_this_relay_only
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.insecure_relay_warning
+import com.greenart7c3.nostrsigner.commonsui.localizedBasicGrantLabel
 import com.greenart7c3.nostrsigner.commonsui.localizedBlocking
 import com.greenart7c3.nostrsigner.commonsui.nip44_v3_context
 import com.greenart7c3.nostrsigner.commonsui.nip44_v3_kind
@@ -72,6 +78,7 @@ import com.greenart7c3.nostrsigner.commonsui.reject
 import com.greenart7c3.nostrsigner.commonsui.relay_auth_scope
 import com.greenart7c3.nostrsigner.commonsui.replace_app_message
 import com.greenart7c3.nostrsigner.commonsui.see_details
+import com.greenart7c3.nostrsigner.commonsui.select_deselect_all
 import com.greenart7c3.nostrsigner.commonsui.switch_account
 import com.greenart7c3.nostrsigner.desktop.core.AccountsStore
 import com.greenart7c3.nostrsigner.desktop.core.AmberDesktop
@@ -338,23 +345,65 @@ private fun ConnectPermissionChecklist(
     connectChoice: ConnectChoice,
     onChoiceChange: (ConnectChoice) -> Unit,
 ) {
-    Column(Modifier.padding(start = 24.dp)) {
-        connectChoice.granted.forEachIndexed { index, perm ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = perm.checked,
-                    onCheckedChange = { checked ->
-                        val granted = connectChoice.granted.toMutableList()
-                        granted[index] = perm.copy(checked = checked)
-                        onChoiceChange(connectChoice.copy(granted = granted))
-                    },
-                )
-                Text(
-                    Permission(perm.type, perm.kind).localizedBlocking(),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+    val selectedCount = connectChoice.granted.count { it.checked }
+    val allCheckedState = when {
+        connectChoice.granted.isNotEmpty() && selectedCount == connectChoice.granted.size -> ToggleableState.On
+        selectedCount == 0 -> ToggleableState.Off
+        else -> ToggleableState.Indeterminate
+    }
+    val toggleAll = {
+        val next = allCheckedState != ToggleableState.On
+        onChoiceChange(connectChoice.copy(granted = connectChoice.granted.map { it.copy(checked = next) }))
+    }
+
+    Column(Modifier.padding(start = 24.dp, top = 4.dp)) {
+        Text(
+            stringResource(Res.string.connect_permissions_count, selectedCount, connectChoice.granted.size),
+            style = MaterialTheme.typography.labelMedium,
+        )
+        Text(
+            stringResource(Res.string.connect_permissions_forever_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 2.dp),
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.clickable { toggleAll() },
+        ) {
+            TriStateCheckbox(state = allCheckedState, onClick = toggleAll)
+            Text(stringResource(Res.string.select_deselect_all), style = MaterialTheme.typography.bodyMedium)
         }
+        connectChoice.granted.forEachIndexed { index, perm ->
+            ConnectPermissionRow(
+                permission = perm,
+                onToggle = { checked ->
+                    val granted = connectChoice.granted.toMutableList()
+                    granted[index] = perm.copy(checked = checked)
+                    onChoiceChange(connectChoice.copy(granted = granted))
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConnectPermissionRow(
+    permission: Permission,
+    onToggle: (Boolean) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.clickable { onToggle(!permission.checked) },
+    ) {
+        Checkbox(
+            checked = permission.checked,
+            onCheckedChange = onToggle,
+        )
+        Text(
+            Permission(permission.type, permission.kind).localizedBasicGrantLabel(shouldTranslateConnect = true),
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 

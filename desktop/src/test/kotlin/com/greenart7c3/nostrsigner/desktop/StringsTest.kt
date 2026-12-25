@@ -65,6 +65,8 @@ import com.greenart7c3.nostrsigner.commonsui.basicGrantLabelStyle
 import com.greenart7c3.nostrsigner.commonsui.basicPermissions
 import com.greenart7c3.nostrsigner.commonsui.basic_permissions_included
 import com.greenart7c3.nostrsigner.commonsui.choose_backup_file
+import com.greenart7c3.nostrsigner.commonsui.connect_permissions_count
+import com.greenart7c3.nostrsigner.commonsui.connect_permissions_forever_note
 import com.greenart7c3.nostrsigner.commonsui.crash_report_send_prompt
 import com.greenart7c3.nostrsigner.commonsui.d_approve
 import com.greenart7c3.nostrsigner.commonsui.d_auto_locked_body
@@ -489,6 +491,21 @@ class StringsTest {
             )
             assertEquals(BasicGrantLabelStyle.DIRECT, decrypt.basicGrantLabelStyle())
             assertEquals("Decrypt text messages", decrypt.localizedBlocking())
+        }
+    }
+
+    @Test
+    fun connectPermissionStringsResolveInEveryLanguage() {
+        assertTranslatedEverywhere(Res.string.connect_permissions_forever_note)
+        val englishCount = string("en", Res.string.connect_permissions_count, 2, 5)
+        assertEquals("Permissions (2/5)", englishCount)
+        Strings.supportedLanguages.forEach { (tag, _) ->
+            val value = string(tag, Res.string.connect_permissions_count, 2, 5)
+            assertTrue("connect_permissions_count missing selected count for $tag", value.contains("2"))
+            assertTrue("connect_permissions_count missing total count for $tag", value.contains("5"))
+            if (!mayOnlyOverrideEnglishSpellings(tag)) {
+                assertNotEquals("connect_permissions_count not translated for $tag", englishCount, value)
+            }
         }
     }
 }

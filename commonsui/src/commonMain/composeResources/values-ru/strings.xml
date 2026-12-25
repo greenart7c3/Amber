@@ -1336,4 +1336,6 @@
     <string name="web_request_origin">Запрошено сайтом %1$s</string>
     <string name="callback_origin_mismatch_warning">Адрес возврата не совпадает с запрашивающим сайтом.</string>
     <string name="callback_insecure_http_warning">Незащищённый возврат (http://) передаёт результат без шифрования.</string>
+    <string name="connect_permissions_count">Разрешения (%1$d/%2$d)</string>
+    <string name="connect_permissions_forever_note">Выбранные разрешения будут одобряться автоматически, пока вы не измените или не удалите их.</string>
 </resources>

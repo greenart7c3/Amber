@@ -47,8 +47,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.greenart7c3.nostrsigner.common.RELAY_AUTH_KIND
 import com.greenart7c3.nostrsigner.common.SIGN_POLICY_FULLY_TRUST
 import com.greenart7c3.nostrsigner.common.generateBunkerPrivKey
+import com.greenart7c3.nostrsigner.common.isAllRelaysGrant
 import com.greenart7c3.nostrsigner.common.localPubKeyFromPrivKey
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.Res
@@ -626,9 +628,9 @@ private fun PermissionHeader(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (permission.kind == 22242 && permission.relay.isNotEmpty()) {
+            if (permission.type == "SIGN_EVENT" && permission.kind == RELAY_AUTH_KIND) {
                 Text(
-                    if (permission.relay == "*") stringResource(Res.string.for_all_relays) else permission.relay,
+                    if (isAllRelaysGrant(permission.relay)) stringResource(Res.string.for_all_relays) else permission.relay,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

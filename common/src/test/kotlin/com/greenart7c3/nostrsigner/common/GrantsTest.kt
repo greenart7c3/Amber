@@ -38,6 +38,17 @@ class GrantsTest {
     }
 
     @Test
+    fun `relay auth sign_event grants store explicit wildcard relay`() {
+        val relayAuth = listOf(RequestedPermission("sign_event", RELAY_AUTH_KIND), RequestedPermission("sign_event", 1))
+        val expected = listOf(
+            Grant("SIGN_EVENT", RELAY_AUTH_KIND, acceptable = true, rememberType = REMEMBER_ALWAYS, acceptUntil = REMEMBER_FOREVER, rejectUntil = 0, relay = "*"),
+            forever("SIGN_EVENT", 1),
+        )
+        assertEquals(expected, signPolicyGrants(0, relayAuth, emptyList(), nothingStored))
+        assertEquals(expected, signPolicyGrants(1, emptyList(), relayAuth, nothingStored))
+    }
+
+    @Test
     fun `a NIP-44 decrypt remembered for the whole NIP replaces the content-type grant`() {
         val remembered = rememberedGrant(SignerType.NIP44_DECRYPT, "DECRYPT_CLEAR_TEXT", wholeNip = true, kind = null, accepted = true, rememberType = REMEMBER_ALWAYS, relay = "", now = 100)
 

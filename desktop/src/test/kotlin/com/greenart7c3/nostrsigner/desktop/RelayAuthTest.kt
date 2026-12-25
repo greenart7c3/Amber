@@ -12,7 +12,9 @@ import com.greenart7c3.nostrsigner.desktop.core.EncryptionScope
 import com.greenart7c3.nostrsigner.desktop.core.PendingBunkerRequest
 import com.greenart7c3.nostrsigner.desktop.core.RememberType
 import com.greenart7c3.nostrsigner.desktop.core.SettingsStore
+import com.greenart7c3.nostrsigner.desktop.core.addNostrConnect
 import com.greenart7c3.nostrsigner.desktop.core.approve
+import com.greenart7c3.nostrsigner.desktop.core.parseConnectPermissionsParam
 import com.greenart7c3.nostrsigner.desktop.core.reject
 import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
@@ -171,5 +173,30 @@ class RelayAuthTest {
         val card = awaitCard(client, "x1")
         decideAndAwaitItsRecord(client) { AmberDesktop.engine.approve(card, RememberType.ALWAYS) }
         assertFalse(AmberDesktop.store(client.npub).lookup.getByKey(client.appKey)!!.permissions.any { it.kind == 22242 })
+    }
+
+    @Test
+    fun connectRelayAuthPermissionsDefaultUncheckedAndStoreExplicitWildcardWhenApproved(): Unit = runBlocking {
+        val parsed = parseConnectPermissionsParam("sign_event:1,sign_event:22242")
+        assertEquals(listOf("sign_event" to 1, "sign_event" to 22242), parsed.map { it.type to it.kind })
+        assertTrue(parsed.none { it.checked })
+
+        withReplyPublishResult(delivered = true) {
+            val account = AccountManager.addAccount(KeyPair(), name = "relay-auth-connect", signPolicy = 1)
+            val clientHex = KeyPair().pubKey.toHexKey()
+            val uri = "nostrconnect://$clientHex?relay=${relay.url}&secret=s1&perms=sign_event:22242,sign_event:1&name=AuthApp"
+            AmberDesktop.engine.addNostrConnect(uri, account)
+            val card = withTimeout(20.seconds) {
+                while (AmberDesktop.engine.pending.value.none { it.localKey == clientHex }) delay(50.milliseconds)
+                AmberDesktop.engine.pending.value.first { it.localKey == clientHex }
+            }
+            assertTrue(card.requestedPermissions.none { it.checked })
+
+            val selected = card.requestedPermissions.map { it.copy(checked = it.kind == 22242) }
+            AmberDesktop.engine.approve(card, RememberType.ALWAYS, grantedPermissions = selected, signPolicy = 1).join()
+            val perms = AmberDesktop.store(account.npub).lookup.getByKey(clientHex)!!.permissions
+            assertEquals("*", perms.single { it.type == "SIGN_EVENT" && it.kind == 22242 }.relay)
+            assertFalse(perms.any { it.type == "SIGN_EVENT" && it.kind == 1 })
+        }
     }
 }

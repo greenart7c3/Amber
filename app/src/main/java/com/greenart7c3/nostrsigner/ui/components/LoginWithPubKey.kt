@@ -53,6 +53,7 @@ import com.greenart7c3.nostrsigner.commonsui.account
 import com.greenart7c3.nostrsigner.commonsui.add_permission
 import com.greenart7c3.nostrsigner.commonsui.cancel
 import com.greenart7c3.nostrsigner.commonsui.connect
+import com.greenart7c3.nostrsigner.commonsui.connect_permissions_count
 import com.greenart7c3.nostrsigner.commonsui.go_back
 import com.greenart7c3.nostrsigner.commonsui.permissions
 import com.greenart7c3.nostrsigner.models.Account
@@ -126,6 +127,14 @@ fun LoginWithPubKey(
                     showAddPermissions = showAddPermissions,
                     onShowModal = { showModal = it },
                     onShowAddPermissions = { showAddPermissions = it },
+                    onTogglePermission = { index, checked ->
+                        localPermissions[index] = localPermissions[index].copy(checked = checked)
+                    },
+                    onToggleAllPermissions = { checked ->
+                        localPermissions.indices.forEach { index ->
+                            localPermissions[index] = localPermissions[index].copy(checked = checked)
+                        }
+                    },
                     onAddPermissions = { addedPermissions -> localPermissions.addAll(addedPermissions) },
                 )
             }
@@ -143,7 +152,7 @@ fun LoginWithPubKey(
 private fun rememberLocalPermissions(permissions: ImmutableList<Permission>?): SnapshotStateList<Permission> = remember {
     val snapshot = mutableStateListOf<Permission>()
     permissions?.forEach {
-        snapshot.add(it)
+        snapshot.add(it.copy())
     }
     snapshot
 }
@@ -256,16 +265,21 @@ private fun ColumnScope.ManualPermissions(
     showAddPermissions: Boolean,
     onShowModal: (Boolean) -> Unit,
     onShowAddPermissions: (Boolean) -> Unit,
+    onTogglePermission: (Int, Boolean) -> Unit,
+    onToggleAllPermissions: (Boolean) -> Unit,
     onAddPermissions: (List<Permission>) -> Unit,
 ) {
     if (localPermissions.isNotEmpty()) {
+        val selectedCount = localPermissions.count { it.checked }
         PermissionsButton(
-            text = stringResource(Res.string.permissions),
+            text = stringResource(Res.string.connect_permissions_count, selectedCount, localPermissions.size),
             onClick = { onShowModal(true) },
         )
         if (showModal) {
             EnabledPermissionsSheet(
                 localPermissions = localPermissions,
+                onToggle = onTogglePermission,
+                onToggleAll = onToggleAllPermissions,
                 sheetState = sheetState,
                 onDismiss = { onShowModal(false) },
             )
@@ -314,6 +328,8 @@ private fun PermissionsButton(
 @Composable
 private fun EnabledPermissionsSheet(
     localPermissions: List<Permission>,
+    onToggle: (Int, Boolean) -> Unit,
+    onToggleAll: (Boolean) -> Unit,
     sheetState: SheetState,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -339,6 +355,8 @@ private fun EnabledPermissionsSheet(
             EnabledPermissions(
                 modifier = Modifier.padding(it),
                 localPermissions = localPermissions,
+                onToggle = onToggle,
+                onToggleAll = onToggleAll,
             )
         }
     }

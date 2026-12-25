@@ -1334,4 +1334,6 @@ Was du tun kannst:
     <string name="web_request_origin">Angefordert von %1$s</string>
     <string name="callback_origin_mismatch_warning">Das Rückrufziel stimmt nicht mit der anfordernden Website überein.</string>
     <string name="callback_insecure_http_warning">Unsicherer Rückruf (http://) sendet das Ergebnis unverschlüsselt.</string>
+    <string name="connect_permissions_count">Berechtigungen (%1$d/%2$d)</string>
+    <string name="connect_permissions_forever_note">Ausgewählte Berechtigungen werden automatisch genehmigt, bis du sie änderst oder entfernst.</string>
 </resources>

@@ -1357,4 +1357,6 @@ Bạn có thể làm:
     <string name="web_request_origin">Được yêu cầu bởi %1$s</string>
     <string name="callback_origin_mismatch_warning">Đích gọi lại không khớp với trang web yêu cầu.</string>
     <string name="callback_insecure_http_warning">Đích gọi lại không an toàn (http://) sẽ gửi kết quả không được mã hóa.</string>
+    <string name="connect_permissions_count">Quyền (%1$d/%2$d)</string>
+    <string name="connect_permissions_forever_note">Các quyền đã chọn sẽ được tự động chấp thuận cho đến khi bạn thay đổi hoặc xóa chúng.</string>
 </resources>

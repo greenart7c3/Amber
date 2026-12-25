@@ -434,7 +434,8 @@ class BunkerE2eTest {
         assertEquals("importing the URI queues a connect request", null, error)
         withTimeout(10.seconds) { engine.pending.first { it.isNotEmpty() } }
         val connectReq = engine.pending.value.first()
-        val requestedSignEventAndGetPublicKey = connectReq.requestedPermissions
+        assertTrue("connect permissions default unchecked", connectReq.requestedPermissions.none { it.checked })
+        val requestedSignEventAndGetPublicKey = connectReq.requestedPermissions.map { it.copy(checked = true) }
         engine.approve(connectReq, RememberType.ALWAYS, requestedSignEventAndGetPublicKey).join()
 
         val ack = withTimeout(30.seconds) {

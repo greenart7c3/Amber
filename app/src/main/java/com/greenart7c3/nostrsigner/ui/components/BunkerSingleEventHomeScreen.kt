@@ -204,8 +204,8 @@ private fun ConnectRequest(
     )
 }
 
-private fun parseConnectPermissions(permissions: String?): ImmutableList<Permission>? = permissions?.let { value ->
-    parseRequestedPermissions(value) { it.containsNip() }.map { Permission(it.type, it.kind) }.toImmutableList()
+internal fun parseConnectPermissions(permissions: String?): ImmutableList<Permission>? = permissions?.let { value ->
+    parseRequestedPermissions(value) { it.containsNip() }.map { Permission(it.type, it.kind, checked = false) }.toImmutableList()
 }
 
 @Composable

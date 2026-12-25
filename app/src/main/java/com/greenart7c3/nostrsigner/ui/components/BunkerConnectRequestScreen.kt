@@ -65,6 +65,7 @@ import com.greenart7c3.nostrsigner.commonsui.advanced
 import com.greenart7c3.nostrsigner.commonsui.cancel
 import com.greenart7c3.nostrsigner.commonsui.close_application
 import com.greenart7c3.nostrsigner.commonsui.connect
+import com.greenart7c3.nostrsigner.commonsui.connect_permissions_count
 import com.greenart7c3.nostrsigner.commonsui.go_back
 import com.greenart7c3.nostrsigner.commonsui.permissions
 import com.greenart7c3.nostrsigner.commonsui.relays_used
@@ -143,7 +144,7 @@ private class ConnectRequestState(
     permissions: ImmutableList<Permission>?,
     shouldCloseApp: Boolean,
 ) {
-    val localPermissions = mutableStateListOf<Permission>().apply { permissions?.let { addAll(it) } }
+    val localPermissions = mutableStateListOf<Permission>().apply { permissions?.forEach { add(it.copy()) } }
     var selectedOption by mutableIntStateOf(account.signPolicy)
     val accounts = connectAccounts(bunkerRequest, account)
     var selectedAccountIndex by mutableIntStateOf(accounts.indexOfFirst { it.hexKey == account.hexKey }.coerceAtLeast(0))
@@ -372,9 +373,24 @@ private fun ConnectPermissions(localPermissions: SnapshotStateList<Permission>) 
 
     Column {
         if (localPermissions.isNotEmpty()) {
-            CenteredButton(text = stringResource(Res.string.permissions), onClick = { showModal = true })
+            val selectedCount = localPermissions.count { it.checked }
+            CenteredButton(
+                text = stringResource(Res.string.connect_permissions_count, selectedCount, localPermissions.size),
+                onClick = { showModal = true },
+            )
             if (showModal) {
-                RequestedPermissionsSheet(localPermissions = localPermissions, onDismiss = { showModal = false })
+                RequestedPermissionsSheet(
+                    localPermissions = localPermissions,
+                    onToggle = { index, checked ->
+                        localPermissions[index] = localPermissions[index].copy(checked = checked)
+                    },
+                    onToggleAll = { checked ->
+                        localPermissions.indices.forEach { index ->
+                            localPermissions[index] = localPermissions[index].copy(checked = checked)
+                        }
+                    },
+                    onDismiss = { showModal = false },
+                )
             }
         }
 
@@ -421,6 +437,8 @@ private fun CenteredButton(
 @Composable
 private fun RequestedPermissionsSheet(
     localPermissions: SnapshotStateList<Permission>,
+    onToggle: (Int, Boolean) -> Unit,
+    onToggleAll: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberFullyExpandedSheetState()
@@ -445,6 +463,8 @@ private fun RequestedPermissionsSheet(
             EnabledPermissions(
                 modifier = Modifier.padding(it),
                 localPermissions = localPermissions,
+                onToggle = onToggle,
+                onToggleAll = onToggleAll,
             )
         }
     }

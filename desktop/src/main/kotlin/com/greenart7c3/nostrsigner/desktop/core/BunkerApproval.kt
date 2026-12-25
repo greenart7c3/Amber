@@ -6,6 +6,7 @@ import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.activeDecision
 import com.greenart7c3.nostrsigner.common.generateBunkerPrivKey
 import com.greenart7c3.nostrsigner.common.rememberedGrant
+import com.greenart7c3.nostrsigner.common.replacesGrant
 import com.greenart7c3.nostrsigner.common.revertedConnectKey
 import com.greenart7c3.nostrsigner.common.revertedGrants
 import com.greenart7c3.nostrsigner.common.signPolicyGrants
@@ -287,7 +288,7 @@ private fun applySignPolicy(
         application.permissions.any { it.type == type && it.kind == kind && it.isActivePermanentAllow(now) }
     }
     grants?.forEach { grant ->
-        application.permissions.removeIf { it.type == grant.type && it.kind == grant.kind && it.relay == grant.relay }
+        application.permissions.removeIf { replacesGrant(grant.type, grant.kind, grant.relay, null, it.type, it.kind, it.relay) }
         application.permissions.add(grant.toRecord())
     }
 }

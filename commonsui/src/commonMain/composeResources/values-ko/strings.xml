@@ -1333,4 +1333,6 @@ Android용 모든 Nostr 앱 보기:</string>
     <string name="web_request_origin">요청 출처: %1$s</string>
     <string name="callback_origin_mismatch_warning">콜백 대상이 요청한 웹사이트와 일치하지 않습니다.</string>
     <string name="callback_insecure_http_warning">안전하지 않은(http://) 콜백은 결과를 암호화하지 않고 전송합니다.</string>
+    <string name="connect_permissions_count">권한 (%1$d/%2$d)</string>
+    <string name="connect_permissions_forever_note">선택한 권한은 변경하거나 제거할 때까지 자동으로 승인됩니다.</string>
 </resources>

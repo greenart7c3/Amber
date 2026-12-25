@@ -582,7 +582,7 @@ class BunkerEngine(
             localKey = a.event.pubKey,
             relays = a.relays,
             appName = name,
-            requestedPermissions = if (request is BunkerRequestConnect) parsePermissionsParam(request.permissions) else emptyList(),
+            requestedPermissions = if (request is BunkerRequestConnect) parseConnectPermissionsParam(request.permissions) else emptyList(),
             kind = a.kind,
             preview = computed.preview,
             sealPreview = computed.sealPreview,
@@ -596,12 +596,12 @@ class BunkerEngine(
         )
     }
 
-    private fun parsePermissionsParam(permissions: String?): List<Permission> = parseRequestedPermissions(permissions.orEmpty()) { it.containsNip() }.map { Permission(it.type, it.kind) }
-
     companion object {
         const val PENDING_TTL_SECONDS = 10 * 60L
     }
 }
+
+internal fun parseConnectPermissionsParam(permissions: String?): List<Permission> = parseRequestedPermissions(permissions.orEmpty()) { it.containsNip() }.map { Permission(it.type, it.kind, checked = false) }
 
 fun AppRecord.localPubKey(): String = if (localKey.isNotEmpty()) localPubKeyFromPrivKey(localKey) else ""
 

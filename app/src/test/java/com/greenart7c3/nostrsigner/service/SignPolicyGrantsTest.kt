@@ -72,4 +72,26 @@ class SignPolicyGrantsTest {
         assertEquals(2, app.application.signPolicy)
         assertEquals(emptySet<Pair<String, Int?>>(), app.grants())
     }
+
+    @Test
+    fun `relay auth connect grants store explicit wildcard relay and skip unchecked`() {
+        val manualApp = app()
+        AmberUtils.configureSignPolicy(
+            manualApp,
+            1,
+            "app",
+            listOf(
+                Permission("sign_event", 22242, checked = true),
+                Permission("sign_event", 1, checked = true),
+                Permission("sign_event", 7, checked = false),
+            ),
+        )
+        assertEquals("*", manualApp.permissions.single { it.type == "SIGN_EVENT" && it.kind == 22242 }.relay)
+        assertEquals("", manualApp.permissions.single { it.type == "SIGN_EVENT" && it.kind == 1 }.relay)
+        assertTrue(manualApp.permissions.none { it.kind == 7 })
+
+        val basicApp = app()
+        AmberUtils.configureSignPolicy(basicApp, 0, "app", null)
+        assertEquals("*", basicApp.permissions.single { it.type == "SIGN_EVENT" && it.kind == 22242 }.relay)
+    }
 }

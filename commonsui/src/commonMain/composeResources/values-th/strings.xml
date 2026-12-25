@@ -1357,4 +1357,6 @@
     <string name="web_request_origin">ร้องขอโดย %1$s</string>
     <string name="callback_origin_mismatch_warning">ปลายทางสำหรับส่งกลับไม่ตรงกับเว็บไซต์ที่ร้องขอ</string>
     <string name="callback_insecure_http_warning">การส่งกลับที่ไม่ปลอดภัย (http://) จะส่งผลลัพธ์โดยไม่เข้ารหัส</string>
+    <string name="connect_permissions_count">สิทธิ์ (%1$d/%2$d)</string>
+    <string name="connect_permissions_forever_note">สิทธิ์ที่เลือกจะได้รับการอนุมัติโดยอัตโนมัติจนกว่าคุณจะเปลี่ยนแปลงหรือลบออก</string>
 </resources>

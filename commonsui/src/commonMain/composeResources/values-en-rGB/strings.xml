@@ -135,4 +135,6 @@
     <string name="web_request_origin">Requested by %1$s</string>
     <string name="callback_origin_mismatch_warning">The callback destination does not match the requesting website.</string>
     <string name="callback_insecure_http_warning">Insecure (http://) callback sends the result without encryption.</string>
+    <string name="connect_permissions_count">Permissions (%1$d/%2$d)</string>
+    <string name="connect_permissions_forever_note">Selected permissions will be approved automatically until you change or remove them.</string>
 </resources>

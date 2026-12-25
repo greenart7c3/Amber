@@ -47,6 +47,7 @@ import com.greenart7c3.nostrsigner.commonsui.add_permission_description
 import com.greenart7c3.nostrsigner.commonsui.custom_event_kind
 import com.greenart7c3.nostrsigner.commonsui.custom_event_kind_already_added
 import com.greenart7c3.nostrsigner.commonsui.go_back
+import com.greenart7c3.nostrsigner.commonsui.localizedBasicGrantLabel
 import com.greenart7c3.nostrsigner.commonsui.localizedBlocking
 import com.greenart7c3.nostrsigner.commonsui.no_permissions_found
 import com.greenart7c3.nostrsigner.commonsui.search_permissions
@@ -350,7 +351,7 @@ private fun PermissionChoiceRow(
             onCheckedChange = onSelectChange,
         )
         Text(
-            text = permission.localizedBlocking(true),
+            text = permission.localizedBasicGrantLabel(shouldTranslateConnect = true),
             style = MaterialTheme.typography.bodyMedium,
         )
     }

@@ -1350,4 +1350,6 @@
     <string name="web_request_origin">请求来源：%1$s</string>
     <string name="callback_origin_mismatch_warning">回调目标与发起请求的网站不匹配。</string>
     <string name="callback_insecure_http_warning">不安全的 (http://) 回调将以未加密方式发送结果。</string>
+    <string name="connect_permissions_count">权限 (%1$d/%2$d)</string>
+    <string name="connect_permissions_forever_note">所选权限将在您更改或移除之前自动获得批准。</string>
 </resources>

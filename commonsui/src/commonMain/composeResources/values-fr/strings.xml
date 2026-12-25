@@ -1335,4 +1335,6 @@ Ce que vous pouvez faire :
     <string name="web_request_origin">Demandé par %1$s</string>
     <string name="callback_origin_mismatch_warning">La destination de retour ne correspond pas au site web demandeur.</string>
     <string name="callback_insecure_http_warning">Un retour non sécurisé (http://) envoie le résultat sans chiffrement.</string>
+    <string name="connect_permissions_count">Autorisations (%1$d/%2$d)</string>
+    <string name="connect_permissions_forever_note">Les autorisations sélectionnées seront approuvées automatiquement jusqu'à ce que vous les modifiiez ou les supprimiez.</string>
 </resources>

@@ -85,6 +85,6 @@ object NostrSignerRequestParser {
         return permissions
             .filterNot { it.kind == null && (it.type == "sign_event" || it.type == "nip") }
             .filterNot { it.type == "nip" && it.kind?.containsNip() != true }
-            .map { Permission(it.type.trim(), it.kind, true) }
+            .map { Permission(it.type.trim(), it.kind, checked = false) }
     }
 }

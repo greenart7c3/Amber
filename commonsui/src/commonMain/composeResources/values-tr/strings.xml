@@ -1334,4 +1334,6 @@ Yapabilecekleriniz:
     <string name="web_request_origin">İsteyen: %1$s</string>
     <string name="callback_origin_mismatch_warning">Geri dönüş hedefi istekte bulunan web sitesiyle eşleşmiyor.</string>
     <string name="callback_insecure_http_warning">Güvensiz (http://) geri dönüş, sonucu şifrelemeden gönderir.</string>
+    <string name="connect_permissions_count">İzinler (%1$d/%2$d)</string>
+    <string name="connect_permissions_forever_note">Seçilen izinler, siz değiştirene veya kaldırana kadar otomatik olarak onaylanacaktır.</string>
 </resources>

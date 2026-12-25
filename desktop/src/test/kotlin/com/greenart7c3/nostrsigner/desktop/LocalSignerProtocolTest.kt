@@ -124,7 +124,7 @@ class LocalSignerProtocolTest {
         val asking = call("get_public_key", """[[{"type":"sign_event","kind":1},{"type":"nip44_encrypt"},{"type":"sign_event"},{"type":"nip","kind":99999}]]""")
         assertEquals(
             "kind-less sign_event and unknown NIPs are dropped, as from a nostrconnect URI",
-            listOf(Permission("sign_event", 1), Permission("nip44_encrypt", null)),
+            listOf(Permission("sign_event", 1, checked = false), Permission("nip44_encrypt", null, checked = false)),
             asking.permissions,
         )
 

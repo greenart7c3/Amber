@@ -125,13 +125,13 @@ class NostrSignerRequestTest {
     }
 
     @Test
-    fun `fromExtras drops kind-less sign_event and unknown nip permissions`() {
+    fun `fromExtras drops kind-less sign_event and unknown nip permissions and defaults unchecked`() {
         val json = """[{"type":"sign_event"},{"type":"sign_event","kind":1},{"type":"nip","kind":4},{"type":"nip","kind":99999},{"type":" nip44_encrypt "}]"""
         val request = NostrSignerRequestParser.fromExtras("nostrsigner:x") { if (it == "permissions") json else null }
 
         val permissions = request.permissions!!
         assertEquals(listOf("sign_event" to 1, "nip" to 4, "nip44_encrypt" to null), permissions.map { it.type to it.kind })
-        assertTrue(permissions.all { it.checked })
+        assertTrue(permissions.none { it.checked })
     }
 
     @Test

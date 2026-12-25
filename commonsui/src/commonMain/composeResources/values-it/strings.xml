@@ -1335,4 +1335,6 @@ Cosa puoi fare:
     <string name="web_request_origin">Richiesto da %1$s</string>
     <string name="callback_origin_mismatch_warning">La destinazione di callback non corrisponde al sito web richiedente.</string>
     <string name="callback_insecure_http_warning">Un callback non sicuro (http://) invia il risultato senza crittografia.</string>
+    <string name="connect_permissions_count">Autorizzazioni (%1$d/%2$d)</string>
+    <string name="connect_permissions_forever_note">Le autorizzazioni selezionate verranno approvate automaticamente finché non le modifichi o le rimuovi.</string>
 </resources>

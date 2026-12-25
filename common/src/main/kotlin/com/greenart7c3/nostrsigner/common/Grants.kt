@@ -35,7 +35,8 @@ fun signPolicyGrants(
     granted.forEach { perm ->
         expandPermissionTypes(perm.type).forEach { type ->
             if (!isStored(type, perm.kind) && grants.none { it.type == type && it.kind == perm.kind }) {
-                grants += Grant(type, perm.kind, acceptable = true, rememberType = REMEMBER_ALWAYS, acceptUntil = REMEMBER_FOREVER, rejectUntil = 0)
+                val relay = if (type == "SIGN_EVENT" && perm.kind == RELAY_AUTH_KIND) "*" else ""
+                grants += Grant(type, perm.kind, acceptable = true, rememberType = REMEMBER_ALWAYS, acceptUntil = REMEMBER_FOREVER, rejectUntil = 0, relay = relay)
             }
         }
     }

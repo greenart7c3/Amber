@@ -16,8 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,7 +23,8 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.Res
-import com.greenart7c3.nostrsigner.commonsui.localizedBlocking
+import com.greenart7c3.nostrsigner.commonsui.connect_permissions_forever_note
+import com.greenart7c3.nostrsigner.commonsui.localizedBasicGrantLabel
 import com.greenart7c3.nostrsigner.commonsui.select_deselect_all
 import com.greenart7c3.nostrsigner.ui.theme.AmberPreview
 import com.greenart7c3.nostrsigner.ui.theme.PreviewsLightDark
@@ -34,24 +33,14 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun EnabledPermissions(
     localPermissions: List<Permission>,
+    onToggle: (Int, Boolean) -> Unit,
+    onToggleAll: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val enabledPermissions = localPermissions.map {
-        remember { mutableStateOf(it.checked) }
-    }
-
     val allCheckedState = when {
-        enabledPermissions.all { it.value } -> ToggleableState.On
-        enabledPermissions.none { it.value } -> ToggleableState.Off
+        localPermissions.isNotEmpty() && localPermissions.all { it.checked } -> ToggleableState.On
+        localPermissions.none { it.checked } -> ToggleableState.Off
         else -> ToggleableState.Indeterminate
-    }
-
-    val toggleAll = {
-        val newValue = allCheckedState != ToggleableState.On
-        localPermissions.forEachIndexed { index, item ->
-            item.checked = newValue
-            enabledPermissions[index].value = newValue
-        }
     }
 
     Column(
@@ -59,9 +48,18 @@ fun EnabledPermissions(
             .fillMaxWidth()
             .padding(8.dp),
     ) {
+        Text(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            text = stringResource(Res.string.connect_permissions_forever_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
         SelectAllRow(
             state = allCheckedState,
-            onToggle = { toggleAll() },
+            onToggle = { onToggleAll(allCheckedState != ToggleableState.On) },
         )
 
         LazyColumn(
@@ -69,12 +67,9 @@ fun EnabledPermissions(
         ) {
             itemsIndexed(localPermissions) { index, item ->
                 PermissionCard(
-                    checked = enabledPermissions[index].value,
-                    text = item.localizedBlocking(),
-                    onToggle = {
-                        item.checked = !item.checked
-                        enabledPermissions[index].value = item.checked
-                    },
+                    checked = item.checked,
+                    text = item.localizedBasicGrantLabel(shouldTranslateConnect = true),
+                    onToggle = { onToggle(index, !item.checked) },
                 )
             }
         }
@@ -145,6 +140,8 @@ private fun EnabledPermissionsPreview() {
                 Permission("sign_event", 1),
                 Permission("nip04_encrypt", null, checked = false),
             ),
+            onToggle = { _, _ -> },
+            onToggleAll = {},
         )
     }
 }

@@ -53,10 +53,10 @@ fun Permission.basicGrantLabelStyle(): BasicGrantLabelStyle = when {
 }
 
 @Composable
-fun Permission.localizedBasicGrantLabel(): String = when (basicGrantLabelStyle()) {
+fun Permission.localizedBasicGrantLabel(shouldTranslateConnect: Boolean = false): String = when (basicGrantLabelStyle()) {
     BasicGrantLabelStyle.SIGN_EVENT_ALL_RELAYS -> "${stringResource(Res.string.sign, localized())} (${stringResource(Res.string.for_all_relays)})"
     BasicGrantLabelStyle.SIGN_EVENT -> stringResource(Res.string.sign, localized())
-    BasicGrantLabelStyle.DIRECT -> localized()
+    BasicGrantLabelStyle.DIRECT -> localized(shouldTranslateConnect)
 }
 
 @Immutable

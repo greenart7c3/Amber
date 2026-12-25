@@ -213,7 +213,7 @@ object LocalSignerProtocol {
             }
             RequestedPermission(type, kind)
         }
-        return grantingPermissions(entries) { it.containsNip() }.map { Permission(it.type, it.kind) }
+        return grantingPermissions(entries) { it.containsNip() }.map { Permission(it.type, it.kind, checked = false) }
     }
 
     fun bunkerRequest(internalId: String, call: Call): BunkerRequest {

@@ -42,9 +42,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.greenart7c3.nostrsigner.R
+import com.greenart7c3.nostrsigner.common.RELAY_AUTH_KIND
 import com.greenart7c3.nostrsigner.common.SIGN_POLICY_FULLY_TRUST
 import com.greenart7c3.nostrsigner.common.SIGN_POLICY_MANUAL
 import com.greenart7c3.nostrsigner.common.SignerType
+import com.greenart7c3.nostrsigner.common.isAllRelaysGrant
 import com.greenart7c3.nostrsigner.common.rememberUntil
 import com.greenart7c3.nostrsigner.common.signPolicyForFullTrust
 import com.greenart7c3.nostrsigner.commonsui.Permission
@@ -416,7 +418,7 @@ fun PermissionRow(
             style = MaterialTheme.typography.bodyLarge,
         )
 
-        if (permission.kind == 22242 && permission.relay.isNotEmpty()) {
+        if (permission.type == "SIGN_EVENT" && permission.kind == RELAY_AUTH_KIND) {
             AuthRelayLabel(permission.relay)
         }
 
@@ -461,8 +463,8 @@ private fun AuthRelayLabel(relay: String) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        text = if (relay == "*") {
-            getStringBlocking(Res.string.for_all_relays)
+        text = if (isAllRelaysGrant(relay)) {
+            stringResource(Res.string.for_all_relays)
         } else {
             relay
         },

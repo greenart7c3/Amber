@@ -19,8 +19,16 @@ class BackupFileCodecTest {
 
     @Test
     fun passwordValidationAndBackupFilenameMatchExpectedRules() {
+        assertEquals(BackupPasswordError.REQUIRED, validateEncryptionPassword(""))
+        assertEquals(BackupPasswordError.REQUIRED, validateEncryptionPassword("   "))
+        assertEquals(BackupPasswordError.REQUIRED, validateEncryptionPassword("        "))
+        assertEquals(BackupPasswordError.TOO_SHORT, validateEncryptionPassword("1"))
+        assertEquals(BackupPasswordError.TOO_SHORT, validateEncryptionPassword("1234567"))
+        assertNull(validateEncryptionPassword("12345678"))
+
         assertEquals(BackupPasswordError.REQUIRED, validateBackupPassword("", ""))
         assertEquals(BackupPasswordError.REQUIRED, validateBackupPassword("   ", "   "))
+        assertEquals(BackupPasswordError.REQUIRED, validateBackupPassword("        ", "        "))
         assertEquals(BackupPasswordError.TOO_SHORT, validateBackupPassword("1234567", "1234567"))
         assertEquals(BackupPasswordError.MISMATCH, validateBackupPassword("12345678", "87654321"))
         assertNull(validateBackupPassword("12345678", "12345678"))

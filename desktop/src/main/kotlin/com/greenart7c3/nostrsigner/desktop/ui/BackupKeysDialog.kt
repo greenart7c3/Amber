@@ -12,6 +12,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,9 +21,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import com.greenart7c3.nostrsigner.common.backup.BackupPasswordError
+import com.greenart7c3.nostrsigner.common.backup.validateBackupPassword
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.backup_keys
 import com.greenart7c3.nostrsigner.commonsui.cancel
+import com.greenart7c3.nostrsigner.commonsui.confirm_password
 import com.greenart7c3.nostrsigner.commonsui.d_close
 import com.greenart7c3.nostrsigner.commonsui.d_copy_nsec
 import com.greenart7c3.nostrsigner.commonsui.d_copy_nsec_warning
@@ -36,11 +40,14 @@ import com.greenart7c3.nostrsigner.commonsui.d_secret_key_nsec
 import com.greenart7c3.nostrsigner.commonsui.d_seed_words
 import com.greenart7c3.nostrsigner.commonsui.d_show
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
+import com.greenart7c3.nostrsigner.commonsui.password_too_short
+import com.greenart7c3.nostrsigner.commonsui.passwords_do_not_match
 import com.greenart7c3.nostrsigner.commonsui.warning
 import com.greenart7c3.nostrsigner.desktop.Session
 import com.greenart7c3.nostrsigner.desktop.core.AccountManager
 import com.greenart7c3.nostrsigner.desktop.core.DesktopAccount
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -110,19 +117,47 @@ private fun ColumnScope.PlainKeyBackupSection(
     }
 }
 
+internal fun singleAccountDesktopPasswordError(
+    password: String,
+    confirmation: String,
+): StringResource? = when (validateBackupPassword(password, confirmation)) {
+    BackupPasswordError.REQUIRED -> Res.string.d_password_required
+    BackupPasswordError.TOO_SHORT -> Res.string.password_too_short
+    BackupPasswordError.MISMATCH -> Res.string.passwords_do_not_match
+    null -> null
+}
+
 @Composable
 private fun ColumnScope.EncryptedKeyBackupSection(
     account: DesktopAccount,
     copyText: (String) -> Unit,
 ) {
     var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var errorMessage by remember { mutableStateOf("") }
     var ncryptsec by remember { mutableStateOf("") }
 
+    DisposableEffect(Unit) {
+        onDispose {
+            password = ""
+            confirmPassword = ""
+            ncryptsec = ""
+        }
+    }
+
     Text(stringResource(Res.string.d_encrypted_backup), style = MaterialTheme.typography.titleSmall)
-    PassphraseField(
-        label = Res.string.d_password,
-        value = password,
-        onValueChange = { password = it },
+    EncryptedBackupPasswordFields(
+        password = password,
+        confirmPassword = confirmPassword,
+        errorMessage = errorMessage,
+        onPasswordChange = {
+            password = it
+            errorMessage = ""
+        },
+        onConfirmPasswordChange = {
+            confirmPassword = it
+            errorMessage = ""
+        },
     )
     if (ncryptsec.isNotBlank()) {
         Spacer(Modifier.height(4.dp))
@@ -136,10 +171,12 @@ private fun ColumnScope.EncryptedKeyBackupSection(
     AmberTextButton(
         text = stringResource(Res.string.d_encrypt_and_copy),
         onClick = {
-            if (password.isBlank()) {
-                Toaster.toast(getStringBlocking(Res.string.d_password_required))
+            val error = singleAccountDesktopPasswordError(password, confirmPassword)
+            if (error != null) {
+                errorMessage = getStringBlocking(error)
                 return@AmberTextButton
             }
+            errorMessage = ""
             ncryptsec = account.nip49Encrypt(password)
             copyText(ncryptsec)
             account.didBackup = true
@@ -147,6 +184,31 @@ private fun ColumnScope.EncryptedKeyBackupSection(
             Toaster.toast(getStringBlocking(Res.string.d_encrypted_key_copied))
         },
     )
+}
+
+@Composable
+private fun ColumnScope.EncryptedBackupPasswordFields(
+    password: String,
+    confirmPassword: String,
+    errorMessage: String,
+    onPasswordChange: (String) -> Unit,
+    onConfirmPasswordChange: (String) -> Unit,
+) {
+    PassphraseField(
+        label = Res.string.d_password,
+        value = password,
+        onValueChange = onPasswordChange,
+    )
+    Spacer(Modifier.height(8.dp))
+    PassphraseField(
+        label = Res.string.confirm_password,
+        value = confirmPassword,
+        onValueChange = onConfirmPasswordChange,
+    )
+    if (errorMessage.isNotBlank()) {
+        Spacer(Modifier.height(4.dp))
+        Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 @Composable

@@ -40,6 +40,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.greenart7c3.nostrsigner.WebDavSettings
+import com.greenart7c3.nostrsigner.common.backup.BackupPasswordError
+import com.greenart7c3.nostrsigner.common.backup.validateEncryptionPassword
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.cloud_backup_downloading
 import com.greenart7c3.nostrsigner.commonsui.cloud_backup_encryption_description
@@ -249,9 +251,9 @@ private class CloudBackupActions(
     }
 
     fun backupToWebDav() {
+        val passwordError = cloudBackupPasswordError(state.password.text)
         when {
-            state.password.text.isBlank() -> state.passwordError = getStringBlocking(Res.string.cloud_backup_password_required)
-            state.password.text.length < 8 -> state.passwordError = getStringBlocking(Res.string.password_too_short)
+            passwordError != null -> state.passwordError = getStringBlocking(passwordError)
             state.webDavUrl.text.isBlank() -> state.webDavError = getStringBlocking(Res.string.cloud_backup_webdav_url_required)
             else -> authenticated(Res.string.cloud_backup_webdav_backup) { appScope.launch { uploadToWebDav() } }
         }
@@ -339,6 +341,12 @@ private class CloudBackupActions(
     }
 
     fun backupToGoogleDrive() {
+        val passwordError = cloudBackupPasswordError(state.password.text)
+        if (passwordError != null) {
+            state.showGdriveSheet = false
+            state.passwordError = getStringBlocking(passwordError)
+            return
+        }
         authenticated(Res.string.cloud_backup_gdrive_backup) {
             state.showGdriveSheet = false
             appScope.launch {
@@ -430,6 +438,12 @@ private class CloudBackupActions(
             onApproved = onApproved,
         )
     }
+}
+
+internal fun cloudBackupPasswordError(password: String): StringResource? = when (validateEncryptionPassword(password)) {
+    BackupPasswordError.REQUIRED -> Res.string.cloud_backup_password_required
+    BackupPasswordError.TOO_SHORT -> Res.string.password_too_short
+    else -> null
 }
 
 @Composable

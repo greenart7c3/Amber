@@ -16,12 +16,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.greenart7c3.nostrsigner.Amber
 import com.greenart7c3.nostrsigner.AmberLog
+import com.greenart7c3.nostrsigner.common.backup.BackupPasswordError
+import com.greenart7c3.nostrsigner.common.backup.validateEncryptionPassword
 import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.encrypt_and_show_qr_code
 import com.greenart7c3.nostrsigner.commonsui.failed_to_encrypt_key
 import com.greenart7c3.nostrsigner.commonsui.failed_to_export_key
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
+import com.greenart7c3.nostrsigner.commonsui.password_is_required
+import com.greenart7c3.nostrsigner.commonsui.password_too_short
 import com.greenart7c3.nostrsigner.commonsui.show_qr_code
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.ui.LocalAppScope
@@ -51,21 +55,35 @@ private suspend fun encryptForQr(
     account: Account,
     password: String,
     context: Context,
-): String? = try {
-    account.keyExport.nip49Encrypt(password)
-} catch (e: Exception) {
-    if (e is CancellationException) throw e
-    AmberLog.e(Amber.TAG, "Failed to encrypt secret key for QR", e)
-    withContext(Dispatchers.Main) {
-        Toast.makeText(context, getStringBlocking(Res.string.failed_to_encrypt_key), Toast.LENGTH_SHORT).show()
+): String? {
+    val errorRes = when (validateEncryptionPassword(password)) {
+        BackupPasswordError.REQUIRED -> Res.string.password_is_required
+        BackupPasswordError.TOO_SHORT -> Res.string.password_too_short
+        else -> null
     }
-    null
+    if (errorRes != null) {
+        withContext(Dispatchers.Main) {
+            Toast.makeText(context, getStringBlocking(errorRes), Toast.LENGTH_SHORT).show()
+        }
+        return null
+    }
+    return try {
+        account.keyExport.nip49Encrypt(password)
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        AmberLog.e(Amber.TAG, "Failed to encrypt secret key for QR", e)
+        withContext(Dispatchers.Main) {
+            Toast.makeText(context, getStringBlocking(Res.string.failed_to_encrypt_key), Toast.LENGTH_SHORT).show()
+        }
+        null
+    }
 }
 
 @Composable
 internal fun NSecQrButton(
     account: Account,
     password: String,
+    onValidatePassword: () -> Boolean,
     onLoading: (Boolean) -> Unit,
     onBackupFinish: () -> Unit,
     onShowQrCode: (String) -> Unit,
@@ -111,7 +129,10 @@ internal fun NSecQrButton(
         modifier = modifier,
         icon = { Icon(AmberIcons.Outlined.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp)) },
         text = text,
-        onClick = { auth.authenticate(title = text, onApproved = showQr) },
+        onClick = {
+            if (!onValidatePassword()) return@BackupIconButton
+            auth.authenticate(title = text, onApproved = showQr)
+        },
     )
 }
 

@@ -61,6 +61,7 @@ internal fun AccountBackupCard(
     account: Account,
     password: String,
     seedWords: String,
+    onValidatePassword: () -> Boolean,
     onLoading: (Boolean) -> Unit,
     onShowQrCode: (String) -> Unit,
 ) {
@@ -89,6 +90,7 @@ internal fun AccountBackupCard(
                 NSecCopyButton(
                     account = account,
                     password = password,
+                    onValidatePassword = onValidatePassword,
                     modifier = Modifier.weight(1f),
                     onLoading = onLoading,
                     onBackupFinish = { didBackup = true },
@@ -96,6 +98,7 @@ internal fun AccountBackupCard(
                 NSecQrButton(
                     account = account,
                     password = password,
+                    onValidatePassword = onValidatePassword,
                     modifier = Modifier.weight(1f),
                     onLoading = onLoading,
                     onBackupFinish = { didBackup = true },

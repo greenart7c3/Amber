@@ -11,6 +11,8 @@ import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.greenart7c3.nostrsigner.common.backup.BackupPasswordError
+import com.greenart7c3.nostrsigner.common.backup.validateEncryptionPassword
 import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.copy_to_clipboard
@@ -18,6 +20,7 @@ import com.greenart7c3.nostrsigner.commonsui.encrypt_and_copy_to_clipboard
 import com.greenart7c3.nostrsigner.commonsui.failed_to_encrypt_key
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.password_is_required
+import com.greenart7c3.nostrsigner.commonsui.password_too_short
 import com.greenart7c3.nostrsigner.commonsui.secret_key_copied_to_clipboard
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.ui.LocalAppScope
@@ -33,6 +36,7 @@ import org.jetbrains.compose.resources.stringResource
 internal fun NSecCopyButton(
     account: Account,
     password: String,
+    onValidatePassword: () -> Boolean,
     onLoading: (Boolean) -> Unit,
     onBackupFinish: () -> Unit,
     modifier: Modifier = Modifier,
@@ -52,13 +56,13 @@ internal fun NSecCopyButton(
         icon = { Icon(AmberIcons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp)) },
         text = text,
         onClick = {
+            if (!onValidatePassword()) return@BackupIconButton
             auth.authenticate(title = text) {
                 scope.launch(Dispatchers.IO) {
-                    account.didBackup = true
-                    onBackupFinish()
                     if (password.isNotBlank()) {
                         encryptCopyNSec(password, appContext, account, clipboardManager, appScope, onLoading, onBackupFinish)
                     } else {
+                        account.didBackup = true
                         copyNSec(account, clipboardManager, onBackupFinish)
                     }
                 }
@@ -85,9 +89,14 @@ private fun encryptCopyNSec(
     onLoading: (Boolean) -> Unit,
     onBackupFinish: () -> Unit,
 ) {
-    if (password.isBlank()) {
+    val errorRes = when (validateEncryptionPassword(password)) {
+        BackupPasswordError.REQUIRED -> Res.string.password_is_required
+        BackupPasswordError.TOO_SHORT -> Res.string.password_too_short
+        else -> null
+    }
+    if (errorRes != null) {
         appScope.launch(Dispatchers.Main) {
-            Toast.makeText(context, getStringBlocking(Res.string.password_is_required), Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, getStringBlocking(errorRes), Toast.LENGTH_SHORT).show()
         }
     } else {
         appScope.launch(Dispatchers.IO) {

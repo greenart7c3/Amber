@@ -10,6 +10,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,7 +19,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.greenart7c3.nostrsigner.AccountStorage
@@ -29,8 +29,6 @@ import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.cloud_backup_title
 import com.greenart7c3.nostrsigner.commonsui.do_not_leave_the_app_until_the_key_is_generated
 import com.greenart7c3.nostrsigner.commonsui.export_all_accounts_title
-import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
-import com.greenart7c3.nostrsigner.commonsui.password_is_required
 import com.greenart7c3.nostrsigner.commonsui.recover_from_backup
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.ui.CenterCircularProgressIndicator
@@ -93,27 +91,20 @@ private fun AccountBackupBody(
 ) {
     val appContext = LocalContext.current.applicationContext
     var tipsExpanded by remember { mutableStateOf(false) }
-    val password = remember { mutableStateOf(TextFieldValue("")) }
-    var errorMessage by remember { mutableStateOf("") }
-    var showCharsPassword by remember { mutableStateOf(false) }
+    val passwordState = remember { AccountBackupPasswordState() }
     val keyboardController = LocalSoftwareKeyboardController.current
+
+    DisposableEffect(Unit) {
+        onDispose { passwordState.clear() }
+    }
 
     Column {
         TipsCard(expanded = tipsExpanded, onToggle = { tipsExpanded = !tipsExpanded })
         Spacer(modifier = Modifier.height(16.dp))
         PasswordCard(
-            password = password.value,
-            errorMessage = errorMessage,
-            showCharsPassword = showCharsPassword,
-            onPasswordChange = {
-                password.value = it
-                if (errorMessage.isNotEmpty()) errorMessage = ""
-            },
-            onToggleVisibility = { showCharsPassword = !showCharsPassword },
+            state = passwordState,
             onDone = {
-                if (password.value.text.isBlank()) {
-                    errorMessage = getStringBlocking(Res.string.password_is_required)
-                }
+                passwordState.validate()
                 keyboardController?.hide()
             },
         )
@@ -121,7 +112,8 @@ private fun AccountBackupBody(
         SavedAccounts.all(appContext).forEach { accountInfo ->
             SavedAccountBackupCard(
                 npub = accountInfo.npub,
-                password = password.value.text,
+                password = passwordState.password.text,
+                onValidatePassword = passwordState::validate,
                 onLoading = onLoading,
                 onShowQrCode = onShowQrCode,
             )
@@ -136,6 +128,7 @@ private fun AccountBackupBody(
 private fun SavedAccountBackupCard(
     npub: String,
     password: String,
+    onValidatePassword: () -> Boolean,
     onLoading: (Boolean) -> Unit,
     onShowQrCode: (String) -> Unit,
 ) {
@@ -156,6 +149,7 @@ private fun SavedAccountBackupCard(
             account = account,
             password = password,
             seedWords = seedWords,
+            onValidatePassword = onValidatePassword,
             onLoading = onLoading,
             onShowQrCode = onShowQrCode,
         )

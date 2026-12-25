@@ -14,12 +14,14 @@ enum class BackupPasswordError {
     MISMATCH,
 }
 
-fun validateBackupPassword(password: String, confirmation: String): BackupPasswordError? = when {
+fun validateEncryptionPassword(password: String): BackupPasswordError? = when {
     password.isBlank() -> BackupPasswordError.REQUIRED
     password.length < MIN_BACKUP_PASSWORD_LENGTH -> BackupPasswordError.TOO_SHORT
-    password != confirmation -> BackupPasswordError.MISMATCH
     else -> null
 }
+
+fun validateBackupPassword(password: String, confirmation: String): BackupPasswordError? = validateEncryptionPassword(password)
+    ?: if (password != confirmation) BackupPasswordError.MISMATCH else null
 
 fun backupFilename(timestamp: String): String = "amber_backup_$timestamp.jsonl"
 

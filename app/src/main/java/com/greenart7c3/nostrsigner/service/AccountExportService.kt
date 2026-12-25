@@ -9,14 +9,17 @@ import com.greenart7c3.nostrsigner.SavedAccounts
 import com.greenart7c3.nostrsigner.common.backup.AccountExportData
 import com.greenart7c3.nostrsigner.common.backup.BackupApplication
 import com.greenart7c3.nostrsigner.common.backup.BackupInspectionResult
+import com.greenart7c3.nostrsigner.common.backup.BackupPasswordError
 import com.greenart7c3.nostrsigner.common.backup.BackupPayload
 import com.greenart7c3.nostrsigner.common.backup.DecryptedBackupAccount
 import com.greenart7c3.nostrsigner.common.backup.MAX_BACKUP_FILE_BYTES
+import com.greenart7c3.nostrsigner.common.backup.MIN_BACKUP_PASSWORD_LENGTH
 import com.greenart7c3.nostrsigner.common.backup.inspectBackupFile
 import com.greenart7c3.nostrsigner.common.backup.isBackupApplicationExpired
 import com.greenart7c3.nostrsigner.common.backup.isValidRecoveryPhrase
 import com.greenart7c3.nostrsigner.common.backup.recoveryPhraseMatchesKey
 import com.greenart7c3.nostrsigner.common.backup.sanitizeBackupAppForRestore
+import com.greenart7c3.nostrsigner.common.backup.validateEncryptionPassword
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.importing_account
@@ -185,6 +188,13 @@ object AccountExportService {
         password: String,
         onProgress: (current: Int, total: Int) -> Unit = { _, _ -> },
     ): Result<List<Pair<String, String>>> = withContext(Dispatchers.IO) {
+        when (validateEncryptionPassword(password)) {
+            BackupPasswordError.REQUIRED -> return@withContext Result.failure(IllegalArgumentException("Password is required"))
+            BackupPasswordError.TOO_SHORT -> return@withContext Result.failure(
+                IllegalArgumentException("Password must be at least $MIN_BACKUP_PASSWORD_LENGTH characters"),
+            )
+            else -> Unit
+        }
         try {
             val accountInfos = SavedAccounts.all(context)
             val total = accountInfos.size

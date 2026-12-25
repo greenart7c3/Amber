@@ -476,6 +476,7 @@ Se perdi la password, non potrai recuperare la chiave.</string>
     <string name="next">Avanti</string>
     <string name="sign_policy_basic">Approva le azioni di base</string>
     <string name="sign_policy_basic_explainer">Approva automaticamente le richieste più comuni.</string>
+    <string name="basic_permissions_included">Permessi inclusi (%1$d)</string>
     <string name="sign_policy_manual">Approva manualmente ogni app</string>
     <string name="sign_policy_manual_explainer">Consigliato per chi tiene alla privacy e vuole controllare ogni app. Scegliendo questa opzione ti verrà chiesto di impostare una preferenza ogni volta che provi una nuova app.</string>
     <string name="sign_policy_explainer">Devo approvare automaticamente gli eventi Nostr o preferisci esaminarli per ogni app?</string>

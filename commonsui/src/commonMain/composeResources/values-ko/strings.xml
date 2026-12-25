@@ -476,6 +476,7 @@
     <string name="next">다음</string>
     <string name="sign_policy_basic">기본 동작 자동 승인</string>
     <string name="sign_policy_basic_explainer">가장 일반적인 요청을 자동으로 승인합니다.</string>
+    <string name="basic_permissions_included">포함된 권한 (%1$d)</string>
     <string name="sign_policy_manual">각 앱 수동 승인</string>
     <string name="sign_policy_manual_explainer">각 앱에 대한 제어를 원하는 개인 정보 중시 사용자에게 권장합니다. 이 옵션을 선택하면 새 앱을 사용할 때마다 기본 설정을 지정하도록 안내합니다.</string>
     <string name="sign_policy_explainer">Nostr 이벤트를 자동으로 승인할까요, 아니면 각 앱마다 직접 검토하시겠습니까?</string>

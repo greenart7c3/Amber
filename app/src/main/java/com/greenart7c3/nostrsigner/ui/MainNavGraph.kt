@@ -278,7 +278,7 @@ internal fun NavGraphBuilder.securityDestinations(layout: MainLayout, account: A
     composable(Route.Language.route) { LanguageScreen(modifier = Modifier.fixedScreen(layout)) }
     composable(Route.AppIcon.route) { AppIconScreen(modifier = Modifier.scrollingScreen(layout, rememberScrollState())) }
     composable(Route.SignPolicy.route) {
-        SignPolicySettingsScreen(modifier = Modifier.scrollingScreen(layout, rememberScrollState()), account = account, navController = navController.navController)
+        SignPolicySettingsScreen(modifier = Modifier.fixedScreen(layout), account = account, navController = navController.navController)
     }
     composable(Route.Security.route) { SecurityScreen(modifier = Modifier.fixedScreen(layout), navController = navController.navController) }
     composable(Route.SetupPin.route) { SetupPinScreen(modifier = Modifier.fixedScreen(layout), navController = navController.navController) }

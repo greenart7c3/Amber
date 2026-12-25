@@ -500,6 +500,7 @@
     <string name="next">ถัดไป</string>
     <string name="sign_policy_basic">อนุมัติการกระทำพื้นฐาน</string>
     <string name="sign_policy_basic_explainer">อนุมัติคำขอที่พบบ่อยที่สุดโดยอัตโนมัติ</string>
+    <string name="basic_permissions_included">สิทธิ์ที่รวมอยู่ (%1$d)</string>
     <string name="sign_policy_manual">อนุมัติแต่ละแอปด้วยตนเอง</string>
     <string name="sign_policy_manual_explainer">แนะนำสำหรับผู้ที่คำนึงถึงความเป็นส่วนตัวและต้องการควบคุมแต่ละแอป การเลือกตัวเลือกนี้จะให้คุณตั้งค่าความต้องการทุกครั้งที่ลองใช้แอปใหม่</string>
     <string name="sign_policy_explainer">ฉันควรอนุมัติอีเวนต์ Nostr โดยอัตโนมัติ หรือต้องการตรวจสอบสำหรับแต่ละแอป?</string>

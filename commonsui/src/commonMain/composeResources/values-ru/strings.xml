@@ -476,6 +476,7 @@
     <string name="next">Далее</string>
     <string name="sign_policy_basic">Одобрять основные действия</string>
     <string name="sign_policy_basic_explainer">Автоматически одобрять наиболее распространённые запросы.</string>
+    <string name="basic_permissions_included">Включённые разрешения (%1$d)</string>
     <string name="sign_policy_manual">Одобрять каждое приложение вручную</string>
     <string name="sign_policy_manual_explainer">Рекомендуется для людей, заботящихся о конфиденциальности и желающих контролировать каждое приложение. При выборе этого варианта вам будет предложено установить настройку при каждом использовании нового приложения.</string>
     <string name="sign_policy_explainer">Одобрять Nostr-события автоматически или проверять их для каждого приложения?</string>

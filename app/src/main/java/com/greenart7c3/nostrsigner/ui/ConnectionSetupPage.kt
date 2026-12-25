@@ -43,6 +43,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.greenart7c3.nostrsigner.SavedAccounts
+import com.greenart7c3.nostrsigner.common.SIGN_POLICY_MANUAL
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.builtin_tor_active
 import com.greenart7c3.nostrsigner.commonsui.builtin_tor_description
@@ -61,6 +62,7 @@ import com.greenart7c3.nostrsigner.commonsui.use_builtin_tor
 import com.greenart7c3.nostrsigner.commonsui.use_orbot
 import com.greenart7c3.nostrsigner.models.TorMode
 import com.greenart7c3.nostrsigner.ui.components.AmberButton
+import com.greenart7c3.nostrsigner.ui.components.BasicPermissionsDisclosure
 import com.greenart7c3.nostrsigner.ui.components.MarkdownText
 import com.greenart7c3.nostrsigner.ui.components.TitleExplainer
 import org.jetbrains.compose.resources.stringResource
@@ -79,7 +81,7 @@ fun ConnectionSetupPage(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var signPolicy by remember { mutableIntStateOf(0) }
+    var signPolicy by remember { mutableIntStateOf(SIGN_POLICY_MANUAL) }
     var torMode by remember { mutableStateOf(TorMode.DISABLED) }
     var proxyPort by remember { mutableStateOf(TextFieldValue(DEFAULT_PROXY_PORT.toString())) }
     val scrollState = rememberScrollState()
@@ -138,6 +140,11 @@ private fun SignPolicyOptions(selected: Int, onSelect: (Int) -> Unit, modifier: 
                     Text(text = option.title, modifier = Modifier.padding(start = 16.dp), style = MaterialTheme.typography.titleLarge)
                     option.explainer?.let { Text(text = it, modifier = Modifier.padding(start = 16.dp)) }
                 }
+            }
+            if (index == 0 && selected == 0) {
+                BasicPermissionsDisclosure(
+                    modifier = Modifier.padding(top = 6.dp, bottom = 8.dp),
+                )
             }
         }
     }

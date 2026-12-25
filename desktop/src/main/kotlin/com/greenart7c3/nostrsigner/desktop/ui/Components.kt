@@ -2,6 +2,8 @@ package com.greenart7c3.nostrsigner.desktop.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -26,6 +29,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedSecureTextField
@@ -48,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -67,10 +72,14 @@ import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
+import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
+import com.greenart7c3.nostrsigner.commonsui.basicPermissions
+import com.greenart7c3.nostrsigner.commonsui.basic_permissions_included
 import com.greenart7c3.nostrsigner.commonsui.d_qr_code
 import com.greenart7c3.nostrsigner.commonsui.d_remember_prefix
 import com.greenart7c3.nostrsigner.commonsui.delete_after
+import com.greenart7c3.nostrsigner.commonsui.localizedBasicGrantLabel
 import com.greenart7c3.nostrsigner.commonsui.sign_policy_basic
 import com.greenart7c3.nostrsigner.commonsui.sign_policy_basic_explainer
 import com.greenart7c3.nostrsigner.commonsui.sign_policy_fully
@@ -301,6 +310,55 @@ fun SignPolicySelector(
                     Text(stringResource(titleKey), style = MaterialTheme.typography.bodyMedium)
                     Text(
                         stringResource(explainerKey),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (value == 0 && selected == 0) {
+                BasicPermissionsDisclosure(Modifier.padding(start = 32.dp, top = 4.dp, bottom = 8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun BasicPermissionsDisclosure(modifier: Modifier = Modifier) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(Res.string.basic_permissions_included, basicPermissions.size),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Icon(
+                imageVector = if (expanded) AmberIcons.Outlined.ExpandLess else AmberIcons.Outlined.ExpandMore,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        if (expanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                basicPermissions.forEach { permission ->
+                    Text(
+                        "• ${permission.localizedBasicGrantLabel()}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

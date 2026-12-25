@@ -1,5 +1,6 @@
 package com.greenart7c3.nostrsigner.desktop
 
+import com.greenart7c3.nostrsigner.commonsui.BasicGrantLabelStyle
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.account_backup_tips_md
@@ -60,6 +61,9 @@ import com.greenart7c3.nostrsigner.commonsui.backup_select_none
 import com.greenart7c3.nostrsigner.commonsui.backup_sensitive_permissions_warning
 import com.greenart7c3.nostrsigner.commonsui.backup_skipped_incompatible_apps
 import com.greenart7c3.nostrsigner.commonsui.backup_windows_hello_prompt_export
+import com.greenart7c3.nostrsigner.commonsui.basicGrantLabelStyle
+import com.greenart7c3.nostrsigner.commonsui.basicPermissions
+import com.greenart7c3.nostrsigner.commonsui.basic_permissions_included
 import com.greenart7c3.nostrsigner.commonsui.choose_backup_file
 import com.greenart7c3.nostrsigner.commonsui.crash_report_send_prompt
 import com.greenart7c3.nostrsigner.commonsui.d_approve
@@ -104,6 +108,7 @@ import com.greenart7c3.nostrsigner.commonsui.event_kind_30443
 import com.greenart7c3.nostrsigner.commonsui.event_kind_5000_5999
 import com.greenart7c3.nostrsigner.commonsui.export_encrypted_backup
 import com.greenart7c3.nostrsigner.commonsui.export_failed
+import com.greenart7c3.nostrsigner.commonsui.for_all_relays
 import com.greenart7c3.nostrsigner.commonsui.formatAutoSignSummary
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.commonsui.invalid_request
@@ -122,6 +127,7 @@ import com.greenart7c3.nostrsigner.commonsui.notify_on_auto_sign_description
 import com.greenart7c3.nostrsigner.commonsui.open_notification_settings
 import com.greenart7c3.nostrsigner.commonsui.read_your_public_key
 import com.greenart7c3.nostrsigner.commonsui.restore_from_backup
+import com.greenart7c3.nostrsigner.commonsui.sign
 import com.greenart7c3.nostrsigner.commonsui.switch_relays
 import com.greenart7c3.nostrsigner.commonsui.tor_connecting
 import com.greenart7c3.nostrsigner.commonsui.tor_starting
@@ -456,6 +462,33 @@ class StringsTest {
             assertTrue(string(tag, Res.string.backup_skipped_incompatible_apps, 3).contains("3"))
             assertTrue(string(tag, Res.string.backup_restore_summary, 1, 2, 5).contains("5"))
             assertTrue(string(tag, Res.string.backup_export_saved, 2).contains("2"))
+        }
+    }
+
+    @Test
+    fun basicPermissionsIncludedAndLabelsResolveInEveryLanguage() {
+        val english = string("en", Res.string.basic_permissions_included, basicPermissions.size)
+        assertEquals("Included permissions (${basicPermissions.size})", english)
+        Strings.supportedLanguages.forEach { (tag, _) ->
+            val value = string(tag, Res.string.basic_permissions_included, basicPermissions.size)
+            assertTrue("basic_permissions_included missing count for $tag", value.contains(basicPermissions.size.toString()))
+            if (!mayOnlyOverrideEnglishSpellings(tag)) {
+                assertNotEquals("basic_permissions_included not translated for $tag", english, value)
+            }
+        }
+        inLanguage("en") {
+            val kind1 = Permission("sign_event", 1)
+            val relayAuth = Permission("sign_event", 22242)
+            val decrypt = Permission("decrypt_clear_text", null)
+            assertEquals(BasicGrantLabelStyle.SIGN_EVENT, kind1.basicGrantLabelStyle())
+            assertEquals("Sign Short text note", getStringBlocking(Res.string.sign, kind1.localizedBlocking()))
+            assertEquals(BasicGrantLabelStyle.SIGN_EVENT_ALL_RELAYS, relayAuth.basicGrantLabelStyle())
+            assertEquals(
+                "Sign Client authentication (All relays)",
+                "${getStringBlocking(Res.string.sign, relayAuth.localizedBlocking())} (${getStringBlocking(Res.string.for_all_relays)})",
+            )
+            assertEquals(BasicGrantLabelStyle.DIRECT, decrypt.basicGrantLabelStyle())
+            assertEquals("Decrypt text messages", decrypt.localizedBlocking())
         }
     }
 }

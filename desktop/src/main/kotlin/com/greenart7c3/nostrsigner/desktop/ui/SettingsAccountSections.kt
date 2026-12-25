@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -105,21 +106,29 @@ internal fun ColumnScope.AccountSection(
 
 @Composable
 internal fun SignPolicySection(account: DesktopAccount) {
+    var selectedPolicy by remember(account.npub, account.signPolicy) { mutableIntStateOf(account.signPolicy) }
     val policies = listOf(
         0 to stringResource(Res.string.d_policy_basic),
         1 to stringResource(Res.string.d_policy_approve),
         2 to stringResource(Res.string.d_policy_sign_all),
     )
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        policies.forEach { (value, label) ->
-            FilterChip(
-                selected = account.signPolicy == value,
-                onClick = {
-                    account.signPolicy = value
-                    Session.saveMeta(account)
-                },
-                label = { Text(label) },
-            )
+    Column {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            policies.forEach { (value, label) ->
+                FilterChip(
+                    selected = selectedPolicy == value,
+                    onClick = {
+                        selectedPolicy = value
+                        account.signPolicy = value
+                        Session.saveMeta(account)
+                    },
+                    label = { Text(label) },
+                )
+            }
+        }
+        if (selectedPolicy == 0) {
+            Spacer(Modifier.height(8.dp))
+            BasicPermissionsDisclosure()
         }
     }
 }

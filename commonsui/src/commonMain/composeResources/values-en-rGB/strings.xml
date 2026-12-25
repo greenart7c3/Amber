@@ -127,4 +127,5 @@
     <string name="backup_restoring">Restoring…</string>
     <string name="backup_checking_relays">Checking relays for application backup…</string>
     <string name="pin_locked_try_again">Too many failed attempts. Try again in %1$s.</string>
+    <string name="basic_permissions_included">Included permissions (%1$d)</string>
 </resources>

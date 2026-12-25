@@ -494,6 +494,7 @@
     <string name="next">下一步</string>
     <string name="sign_policy_basic">自动批复基础请求</string>
     <string name="sign_policy_basic_explainer">推荐用于大多数人。这将最大限度地减少在使用 Nostr 应用过程中的中断次数。</string>
+    <string name="basic_permissions_included">包含的权限 (%1$d)</string>
     <string name="sign_policy_manual">手动批复每个应用</string>
     <string name="sign_policy_manual_explainer">推荐用于想要掌控每个应用的隐私优先人士。该选项将会要求手动调整新应用的每一个权限偏好。</string>
     <string name="sign_policy_explainer">自动批复或手动审查每一个应用？</string>

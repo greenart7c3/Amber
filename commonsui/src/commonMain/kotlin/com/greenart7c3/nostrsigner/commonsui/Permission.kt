@@ -38,6 +38,27 @@ fun Permission.localized(shouldTranslateConnect: Boolean = false): String = desc
 
 fun Permission.localizedBlocking(shouldTranslateConnect: Boolean = false): String = description(shouldTranslateConnect).localizedBlocking()
 
+private const val RELAY_AUTH_EVENT_KIND = 22242
+
+enum class BasicGrantLabelStyle {
+    SIGN_EVENT,
+    SIGN_EVENT_ALL_RELAYS,
+    DIRECT,
+}
+
+fun Permission.basicGrantLabelStyle(): BasicGrantLabelStyle = when {
+    type.equals("sign_event", ignoreCase = true) && kind == RELAY_AUTH_EVENT_KIND -> BasicGrantLabelStyle.SIGN_EVENT_ALL_RELAYS
+    type.equals("sign_event", ignoreCase = true) -> BasicGrantLabelStyle.SIGN_EVENT
+    else -> BasicGrantLabelStyle.DIRECT
+}
+
+@Composable
+fun Permission.localizedBasicGrantLabel(): String = when (basicGrantLabelStyle()) {
+    BasicGrantLabelStyle.SIGN_EVENT_ALL_RELAYS -> "${stringResource(Res.string.sign, localized())} (${stringResource(Res.string.for_all_relays)})"
+    BasicGrantLabelStyle.SIGN_EVENT -> stringResource(Res.string.sign, localized())
+    BasicGrantLabelStyle.DIRECT -> localized()
+}
+
 @Immutable
 data class Permission(
     val type: String,

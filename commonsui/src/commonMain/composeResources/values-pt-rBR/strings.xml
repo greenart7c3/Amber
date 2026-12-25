@@ -476,6 +476,7 @@ Se você perder sua senha, não será possível recuperar sua chave.</string>
     <string name="next">Próximo</string>
     <string name="sign_policy_basic">Aprovar ações básicas</string>
     <string name="sign_policy_basic_explainer">Recomendado para a maioria das pessoas. Isso minimizará o número de interrupções durante o uso do seu aplicativo.</string>
+    <string name="basic_permissions_included">Permissões incluídas (%1$d)</string>
     <string name="sign_policy_manual">Aprovar manualmente cada app</string>
     <string name="sign_policy_manual_explainer">Recomendado para pessoas preocupadas com privacidade que gostariam de ter controle sobre cada aplicativo. Escolher isso fará com que você defina uma preferência sempre que testar um novo aplicativo.</string>
     <string name="sign_policy_explainer">Devo aprovar eventos de nostr automaticamente ou você gostaria de revisá-los para cada aplicativo?</string>

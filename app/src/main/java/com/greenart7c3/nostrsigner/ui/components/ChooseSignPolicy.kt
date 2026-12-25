@@ -2,6 +2,7 @@ package com.greenart7c3.nostrsigner.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,13 +17,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
+import com.greenart7c3.nostrsigner.commonsui.basicPermissions
+import com.greenart7c3.nostrsigner.commonsui.basic_permissions_included
+import com.greenart7c3.nostrsigner.commonsui.localizedBasicGrantLabel
 import com.greenart7c3.nostrsigner.commonsui.sign_policy_basic
 import com.greenart7c3.nostrsigner.commonsui.sign_policy_basic_explainer
 import com.greenart7c3.nostrsigner.commonsui.sign_policy_fully
@@ -60,6 +69,63 @@ fun ChooseSignPolicy(
                 selected = selectedOption == index,
                 onSelect = { onSelect(index) },
             )
+            if (index == 0 && selectedOption == 0) {
+                BasicPermissionsDisclosure(
+                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun BasicPermissionsDisclosure(
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+                shape = RoundedCornerShape(8.dp),
+            ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(Res.string.basic_permissions_included, basicPermissions.size),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+            )
+            Icon(
+                imageVector = if (expanded) AmberIcons.Outlined.ExpandLess else AmberIcons.Outlined.ExpandMore,
+                contentDescription = null,
+            )
+        }
+        if (expanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                basicPermissions.forEach { permission ->
+                    Text(
+                        text = "• ${permission.localizedBasicGrantLabel()}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }

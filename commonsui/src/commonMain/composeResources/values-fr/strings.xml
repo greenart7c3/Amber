@@ -476,6 +476,7 @@ Si vous perdez votre mot de passe, vous ne pourrez pas récupérer votre clé.</
     <string name="next">Suivant</string>
     <string name="sign_policy_basic">Approuver les actions de base</string>
     <string name="sign_policy_basic_explainer">Recommandé pour la plupart des personnes. Cela minimisera le nombre d'interruptions pendant l'utilisation de l'application.</string>
+    <string name="basic_permissions_included">Permissions incluses (%1$d)</string>
     <string name="sign_policy_manual">Approuver manuellement chaque application</string>
     <string name="sign_policy_manual_explainer">Recommandé pour les personnes soucieuses de la vie privée qui souhaitent contrôler chaque application. Choisir ceci vous demandera de définir une préférence chaque fois que vous essayerez une nouvelle application.</string>
     <string name="sign_policy_explainer">Devrais-je approuver automatiquement les événements nostr ou souhaitez-vous les examiner pour chaque application ?</string>

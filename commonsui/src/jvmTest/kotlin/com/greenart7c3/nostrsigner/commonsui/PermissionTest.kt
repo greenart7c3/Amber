@@ -111,4 +111,20 @@ class PermissionTest {
     fun `shows an unknown permission type as is`() {
         assertEquals(PermissionText.Literal("frobnicate"), Permission("frobnicate", null).description())
     }
+
+    @Test
+    fun `basicGrantLabelStyle distinguishes sign_event, relay auth, and direct permissions`() {
+        assertEquals(BasicGrantLabelStyle.SIGN_EVENT, Permission("sign_event", 1).basicGrantLabelStyle())
+        assertEquals(BasicGrantLabelStyle.SIGN_EVENT, Permission("SIGN_EVENT", 5).basicGrantLabelStyle())
+        assertEquals(BasicGrantLabelStyle.SIGN_EVENT_ALL_RELAYS, Permission("sign_event", 22242).basicGrantLabelStyle())
+        assertEquals(BasicGrantLabelStyle.DIRECT, Permission("decrypt_clear_text", null).basicGrantLabelStyle())
+        assertEquals(BasicGrantLabelStyle.DIRECT, Permission("get_public_key", null).basicGrantLabelStyle())
+    }
+
+    @Test
+    fun `basicPermissions contains no duplicate type and kind pairs`() {
+        val pairs = basicPermissions.map { it.type.lowercase() to it.kind }
+        assertEquals(pairs.size, pairs.distinct().size)
+        assertTrue(basicPermissions.isNotEmpty())
+    }
 }

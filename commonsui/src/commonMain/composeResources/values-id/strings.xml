@@ -476,6 +476,7 @@ Jika Anda lupa kata sandi, Anda tidak akan dapat memulihkan kunci Anda.</string>
     <string name="next">Berikutnya</string>
     <string name="sign_policy_basic">Setujui tindakan dasar</string>
     <string name="sign_policy_basic_explainer">Setujui otomatis permintaan yang paling umum.</string>
+    <string name="basic_permissions_included">Izin yang disertakan (%1$d)</string>
     <string name="sign_policy_manual">Setujui setiap aplikasi secara manual</string>
     <string name="sign_policy_manual_explainer">Direkomendasikan bagi orang yang mengutamakan privasi dan ingin mengontrol setiap aplikasi. Memilih ini akan meminta Anda menetapkan preferensi setiap kali mencoba aplikasi baru.</string>
     <string name="sign_policy_explainer">Haruskah saya menyetujui event nostr secara otomatis atau Anda ingin meninjaunya untuk setiap aplikasi?</string>

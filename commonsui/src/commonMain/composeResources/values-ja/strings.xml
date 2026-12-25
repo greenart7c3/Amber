@@ -500,6 +500,7 @@
     <string name="next">次へ</string>
     <string name="sign_policy_basic">基本的な操作を自動承認</string>
     <string name="sign_policy_basic_explainer">最も一般的なリクエストを自動承認します。</string>
+    <string name="basic_permissions_included">含まれる権限 (%1$d)</string>
     <string name="sign_policy_manual">アプリごとに手動で承認</string>
     <string name="sign_policy_manual_explainer">各アプリを細かく管理したいプライバシー重視の方にお勧めです。これを選ぶと、新しいアプリを使うたびに設定を求めるプロンプトが表示されます。</string>
     <string name="sign_policy_explainer">Nostr イベントを自動承認しますか、それともアプリごとに確認しますか？</string>

@@ -476,6 +476,7 @@ Si pierdes tu contraseña, no podrás recuperar tu clave.</string>
     <string name="next">Siguiente</string>
     <string name="sign_policy_basic">Aprobar acciones básicas</string>
     <string name="sign_policy_basic_explainer">Recommended for most people. This will minimize the number of interruptions during your app usage.</string>
+    <string name="basic_permissions_included">Permisos incluidos (%1$d)</string>
     <string name="sign_policy_manual">Aprobar cada aplicación manualmente</string>
     <string name="sign_policy_manual_explainer">Recomendado para personas que valoran su privacidad y desean controlar cada aplicación. Si eliges esta opción, se te pedirá establecer una preferencia cada vez que pruebes una nueva aplicación.</string>
     <string name="sign_policy_explainer">¿Debería aprobar los eventos de Nostr automáticamente o prefieres revisarlos para cada aplicación?</string>

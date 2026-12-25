@@ -500,6 +500,7 @@ Nếu bạn quên mật khẩu, bạn sẽ không thể khôi phục khóa của
     <string name="next">Tiếp theo</string>
     <string name="sign_policy_basic">Phê duyệt các hành động cơ bản</string>
     <string name="sign_policy_basic_explainer">Tự động phê duyệt hầu hết các yêu cầu phổ biến.</string>
+    <string name="basic_permissions_included">Các quyền được bao gồm (%1$d)</string>
     <string name="sign_policy_manual">Phê duyệt thủ công từng ứng dụng</string>
     <string name="sign_policy_manual_explainer">Được khuyến nghị cho người quan tâm đến quyền riêng tư, muốn kiểm soát từng ứng dụng. Chọn tùy chọn này sẽ yêu cầu bạn đặt tùy chọn mỗi khi thử ứng dụng mới.</string>
     <string name="sign_policy_explainer">Tôi có nên tự động phê duyệt các sự kiện Nostr hay bạn muốn xem xét chúng cho từng ứng dụng?</string>

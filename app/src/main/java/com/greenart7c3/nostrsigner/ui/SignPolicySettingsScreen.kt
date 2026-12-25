@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -32,6 +34,7 @@ import com.greenart7c3.nostrsigner.commonsui.sign_policy_manual
 import com.greenart7c3.nostrsigner.commonsui.sign_policy_manual_explainer
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.ui.components.AmberButton
+import com.greenart7c3.nostrsigner.ui.components.BasicPermissionsDisclosure
 import com.greenart7c3.nostrsigner.ui.components.TitleExplainer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -55,17 +58,30 @@ fun SignPolicySettingsScreen(
     )
     var selectedOption by remember { mutableIntStateOf(account.signPolicy) }
     val scope = rememberCoroutineScope()
+    val scrollState = rememberScrollState()
 
     Column(
         modifier = modifier
             .fillMaxSize(),
     ) {
-        radioOptions.forEachIndexed { index, option ->
-            SignPolicyOptionRow(
-                option = option,
-                selected = selectedOption == index,
-                onSelect = { selectedOption = index },
-            )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScrollbar(scrollState)
+                .verticalScroll(scrollState),
+        ) {
+            radioOptions.forEachIndexed { index, option ->
+                SignPolicyOptionRow(
+                    option = option,
+                    selected = selectedOption == index,
+                    onSelect = { selectedOption = index },
+                )
+                if (index == 0 && selectedOption == 0) {
+                    BasicPermissionsDisclosure(
+                        modifier = Modifier.padding(top = 6.dp, bottom = 8.dp),
+                    )
+                }
+            }
         }
 
         AmberButton(

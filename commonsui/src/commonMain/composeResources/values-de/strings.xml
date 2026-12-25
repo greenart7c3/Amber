@@ -476,6 +476,7 @@ Wenn du dein Passwort verlierst, wirst du deinen Schlüssel nicht wiederherstell
     <string name="next">Weiter</string>
     <string name="sign_policy_basic">Basis-Aktionen genehmigen</string>
     <string name="sign_policy_basic_explainer">Empfohlen für die meisten Leute. Dadurch wird die Anzahl der Unterbrechungen während der Nutzung deiner App minimiert.</string>
+    <string name="basic_permissions_included">Enthaltene Berechtigungen (%1$d)</string>
     <string name="sign_policy_manual">Jede App manuell genehmigen</string>
     <string name="sign_policy_manual_explainer">Empfohlen für auf Privatsphäre bedachte Personen, die die Kontrolle über jede App haben möchten. Wenn du diese Option wählst, wirst du jedes Mal, wenn du eine neue App ausprobierst, aufgefordert, eine Einstellung festzulegen.</string>
     <string name="sign_policy_explainer">Soll ich Nostr-Events automatisch genehmigen oder möchtest du sie für jede App überprüfen?</string>

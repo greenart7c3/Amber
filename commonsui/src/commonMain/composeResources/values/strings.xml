@@ -496,6 +496,7 @@ If you lose your password, you will not be able to recover your key.</string>
     <string name="next">Next</string>
     <string name="sign_policy_basic">Approve basic actions</string>
     <string name="sign_policy_basic_explainer">Auto-approve most common requests.</string>
+    <string name="basic_permissions_included">Included permissions (%1$d)</string>
     <string name="sign_policy_manual">Manually approve each app</string>
     <string name="sign_policy_manual_explainer">Recommended for privacy-minded people who would like control over each app. Choosing this will prompt you set a preference every time you try a new app.</string>
     <string name="sign_policy_explainer">Should I approve nostr events automatically or would you like to review them for each app?</string>

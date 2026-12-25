@@ -476,6 +476,7 @@ Hesabınız gizli bir anahtarla güvence altına alınmıştır. Bu anahtar **ns
     <string name="next">İleri</string>
     <string name="sign_policy_basic">Temel eylemleri onayla</string>
     <string name="sign_policy_basic_explainer">En yaygın istekleri otomatik olarak onaylar.</string>
+    <string name="basic_permissions_included">Dahil edilen izinler (%1$d)</string>
     <string name="sign_policy_manual">Her uygulamayı manuel olarak onayla</string>
     <string name="sign_policy_manual_explainer">Her uygulama üzerinde kontrol sahibi olmak isteyen, gizliliğe önem veren kişiler için önerilir. Bunu seçmek, yeni bir uygulamayı her denediğinizde bir tercih belirlemenizi isteyecektir.</string>
     <string name="sign_policy_explainer">Nostr etkinliklerini otomatik olarak mı onaylamalıyım, yoksa her uygulama için onları gözden geçirmek mi istersiniz?</string>

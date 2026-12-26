@@ -119,26 +119,32 @@ fun App(modifier: Modifier = Modifier) {
     val acc = account
     val lockStatus by PassphraseLock.state.collectAsState()
     val accountLoaded by Session.ready.collectAsState()
-    MeasuredLayout(modifier.fillMaxSize()) {
-        when {
-            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
+    ) {
+        MeasuredLayout(Modifier.fillMaxSize()) {
+            when {
+                loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+
+                lockStatus == PassphraseLock.Status.LOCKED -> UnlockScreen()
+
+                lockStatus == PassphraseLock.Status.DISABLED -> PassphraseSetupScreen()
+
+                !accountLoaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+
+                acc == null || addingAccount -> LoginScreen(
+                    hasAccounts = acc != null,
+                    snackbarHostState = snackbarHostState,
+                )
+
+                else -> SignedInApp(acc, snackbarHostState, currentRoute, selectedApplication, pending.size)
             }
-
-            lockStatus == PassphraseLock.Status.LOCKED -> UnlockScreen()
-
-            lockStatus == PassphraseLock.Status.DISABLED -> PassphraseSetupScreen()
-
-            !accountLoaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-
-            acc == null || addingAccount -> LoginScreen(
-                hasAccounts = acc != null,
-                snackbarHostState = snackbarHostState,
-            )
-
-            else -> SignedInApp(acc, snackbarHostState, currentRoute, selectedApplication, pending.size)
         }
     }
 }

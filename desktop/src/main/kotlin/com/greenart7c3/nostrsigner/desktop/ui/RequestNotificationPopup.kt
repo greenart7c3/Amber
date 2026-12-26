@@ -12,7 +12,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -107,7 +106,7 @@ fun RequestNotificationPopup(
     }
 
     val content: @Composable (Dp) -> Unit = { margin ->
-        val dark = isSystemInDarkTheme()
+        val dark = isDesktopDarkTheme()
         val appear = remember { MutableTransitionState(false).apply { targetState = true } }
         Box(modifier.fillMaxSize().padding(margin)) {
             AnimatedVisibility(

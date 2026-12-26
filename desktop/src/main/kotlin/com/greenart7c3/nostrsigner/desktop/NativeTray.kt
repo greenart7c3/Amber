@@ -3,6 +3,7 @@ package com.greenart7c3.nostrsigner.desktop
 import com.greenart7c3.nostrsigner.desktop.core.AmberLogger
 import com.greenart7c3.nostrsigner.desktop.core.AppDirs
 import com.greenart7c3.nostrsigner.desktop.core.BuildVariant
+import com.greenart7c3.nostrsigner.desktop.core.TrayIcon
 import dorkbox.systemTray.MenuItem
 import dorkbox.systemTray.Separator
 import dorkbox.systemTray.SystemTray
@@ -14,12 +15,49 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
+internal class TrayIconUpdater(
+    private val applyImage: (() -> java.io.InputStream?) -> Boolean,
+    initialAppliedIcon: TrayIcon? = null,
+) {
+    private val lock = Any()
+
+    @Volatile
+    private var closed = false
+
+    @Volatile
+    var appliedIcon: TrayIcon? = initialAppliedIcon
+        private set
+
+    fun apply(icon: TrayIcon, iconStream: () -> java.io.InputStream?): Boolean = synchronized(lock) {
+        if (closed) return false
+        val updated = runCatching {
+            applyImage(iconStream)
+        }.onFailure {
+            AmberLogger.d("NativeTray", "setIcon failed: ${it.message}")
+        }.getOrDefault(false)
+        if (updated) appliedIcon = icon
+        updated
+    }
+
+    fun close(onShutdown: () -> Unit = {}, onCleanup: () -> Unit = {}) {
+        closed = true
+        onShutdown()
+        synchronized(lock) {
+            onCleanup()
+        }
+    }
+}
+
 class NativeTray private constructor(
     private val tray: SystemTray,
     private val openItem: MenuItem,
     private val lockItem: MenuItem,
-    private val iconCacheDir: File,
+    private val iconCacheDir: File?,
+    private val iconUpdater: TrayIconUpdater,
 ) {
+    val appliedIcon: TrayIcon?
+        get() = iconUpdater.appliedIcon
+
     fun update(tooltip: String, openLabel: String, lockLabel: String, showLock: Boolean) {
         runCatching {
             tray.setTooltip(tooltip)
@@ -29,16 +67,21 @@ class NativeTray private constructor(
         }.onFailure { AmberLogger.d("NativeTray", "update failed: ${it.message}") }
     }
 
-    fun setIcon(iconStream: () -> java.io.InputStream?): Boolean = runCatching {
-        applyTrayImage(tray, iconStream, iconCacheDir)
-    }.onFailure { AmberLogger.d("NativeTray", "setIcon failed: ${it.message}") }.getOrDefault(false)
+    fun setIcon(
+        icon: TrayIcon,
+        iconStream: () -> java.io.InputStream? = { NativeTray::class.java.getResourceAsStream(icon.resourcePath) },
+    ): Boolean = iconUpdater.apply(icon, iconStream)
 
     fun shutdown() {
-        runCatching { tray.shutdown() }
-        runCatching { iconCacheDir.deleteRecursively() }
+        iconUpdater.close(
+            onShutdown = { runCatching { tray.shutdown() } },
+            onCleanup = { runCatching { iconCacheDir?.deleteRecursively() } },
+        )
     }
 
     companion object {
+        private val stageLock = Any()
+
         private fun isWayland(): Boolean = !System.getenv("WAYLAND_DISPLAY").isNullOrBlank() ||
             System.getenv("XDG_SESSION_TYPE").equals("wayland", ignoreCase = true)
 
@@ -64,7 +107,12 @@ class NativeTray private constructor(
 
         internal fun newShimDir(): File = newOwnerTempDir("amber-appindicator-shim")
 
-        private fun newIconCacheDir(): File = newOwnerTempDir("amber-tray-icons", preferRuntimeDir = true)
+        internal fun newIconCacheDir(): File = newOwnerTempDir("amber-tray-icons", preferRuntimeDir = true)
+
+        internal fun iconCacheDirFor(
+            trayType: SystemTray.TrayType,
+            createDir: () -> File = ::newIconCacheDir,
+        ): File? = if (trayType == SystemTray.TrayType.AppIndicator) createDir() else null
 
         private fun newOwnerTempDir(prefix: String, preferRuntimeDir: Boolean = false): File {
             val runtimeDir = if (preferRuntimeDir) {
@@ -85,13 +133,15 @@ class NativeTray private constructor(
         }
 
         internal fun stageIconFile(dir: File, bytes: ByteArray): File {
-            dir.mkdirs()
             val hash = MessageDigest.getInstance("SHA-256")
                 .digest(bytes)
-                .joinToString("") { "%02x".format(it) }
+                .toHexString()
             val file = File(dir, "$hash.png")
-            if (!file.isFile) {
-                AppDirs.writeAtomically(file, bytes)
+            synchronized(stageLock) {
+                dir.mkdirs()
+                if (!file.isFile) {
+                    AppDirs.writeAtomically(file, bytes)
+                }
             }
             return file
         }
@@ -99,12 +149,13 @@ class NativeTray private constructor(
         private fun applyTrayImage(
             tray: SystemTray,
             iconStream: () -> java.io.InputStream?,
-            iconCacheDir: File,
+            iconCacheDir: File?,
         ): Boolean {
             if (tray.type == SystemTray.TrayType.AppIndicator) {
+                val cacheDir = iconCacheDir ?: return false
                 val bytes = iconStream()?.use { it.readBytes() } ?: return false
                 SystemTray.AUTO_SIZE = false
-                tray.setImage(stageIconFile(iconCacheDir, bytes))
+                tray.setImage(stageIconFile(cacheDir, bytes))
                 return true
             }
             return iconStream()?.use { tray.setImage(it) } != null
@@ -186,7 +237,8 @@ class NativeTray private constructor(
 
         fun createBounded(
             timeoutMs: Long = 5_000,
-            iconStream: () -> java.io.InputStream?,
+            icon: () -> TrayIcon = { TrayIcon.DEFAULT },
+            iconStream: (TrayIcon) -> java.io.InputStream? = { NativeTray::class.java.getResourceAsStream(it.resourcePath) },
             tooltip: String,
             openLabel: String,
             lockLabel: String,
@@ -196,7 +248,7 @@ class NativeTray private constructor(
             onQuit: () -> Unit,
             onLateTray: ((NativeTray) -> Unit)? = null,
         ): NativeTray? {
-            val build = { create(iconStream, tooltip, openLabel, lockLabel, quitLabel, onToggle, onLock, onQuit) }
+            val build = { create(icon, iconStream, tooltip, openLabel, lockLabel, quitLabel, onToggle, onLock, onQuit) }
             val trayTypeForcedForDebugging = System.getenv("AMBER_TRAY_TYPE") != null
             if (trayTypeForcedForDebugging || sniHostRegistered()) return runBounded(timeoutMs, build)
             if (onLateTray == null) {
@@ -237,16 +289,7 @@ class NativeTray private constructor(
             }
         }
 
-        fun create(
-            iconStream: () -> java.io.InputStream?,
-            tooltip: String,
-            openLabel: String,
-            lockLabel: String,
-            quitLabel: String,
-            onToggle: () -> Unit,
-            onLock: () -> Unit,
-            onQuit: () -> Unit,
-        ): NativeTray? {
+        private fun obtainSystemTray(): Pair<SystemTray, SystemTray.TrayType>? {
             loadDorkboxWithSessionTempDir()
             val type = chosenTrayType()
             runCatching {
@@ -272,10 +315,25 @@ class NativeTray private constructor(
                 )
                 return null
             }
+            return tray to type
+        }
 
-            val iconCacheDir = newIconCacheDir()
+        fun create(
+            icon: () -> TrayIcon = { TrayIcon.DEFAULT },
+            iconStream: (TrayIcon) -> java.io.InputStream? = { NativeTray::class.java.getResourceAsStream(it.resourcePath) },
+            tooltip: String,
+            openLabel: String,
+            lockLabel: String,
+            quitLabel: String,
+            onToggle: () -> Unit,
+            onLock: () -> Unit,
+            onQuit: () -> Unit,
+        ): NativeTray? {
+            val (tray, type) = obtainSystemTray() ?: return null
+            val iconCacheDir = iconCacheDirFor(tray.type)
             return try {
-                applyTrayImage(tray, iconStream, iconCacheDir)
+                val initialIcon = icon()
+                val applied = applyTrayImage(tray, { iconStream(initialIcon) }, iconCacheDir)
                 tray.setTooltip(tooltip)
                 val menu = tray.menu
                 val openItem = MenuItem(openLabel) { onToggle() }
@@ -286,11 +344,15 @@ class NativeTray private constructor(
                 menu.add(Separator())
                 menu.add(quitItem)
                 AmberLogger.i("NativeTray", "tray ready (backend=$type)")
-                NativeTray(tray, openItem, lockItem, iconCacheDir)
+                val iconUpdater = TrayIconUpdater(
+                    applyImage = { stream -> applyTrayImage(tray, stream, iconCacheDir) },
+                    initialAppliedIcon = if (applied) initialIcon else null,
+                )
+                NativeTray(tray, openItem, lockItem, iconCacheDir, iconUpdater)
             } catch (t: Throwable) {
                 AmberLogger.e("NativeTray", "Failed to build the tray", t as? Exception)
                 runCatching { tray.shutdown() }
-                runCatching { iconCacheDir.deleteRecursively() }
+                runCatching { iconCacheDir?.deleteRecursively() }
                 null
             }
         }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -91,7 +92,7 @@ private fun TrayIconPreview(trayIcon: TrayIcon) {
         Image(
             painter = trayIconPainter(trayIcon),
             contentDescription = null,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -103,6 +104,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -200,7 +203,6 @@ private object DesktopTray {
     val restoreRequest = MutableStateFlow(0L)
 
     val instance = MutableStateFlow<NativeTray?>(null)
-    val appliedIcon = AtomicReference<TrayIcon?>(null)
 
     fun showWindow() {
         windowVisible.value = true
@@ -285,11 +287,7 @@ private fun startLinuxNativeTray() {
     // Dorkbox must load GTK before Compose/AWT initializes it, or AppIndicator fails on Linux.
     if (System.getenv("AMBER_DISABLE_TRAY") != null) return
     NativeTray.createBounded(
-        iconStream = {
-            val icon = SettingsStore.settings.value.trayIcon
-            DesktopTray.appliedIcon.set(icon)
-            NativeTray::class.java.getResourceAsStream(icon.resourcePath)
-        },
+        icon = { SettingsStore.settings.value.trayIcon },
         tooltip = getStringBlocking(if (PassphraseLock.isLocked()) Res.string.d_tray_locked else Res.string.d_tray_tooltip),
         openLabel = getStringBlocking(Res.string.d_tray_open),
         lockLabel = getStringBlocking(Res.string.d_lock_now),
@@ -539,12 +537,18 @@ private fun NativeTrayIconEffect(
     nativeTray: NativeTray?,
     trayIcon: TrayIcon,
 ) {
-    LaunchedEffect(nativeTray, trayIcon) {
-        if (nativeTray == null || DesktopTray.appliedIcon.get() == trayIcon) return@LaunchedEffect
-        val updated = withContext(Dispatchers.IO) {
-            nativeTray.setIcon { NativeTray::class.java.getResourceAsStream(trayIcon.resourcePath) }
-        }
-        if (updated) DesktopTray.appliedIcon.set(trayIcon)
+    val currentTrayIcon by rememberUpdatedState(trayIcon)
+    LaunchedEffect(nativeTray) {
+        if (nativeTray == null) return@LaunchedEffect
+        snapshotFlow { currentTrayIcon }
+            .distinctUntilChanged()
+            .conflate()
+            .collect { icon ->
+                if (nativeTray.appliedIcon == icon) return@collect
+                withContext(Dispatchers.IO) {
+                    nativeTray.setIcon(icon)
+                }
+            }
     }
 }
 

@@ -1,12 +1,24 @@
 package com.greenart7c3.nostrsigner.desktop
 
 import com.greenart7c3.nostrsigner.desktop.core.TrayIcon
+import dorkbox.systemTray.SystemTray
+import java.io.File
 import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermission
+import java.util.Locale
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import javax.imageio.ImageIO
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -108,5 +120,150 @@ class NativeTrayTest {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun `stageIconFile uses lowercase hex filename independent of default locale and restricts permissions`() {
+        val dir = Files.createTempDirectory("amber-tray-stage-locale-test").toFile()
+        val previousLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"))
+            val bytes = checkNotNull(NativeTray::class.java.getResourceAsStream(TrayIcon.WHITE.resourcePath)).use { it.readAllBytes() }
+            val staged = NativeTray.stageIconFile(dir, bytes)
+            assertTrue(Regex("^[0-9a-f]{64}\\.png$").matches(staged.name))
+            val posixSupported = staged.toPath().fileSystem.supportedFileAttributeViews().contains("posix")
+            if (posixSupported) {
+                val expectedPermissions = setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE)
+                assertEquals(expectedPermissions, Files.getPosixFilePermissions(staged.toPath()))
+            }
+        } finally {
+            Locale.setDefault(previousLocale)
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `stageIconFile handles concurrent writes across identical and cycling icons cleanly`() {
+        val dir = Files.createTempDirectory("amber-tray-stage-concurrent-test").toFile()
+        val executor = Executors.newFixedThreadPool(8)
+        try {
+            val payloads = TrayIcon.entries.associateWith { icon ->
+                checkNotNull(NativeTray::class.java.getResourceAsStream(icon.resourcePath)).use { it.readAllBytes() }
+            }
+            val startGate = CountDownLatch(1)
+            val tasks = (0 until 24).map { index ->
+                val icon = TrayIcon.entries[index % TrayIcon.entries.size]
+                val bytes = payloads.getValue(icon)
+                Callable {
+                    assertTrue(startGate.await(5, TimeUnit.SECONDS))
+                    icon to NativeTray.stageIconFile(dir, bytes)
+                }
+            }
+            val futures = tasks.map { executor.submit(it) }
+            startGate.countDown()
+            val resultsByIcon = futures.map { it.get(10, TimeUnit.SECONDS) }.groupBy({ it.first }, { it.second })
+            for ((icon, files) in resultsByIcon) {
+                val paths = files.map { it.absolutePath }.toSet()
+                assertEquals(1, paths.size)
+                assertArrayEquals(payloads.getValue(icon), files.first().readBytes())
+            }
+        } finally {
+            executor.shutdownNow()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `iconCacheDirFor allocates cache directory only for AppIndicator backend`() {
+        val fakeDir = File("/tmp/amber-fake-cache")
+        var creations = 0
+        val appIndicatorDir = NativeTray.iconCacheDirFor(SystemTray.TrayType.AppIndicator) {
+            creations++
+            fakeDir
+        }
+        assertSame(fakeDir, appIndicatorDir)
+        assertEquals(1, creations)
+
+        val nonAppIndicatorTypes = SystemTray.TrayType.entries.filter { it != SystemTray.TrayType.AppIndicator }
+        assertTrue(nonAppIndicatorTypes.isNotEmpty())
+        for (trayType in nonAppIndicatorTypes) {
+            val result = NativeTray.iconCacheDirFor(trayType) {
+                creations++
+                fakeDir
+            }
+            assertNull("Expected null cache dir for $trayType", result)
+        }
+        assertEquals(1, creations)
+    }
+
+    @Test
+    fun `TrayIconUpdater records appliedIcon only on success and preserves prior icon on failure`() {
+        var result: () -> Boolean = { false }
+        val updater = TrayIconUpdater(applyImage = { result() })
+        assertNull(updater.appliedIcon)
+
+        assertFalse(updater.apply(TrayIcon.WHITE) { null })
+        assertNull(updater.appliedIcon)
+
+        result = { error("boom") }
+        assertFalse(updater.apply(TrayIcon.BLACK) { null })
+        assertNull(updater.appliedIcon)
+
+        result = { true }
+        assertTrue(updater.apply(TrayIcon.WHITE) { null })
+        assertEquals(TrayIcon.WHITE, updater.appliedIcon)
+
+        result = { false }
+        assertFalse(updater.apply(TrayIcon.BLACK) { null })
+        assertEquals(TrayIcon.WHITE, updater.appliedIcon)
+    }
+
+    @Test
+    fun `TrayIconUpdater serializes concurrent icon updates and stops accepting updates after close`() {
+        val active = AtomicInteger(0)
+        val maxConcurrent = AtomicInteger(0)
+        val lastApplied = AtomicReference<TrayIcon?>(null)
+        val updater = TrayIconUpdater(
+            applyImage = { stream ->
+                val now = active.incrementAndGet()
+                maxConcurrent.accumulateAndGet(now, ::maxOf)
+                try {
+                    Thread.sleep(5)
+                    val ordinal = stream()?.use { it.read() } ?: -1
+                    lastApplied.set(TrayIcon.entries[ordinal])
+                    true
+                } finally {
+                    active.decrementAndGet()
+                }
+            },
+        )
+        val executor = Executors.newFixedThreadPool(6)
+        try {
+            val gate = CountDownLatch(1)
+            val futures = (0 until 18).map { index ->
+                val icon = TrayIcon.entries[index % TrayIcon.entries.size]
+                executor.submit(
+                    Callable {
+                        assertTrue(gate.await(5, TimeUnit.SECONDS))
+                        updater.apply(icon) { byteArrayOf(icon.ordinal.toByte()).inputStream() }
+                    },
+                )
+            }
+            gate.countDown()
+            assertTrue(futures.all { it.get(10, TimeUnit.SECONDS) })
+            assertEquals(1, maxConcurrent.get())
+            assertEquals(lastApplied.get(), updater.appliedIcon)
+        } finally {
+            executor.shutdownNow()
+        }
+
+        val events = mutableListOf<String>()
+        updater.close(
+            onShutdown = { events.add("shutdown") },
+            onCleanup = { events.add("cleanup") },
+        )
+        assertEquals(listOf("shutdown", "cleanup"), events)
+        assertFalse(updater.apply(TrayIcon.BLACK) { byteArrayOf(TrayIcon.BLACK.ordinal.toByte()).inputStream() })
+        assertEquals(lastApplied.get(), updater.appliedIcon)
     }
 }

@@ -71,6 +71,7 @@ import com.greenart7c3.nostrsigner.desktop.core.SettingsStore
 import com.greenart7c3.nostrsigner.desktop.core.StartupWindow
 import com.greenart7c3.nostrsigner.desktop.core.Strings
 import com.greenart7c3.nostrsigner.desktop.core.SystemdCredentialUnlock
+import com.greenart7c3.nostrsigner.desktop.core.TrayIcon
 import com.greenart7c3.nostrsigner.desktop.core.UriLaunch
 import com.greenart7c3.nostrsigner.desktop.core.WindowsHello
 import com.greenart7c3.nostrsigner.desktop.core.allowsQuickApprove
@@ -88,6 +89,7 @@ import com.greenart7c3.nostrsigner.desktop.ui.RequestNotificationPopup
 import com.greenart7c3.nostrsigner.desktop.ui.amberIconPainter
 import com.greenart7c3.nostrsigner.desktop.ui.handleShortcut
 import com.greenart7c3.nostrsigner.desktop.ui.initialWindowSize
+import com.greenart7c3.nostrsigner.desktop.ui.trayIconPainter
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import java.awt.Desktop
@@ -198,6 +200,7 @@ private object DesktopTray {
     val restoreRequest = MutableStateFlow(0L)
 
     val instance = MutableStateFlow<NativeTray?>(null)
+    val appliedIcon = AtomicReference<TrayIcon?>(null)
 
     fun showWindow() {
         windowVisible.value = true
@@ -282,7 +285,11 @@ private fun startLinuxNativeTray() {
     // Dorkbox must load GTK before Compose/AWT initializes it, or AppIndicator fails on Linux.
     if (System.getenv("AMBER_DISABLE_TRAY") != null) return
     NativeTray.createBounded(
-        iconStream = { NativeTray::class.java.getResourceAsStream("/icon.png") },
+        iconStream = {
+            val icon = SettingsStore.settings.value.trayIcon
+            DesktopTray.appliedIcon.set(icon)
+            NativeTray::class.java.getResourceAsStream(icon.resourcePath)
+        },
         tooltip = getStringBlocking(if (PassphraseLock.isLocked()) Res.string.d_tray_locked else Res.string.d_tray_tooltip),
         openLabel = getStringBlocking(Res.string.d_tray_open),
         lockLabel = getStringBlocking(Res.string.d_lock_now),
@@ -320,13 +327,14 @@ private fun runDesktopApplication(startMinimized: Boolean, hasLaunchUri: Boolean
             restoreRequest = restoreRequest,
             showNotifications = settings.showNotifications,
         )
-        NativeTrayUpdateEffect(
+        DesktopTrayHost(
+            awtTrayUsable = awtTrayUsable,
             nativeTray = nativeTray,
             pendingCount = pending.size,
-            windowVisible = windowVisible,
-            windowMinimized = windowMinimized,
+            windowOpen = windowVisible && !windowMinimized,
             lockStatus = lockStatus,
             language = language,
+            trayIcon = settings.trayIcon,
         )
         RequestNotificationHost(
             pending = pending,
@@ -334,15 +342,6 @@ private fun runDesktopApplication(startMinimized: Boolean, hasLaunchUri: Boolean
             trayUsable = trayUsable,
         )
         AutoSignNotificationHost()
-        if (awtTrayUsable) {
-            DesktopAwtTray(
-                language = language,
-                pendingCount = pending.size,
-                windowVisible = windowVisible,
-                windowMinimized = windowMinimized,
-                lockStatus = lockStatus,
-            )
-        }
         AmberMainWindow(
             windowState = windowState,
             windowVisible = windowVisible,
@@ -481,16 +480,47 @@ private fun ApplicationScope.DesktopLifecycleEffects(
 }
 
 @Composable
+private fun ApplicationScope.DesktopTrayHost(
+    awtTrayUsable: Boolean,
+    nativeTray: NativeTray?,
+    pendingCount: Int,
+    windowOpen: Boolean,
+    lockStatus: PassphraseLock.Status,
+    language: String,
+    trayIcon: TrayIcon,
+) {
+    NativeTrayUpdateEffect(
+        nativeTray = nativeTray,
+        pendingCount = pendingCount,
+        windowOpen = windowOpen,
+        lockStatus = lockStatus,
+        language = language,
+    )
+    NativeTrayIconEffect(
+        nativeTray = nativeTray,
+        trayIcon = trayIcon,
+    )
+    if (awtTrayUsable) {
+        DesktopAwtTray(
+            language = language,
+            pendingCount = pendingCount,
+            windowOpen = windowOpen,
+            lockStatus = lockStatus,
+            trayIcon = trayIcon,
+        )
+    }
+}
+
+@Composable
 private fun NativeTrayUpdateEffect(
     nativeTray: NativeTray?,
     pendingCount: Int,
-    windowVisible: Boolean,
-    windowMinimized: Boolean,
+    windowOpen: Boolean,
     lockStatus: PassphraseLock.Status,
     language: String,
 ) {
-    LaunchedEffect(nativeTray, pendingCount, windowVisible, windowMinimized, lockStatus, language) {
-        val openLabel = if (windowVisible && !windowMinimized) {
+    LaunchedEffect(nativeTray, pendingCount, windowOpen, lockStatus, language) {
+        val openLabel = if (windowOpen) {
             getString(Res.string.d_tray_hide)
         } else {
             getString(Res.string.d_tray_open)
@@ -501,6 +531,20 @@ private fun NativeTrayUpdateEffect(
             lockLabel = getString(Res.string.d_lock_now),
             showLock = lockStatus == PassphraseLock.Status.UNLOCKED,
         )
+    }
+}
+
+@Composable
+private fun NativeTrayIconEffect(
+    nativeTray: NativeTray?,
+    trayIcon: TrayIcon,
+) {
+    LaunchedEffect(nativeTray, trayIcon) {
+        if (nativeTray == null || DesktopTray.appliedIcon.get() == trayIcon) return@LaunchedEffect
+        val updated = withContext(Dispatchers.IO) {
+            nativeTray.setIcon { NativeTray::class.java.getResourceAsStream(trayIcon.resourcePath) }
+        }
+        if (updated) DesktopTray.appliedIcon.set(trayIcon)
     }
 }
 
@@ -631,9 +675,9 @@ private suspend fun postNativeRequestNotification(
 private fun ApplicationScope.DesktopAwtTray(
     language: String,
     pendingCount: Int,
-    windowVisible: Boolean,
-    windowMinimized: Boolean,
+    windowOpen: Boolean,
     lockStatus: PassphraseLock.Status,
+    trayIcon: TrayIcon,
 ) {
     val trayState = rememberTrayState()
     key(language) {
@@ -643,13 +687,13 @@ private fun ApplicationScope.DesktopAwtTray(
             else -> getStringBlocking(Res.string.d_tray_pending, pendingCount)
         }
         Tray(
-            icon = amberIconPainter(),
+            icon = trayIconPainter(trayIcon),
             state = trayState,
             tooltip = tooltip,
             onAction = DesktopTray::showWindow,
             menu = {
                 Item(
-                    if (windowVisible && !windowMinimized) stringResource(Res.string.d_tray_hide) else stringResource(Res.string.d_tray_open),
+                    if (windowOpen) stringResource(Res.string.d_tray_hide) else stringResource(Res.string.d_tray_open),
                     onClick = DesktopTray::toggleWindow,
                 )
                 if (lockStatus == PassphraseLock.Status.UNLOCKED) {

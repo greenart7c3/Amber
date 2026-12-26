@@ -228,6 +228,13 @@ data class LogRecord(
 )
 
 @Serializable
+enum class TrayIcon(val resourcePath: String) {
+    DEFAULT("/icon.png"),
+    WHITE("/tray-icon-white.png"),
+    BLACK("/tray-icon-black.png"),
+}
+
+@Serializable
 data class DesktopSettings(
     val defaultRelays: List<String> = DEFAULT_APP_RELAY_URLS,
     val currentAccount: String = "",
@@ -256,6 +263,7 @@ data class DesktopSettings(
     val authWhitelist: List<String> = emptyList(),
     val autoSignNotifications: AutoSignNotificationConfig = AutoSignNotificationConfig(),
     val startMinimized: Boolean = false,
+    val trayIcon: TrayIcon = TrayIcon.DEFAULT,
 ) {
     fun normalizedDefaultRelays(): List<NormalizedRelayUrl> = defaultRelays.mapNotNull { RelayUrlNormalizer.normalizeOrNull(it) }
 

@@ -1,7 +1,12 @@
 package com.greenart7c3.nostrsigner.desktop
 
+import com.greenart7c3.nostrsigner.desktop.core.TrayIcon
+import java.nio.file.Files
+import javax.imageio.ImageIO
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -69,5 +74,39 @@ class NativeTrayTest {
         val elapsedMs = (System.nanoTime() - start) / 1_000_000
         tray?.shutdown()
         assertTrue("createBounded must return fast, took ${elapsedMs}ms", elapsedMs < 5_000)
+    }
+
+    @Test
+    fun `every tray icon option ships a distinct valid square image resource`() {
+        val payloads = TrayIcon.entries.map { icon ->
+            val bytes = checkNotNull(NativeTray::class.java.getResourceAsStream(icon.resourcePath)) {
+                "Missing tray icon resource ${icon.resourcePath}"
+            }.use { it.readAllBytes() }
+            val image = checkNotNull(ImageIO.read(bytes.inputStream())) {
+                "Unreadable tray icon resource ${icon.resourcePath}"
+            }
+            assertTrue("Tray icon ${icon.resourcePath} must be square", image.width > 0 && image.width == image.height)
+            bytes.contentHashCode()
+        }
+        assertEquals("Tray icon options should have distinct images", TrayIcon.entries.size, payloads.toSet().size)
+    }
+
+    @Test
+    fun `stageIconFile writes distinct png paths by content hash and reuses identical content`() {
+        val dir = Files.createTempDirectory("amber-tray-stage-test").toFile()
+        try {
+            val whiteBytes = checkNotNull(NativeTray::class.java.getResourceAsStream(TrayIcon.WHITE.resourcePath)).use { it.readAllBytes() }
+            val blackBytes = checkNotNull(NativeTray::class.java.getResourceAsStream(TrayIcon.BLACK.resourcePath)).use { it.readAllBytes() }
+            val firstWhite = NativeTray.stageIconFile(dir, whiteBytes)
+            val secondWhite = NativeTray.stageIconFile(dir, whiteBytes)
+            val blackFile = NativeTray.stageIconFile(dir, blackBytes)
+            assertEquals(firstWhite.absolutePath, secondWhite.absolutePath)
+            assertNotEquals(firstWhite.absolutePath, blackFile.absolutePath)
+            assertTrue(firstWhite.name.endsWith(".png"))
+            assertArrayEquals(whiteBytes, firstWhite.readBytes())
+            assertArrayEquals(blackBytes, blackFile.readBytes())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

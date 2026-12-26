@@ -41,6 +41,7 @@ import com.greenart7c3.nostrsigner.commonsui.d_security_keys_desc
 import com.greenart7c3.nostrsigner.commonsui.d_sign_policy
 import com.greenart7c3.nostrsigner.commonsui.d_sign_policy_sub
 import com.greenart7c3.nostrsigner.commonsui.d_theme
+import com.greenart7c3.nostrsigner.commonsui.d_tray_icon
 import com.greenart7c3.nostrsigner.commonsui.d_view_logs
 import com.greenart7c3.nostrsigner.commonsui.language
 import com.greenart7c3.nostrsigner.commonsui.security
@@ -76,6 +77,7 @@ fun SettingsScreen(account: DesktopAccount, modifier: Modifier = Modifier) {
             SettingsSection(stringResource(Res.string.account)) { AccountSection(account) { dialogs.showBackup = true } }
             SettingsSection(stringResource(Res.string.d_sign_policy), stringResource(Res.string.d_sign_policy_sub)) { SignPolicySection(account) }
             SettingsSection(stringResource(Res.string.d_theme)) { ThemeSection(settings.darkTheme) }
+            SettingsSection(stringResource(Res.string.d_tray_icon)) { TrayIconSection(settings.trayIcon) }
             SettingsSection(stringResource(Res.string.language)) { LanguagePicker() }
             SettingsSection(stringResource(Res.string.d_desktop)) { DesktopSection(settings) }
             SettingsSection(stringResource(Res.string.auto_sign_notifications), stringResource(Res.string.auto_sign_notifications_subtitle)) {

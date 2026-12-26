@@ -35,6 +35,7 @@ class StoredFormatCompatibilityTest {
             nonEventTypes = setOf(SignerType.SIGN_PSBT, SignerType.NIP44_ENCRYPT),
         ),
         startMinimized = true,
+        trayIcon = TrayIcon.WHITE,
     )
 
     private val apps = listOf(
@@ -85,7 +86,7 @@ class StoredFormatCompatibilityTest {
     @Test
     fun settingsWrittenByTheJacksonBuildReadBackTheSame() {
         val written =
-            """{"defaultRelays":["wss://a.example/"],"currentAccount":"npub1x","darkTheme":true,"autoLockMinutes":5,"closeToTray":false,"showNotifications":false,"startOnBoot":true,"language":"pt","windowWidth":800,"windowHeight":600,"windowMaximized":true,"torMode":"EXTERNAL","proxyPort":9150,"defaultProfileRelays":["wss://p.example/"],"fetchProfiles":false,"sortApplicationsAlphabetically":true,"localBunkerServer":false,"localBunkerPort":7000,"authWhitelist":["relay.example"],"autoSignNotifications":{"enabled":true,"mode":"ONLY_SELECTED","kinds":[1,3],"nonEventTypes":["SIGN_PSBT","NIP44_ENCRYPT"]},"startMinimized":true}"""
+            """{"defaultRelays":["wss://a.example/"],"currentAccount":"npub1x","darkTheme":true,"autoLockMinutes":5,"closeToTray":false,"showNotifications":false,"startOnBoot":true,"language":"pt","windowWidth":800,"windowHeight":600,"windowMaximized":true,"torMode":"EXTERNAL","proxyPort":9150,"defaultProfileRelays":["wss://p.example/"],"fetchProfiles":false,"sortApplicationsAlphabetically":true,"localBunkerServer":false,"localBunkerPort":7000,"authWhitelist":["relay.example"],"autoSignNotifications":{"enabled":true,"mode":"ONLY_SELECTED","kinds":[1,3],"nonEventTypes":["SIGN_PSBT","NIP44_ENCRYPT"]},"startMinimized":true,"trayIcon":"WHITE"}"""
         assertEquals(fullSettings, AmberJson.decode<DesktopSettings>(written))
         assertEquals(written, AmberJson.encode(fullSettings))
     }
@@ -93,7 +94,7 @@ class StoredFormatCompatibilityTest {
     @Test
     fun defaultSettingsWriteEveryKeyLikeBefore() {
         val written =
-            """{"defaultRelays":["wss://bucket.coracle.social/","wss://nrs.primal.net/","wss://relay.nip46.com/"],"currentAccount":"","darkTheme":null,"autoLockMinutes":60,"closeToTray":true,"showNotifications":true,"startOnBoot":false,"language":null,"windowWidth":null,"windowHeight":null,"windowMaximized":false,"torMode":"DISABLED","proxyPort":9050,"defaultProfileRelays":["wss://purplepag.es/","wss://user.kindpag.es/","wss://profiles.nostr1.com/","wss://directory.yabu.me/","wss://indexer.coracle.social/"],"fetchProfiles":true,"sortApplicationsAlphabetically":false,"localBunkerServer":true,"localBunkerPort":null,"authWhitelist":[],"autoSignNotifications":{"enabled":false,"mode":"ALL_EXCEPT_MUTED","kinds":[],"nonEventTypes":["SIGN_PSBT"]},"startMinimized":false}"""
+            """{"defaultRelays":["wss://bucket.coracle.social/","wss://nrs.primal.net/","wss://relay.nip46.com/"],"currentAccount":"","darkTheme":null,"autoLockMinutes":60,"closeToTray":true,"showNotifications":true,"startOnBoot":false,"language":null,"windowWidth":null,"windowHeight":null,"windowMaximized":false,"torMode":"DISABLED","proxyPort":9050,"defaultProfileRelays":["wss://purplepag.es/","wss://user.kindpag.es/","wss://profiles.nostr1.com/","wss://directory.yabu.me/","wss://indexer.coracle.social/"],"fetchProfiles":true,"sortApplicationsAlphabetically":false,"localBunkerServer":true,"localBunkerPort":null,"authWhitelist":[],"autoSignNotifications":{"enabled":false,"mode":"ALL_EXCEPT_MUTED","kinds":[],"nonEventTypes":["SIGN_PSBT"]},"startMinimized":false,"trayIcon":"DEFAULT"}"""
         assertEquals(written, AmberJson.encode(DesktopSettings()))
         assertEquals(DesktopSettings(), AmberJson.decode<DesktopSettings>(written))
     }
@@ -107,7 +108,14 @@ class StoredFormatCompatibilityTest {
     fun aSettingsFileWithoutStartMinimizedDefaultsToFalse() {
         val legacy =
             """{"defaultRelays":["wss://a.example/"],"currentAccount":"npub1x","darkTheme":true,"autoLockMinutes":5,"closeToTray":false,"showNotifications":false,"startOnBoot":true,"language":"pt","windowWidth":800,"windowHeight":600,"windowMaximized":true,"torMode":"EXTERNAL","proxyPort":9150,"defaultProfileRelays":["wss://p.example/"],"fetchProfiles":false,"sortApplicationsAlphabetically":true,"localBunkerServer":false,"localBunkerPort":7000,"authWhitelist":["relay.example"],"autoSignNotifications":{"enabled":true,"mode":"ONLY_SELECTED","kinds":[1,3],"nonEventTypes":["SIGN_PSBT","NIP44_ENCRYPT"]}}"""
-        assertEquals(fullSettings.copy(startMinimized = false), AmberJson.decode<DesktopSettings>(legacy))
+        assertEquals(fullSettings.copy(startMinimized = false, trayIcon = TrayIcon.DEFAULT), AmberJson.decode<DesktopSettings>(legacy))
+    }
+
+    @Test
+    fun aSettingsFileWithoutTrayIconDefaultsToDefault() {
+        val legacy =
+            """{"defaultRelays":["wss://a.example/"],"currentAccount":"npub1x","darkTheme":true,"autoLockMinutes":5,"closeToTray":false,"showNotifications":false,"startOnBoot":true,"language":"pt","windowWidth":800,"windowHeight":600,"windowMaximized":true,"torMode":"EXTERNAL","proxyPort":9150,"defaultProfileRelays":["wss://p.example/"],"fetchProfiles":false,"sortApplicationsAlphabetically":true,"localBunkerServer":false,"localBunkerPort":7000,"authWhitelist":["relay.example"],"autoSignNotifications":{"enabled":true,"mode":"ONLY_SELECTED","kinds":[1,3],"nonEventTypes":["SIGN_PSBT","NIP44_ENCRYPT"]},"startMinimized":true}"""
+        assertEquals(fullSettings.copy(trayIcon = TrayIcon.DEFAULT), AmberJson.decode<DesktopSettings>(legacy))
     }
 
     @Test

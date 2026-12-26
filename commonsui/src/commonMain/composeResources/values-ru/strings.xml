@@ -1039,6 +1039,10 @@
     <string name="d_theme_system">Системная</string>
     <string name="d_theme_light">Светлая</string>
     <string name="d_theme_dark">Тёмная</string>
+    <string name="d_tray_icon">Значок в трее</string>
+    <string name="d_tray_icon_default">По умолчанию</string>
+    <string name="d_tray_icon_white">Белый</string>
+    <string name="d_tray_icon_black">Чёрный</string>
     <string name="d_desktop">Рабочий стол</string>
     <string name="d_keep_in_tray">Оставлять в системном трее</string>
     <string name="d_keep_in_tray_sub">При закрытии окна Amber сворачивается в системный трей и продолжает отвечать на запросы.</string>

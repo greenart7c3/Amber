@@ -1038,6 +1038,10 @@ Ce que vous pouvez faire :
     <string name="d_theme_system">Système</string>
     <string name="d_theme_light">Clair</string>
     <string name="d_theme_dark">Sombre</string>
+    <string name="d_tray_icon">Icône de la barre d'état</string>
+    <string name="d_tray_icon_default">Par défaut</string>
+    <string name="d_tray_icon_white">Blanc</string>
+    <string name="d_tray_icon_black">Noir</string>
     <string name="d_desktop">Bureau</string>
     <string name="d_keep_in_tray">Continuer d'exécuter dans la barre d'état</string>
     <string name="d_keep_in_tray_sub">Fermer la fenêtre réduit Amber dans la barre d'état système pour qu'il continue de répondre aux requêtes.</string>

@@ -1036,6 +1036,10 @@ Yang dapat Anda lakukan:
     <string name="d_theme_system">Sistem</string>
     <string name="d_theme_light">Terang</string>
     <string name="d_theme_dark">Gelap</string>
+    <string name="d_tray_icon">Ikon tray</string>
+    <string name="d_tray_icon_default">Bawaan</string>
+    <string name="d_tray_icon_white">Putih</string>
+    <string name="d_tray_icon_black">Hitam</string>
     <string name="d_desktop">Desktop</string>
     <string name="d_keep_in_tray">Tetap berjalan di tray</string>
     <string name="d_keep_in_tray_sub">Menutup jendela akan meminimalkan Amber ke tray sistem agar tetap menjawab permintaan.</string>

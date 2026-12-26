@@ -1049,6 +1049,10 @@ What you can do:
     <string name="d_theme_system">System</string>
     <string name="d_theme_light">Light</string>
     <string name="d_theme_dark">Dark</string>
+    <string name="d_tray_icon">Tray icon</string>
+    <string name="d_tray_icon_default">Default</string>
+    <string name="d_tray_icon_white">White</string>
+    <string name="d_tray_icon_black">Black</string>
     <string name="d_desktop">Desktop</string>
     <string name="d_keep_in_tray">Keep running in the tray</string>
     <string name="d_keep_in_tray_sub">Closing the window minimizes Amber to the system tray so it keeps answering requests.</string>

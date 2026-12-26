@@ -1060,6 +1060,10 @@
     <string name="d_theme_system">ระบบ</string>
     <string name="d_theme_light">สว่าง</string>
     <string name="d_theme_dark">มืด</string>
+    <string name="d_tray_icon">ไอคอนถาดระบบ</string>
+    <string name="d_tray_icon_default">ค่าเริ่มต้น</string>
+    <string name="d_tray_icon_white">สีขาว</string>
+    <string name="d_tray_icon_black">สีดำ</string>
     <string name="d_desktop">เดสก์ท็อป</string>
     <string name="d_keep_in_tray">ทำงานต่อในถาดระบบ</string>
     <string name="d_keep_in_tray_sub">การปิดหน้าต่างจะย่อ Amber ลงในถาดระบบเพื่อให้ยังคงตอบรับคำขอต่อไป</string>

@@ -1038,6 +1038,10 @@ Cosa puoi fare:
     <string name="d_theme_system">Sistema</string>
     <string name="d_theme_light">Chiaro</string>
     <string name="d_theme_dark">Scuro</string>
+    <string name="d_tray_icon">Icona nella tray</string>
+    <string name="d_tray_icon_default">Predefinito</string>
+    <string name="d_tray_icon_white">Bianco</string>
+    <string name="d_tray_icon_black">Nero</string>
     <string name="d_desktop">Desktop</string>
     <string name="d_keep_in_tray">Continua l'esecuzione nella tray</string>
     <string name="d_keep_in_tray_sub">Chiudendo la finestra Amber viene ridotto a icona nella system tray in modo da continuare a rispondere alle richieste.</string>

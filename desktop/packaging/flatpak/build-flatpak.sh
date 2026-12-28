@@ -58,7 +58,7 @@ ostree_repo="$work/repo"
 state_dir="$work/state"
 
 [ -x "$image/bin/Amber" ] || { echo "No app image at $image; run :desktop:createDistributable first" >&2; exit 1; }
-for tool in flatpak flatpak-builder ostree desktop-file-validate appstreamcli; do
+for tool in flatpak flatpak-builder ostree eu-strip desktop-file-validate appstreamcli; do
   command -v "$tool" >/dev/null 2>&1 || { echo "Missing required tool: $tool" >&2; exit 1; }
 done
 

@@ -121,7 +121,7 @@ jobs:
 
       - name: Install Linux packaging tools
         if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends rpm xvfb flatpak flatpak-builder ostree appstream desktop-file-utils
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends rpm xvfb flatpak flatpak-builder elfutils debugedit ostree appstream desktop-file-utils
 
       - name: Cache Flatpak runtime and SDK
         if: runner.os == 'Linux'

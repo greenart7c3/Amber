@@ -1,9 +1,10 @@
 name: Build All APKs
 
 on:
-  push:
-    tags:
-      - 'v*'
+  # Release APKs are built locally with pinned containers/VMs; keep
+  # workflow_dispatch for manual fallback runs (create-release.yml still handles
+  # F-Droid automatically on v* tags).
+  workflow_dispatch:
 
 permissions:
   contents: read

@@ -19,8 +19,6 @@ on:
   push:
     branches: [master]
     paths: *cli-paths
-    # Path filters are not evaluated for tags: a release always builds.
-    tags: ['v*']
   workflow_dispatch:
 
 permissions:

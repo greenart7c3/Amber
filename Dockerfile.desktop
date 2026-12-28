@@ -6,7 +6,7 @@
 # The app bundles the runtime of the JDK it was built with, so JDK must be
 # the Temurin release the published build used (the build stops and names it
 # if it isn't).
-ARG JDK=21.0.12.1_1
+ARG JDK=21.0.13.1_2
 FROM eclipse-temurin:${JDK}-jdk
 
 ARG VERSION

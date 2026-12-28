@@ -7,7 +7,7 @@ ENV APK_TYPE=${APK_TYPE:-free-arm64-v8a}
 ENV GRADLE_OPTS="-Xmx2048m -Dorg.gradle.daemon=false"
 
 ENV ANDROID_SDK_ROOT=/sdk
-ENV PATH="${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin:${ANDROID_SDK_ROOT}/platform-tools:${ANDROID_SDK_ROOT}/build-tools/34.0.0:${PATH}"
+ENV PATH="${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin:${ANDROID_SDK_ROOT}/platform-tools:${ANDROID_SDK_ROOT}/build-tools/36.0.0:${PATH}"
 
 # Install required packages
 RUN apt-get update && apt-get install -y \
@@ -26,8 +26,9 @@ RUN yes | ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager --licenses
 
 RUN ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager \
     "platform-tools" \
-    "platforms;android-36" \
-    "build-tools;35.0.0" \
+    "platforms;android-37.1" \
+    "build-tools;36.0.0" \
+    "build-tools;37.0.0" \
     "ndk;28.2.13676358"
 
 # Create working directory

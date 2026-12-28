@@ -51,6 +51,7 @@ Orchard desktop client):
 ```bash
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak remote-add --user --if-not-exists orchard oci+https://apps.orchard.rocks
+flatpak install --user flathub org.gnome.Platform//50
 flatpak install --user orchard com.greenart7c3.nostrsigner.desktop
 ```
 
@@ -164,6 +165,9 @@ In a NixOS or Home Manager flake configuration, add `inputs.amber.url = "github:
 
 4. Launch **Amber** from Applications and allow notifications when prompted if
    you want native Approve/Reject banners.
+5. `macos-arm64` release `.dmg` and CLI archives can also be reproduced from a
+   macOS `x86_64` host using `desktop/packaging/macos-arm64-repack.sh` with the
+   matching pinned Temurin 21 `x64` and `aarch64` JDK archives.
 
 ### Windows
 

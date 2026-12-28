@@ -147,14 +147,14 @@ The app ships the Java runtime of the JDK it was built with, so a rebuild must u
 python3 desktopdiff.py --jdk Amber-X.Y.Z-linux-x86_64.tar.xz
 ```
 
-`21.0.12.1+1-LTS` means Temurin `jdk-21.0.12.1+1`. Use the `.tar.gz` / `.zip` archive of that release, not its installer, which is packaged differently.
+`21.0.13.1+2-LTS` means Temurin `jdk-21.0.13.1+2`. Use the `.tar.gz` / `.zip` archive of that release, not its installer, which is packaged differently.
 
 ## Linux (.tar.xz, AppImage, .deb, .rpm)
 
 1. Build the image with no cache, the release tag and that JDK as a Docker tag (drop `-LTS`, `+` becomes `_`). If it is wrong, the build stops and names the right one:
 
 ``` bash
-docker build -f Dockerfile.desktop -t amber-desktop-repro --progress=plain --no-cache --build-arg VERSION=vX.Y.Z --build-arg JDK=21.0.12.1_1 .
+docker build -f Dockerfile.desktop -t amber-desktop-repro --progress=plain --no-cache --build-arg VERSION=vX.Y.Z --build-arg JDK=21.0.13.1_2 .
 ```
 
 2. Run the container:
@@ -202,6 +202,8 @@ touch keystore.properties
 ./gradlew :desktop:packageDmg
 python3 desktopdiff.py ~/Downloads/Amber-X.Y.Z-macos-arm64.dmg desktop/build/compose/binaries/main/dmg/Amber-X.Y.Z.dmg
 ```
+
+When rebuilding `macos-arm64` from a macOS `x86_64` host, run `./gradlew :desktop:createDistributable :cli:packageCli` with the pinned Temurin `x64` JDK and pass both the `x64` and `aarch64` Temurin archives to `desktop/packaging/macos-arm64-repack.sh`. Non-F-Droid release assets are built reproducibly in pinned containers/VMs, while the F-Droid APK continues to build on GitHub Actions.
 
 # Certificate fingerprint for AppVerifier
 

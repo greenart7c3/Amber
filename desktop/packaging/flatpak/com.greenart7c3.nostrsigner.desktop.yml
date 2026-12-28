@@ -1,0 +1,130 @@
+id: com.greenart7c3.nostrsigner.desktop
+default-branch: stable
+runtime: org.gnome.Platform
+runtime-version: '50'
+sdk: org.gnome.Sdk
+command: amber
+finish-args:
+  - --socket=x11
+  - --share=ipc
+  - --device=dri
+  - --share=network
+  - --talk-name=org.freedesktop.secrets
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --filesystem=xdg-data/nostr:create
+
+modules:
+  - name: intltool
+    cleanup:
+      - '*'
+    sources:
+      - type: archive
+        url: https://launchpad.net/intltool/trunk/0.51.0/+download/intltool-0.51.0.tar.gz
+        mirror-urls:
+          - https://sources.suse.com/SUSE:SLE-15-SP7:Update:BCI/000product/ca527df4d03bf96a67854a8ed2f0c64b/INCLUDED/SUSE:SLE-15-SP6:GA::intltool::45f77273c3f2ef792fa697b444183beb/intltool-0.51.0.tar.gz
+          - https://mirror-hk.koddos.net/lfs/lfs-packages/12.0/intltool-0.51.0.tar.gz
+          - https://gstreamer.freedesktop.org/src/mirror/intltool-0.51.0.tar.gz
+        sha256: 67c74d94196b153b774ab9f89b2fa6c6ba79352407037c8c14d5aeb334e959cd
+      - type: patch
+        path: patches/intltool-perl5.26-regex-fixes.patch
+
+  - name: libdbusmenu
+    buildsystem: autotools
+    build-options:
+      cflags: -Wno-error
+    cleanup:
+      - '*.la'
+      - /include
+      - /lib/pkgconfig
+      - /libexec
+      - /share/doc
+      - /share/gtk-doc
+    config-opts:
+      - --with-gtk=3
+      - --disable-dumper
+      - --disable-static
+      - --disable-tests
+      - --disable-gtk-doc
+      - --enable-introspection=no
+      - --disable-vala
+    sources:
+      - type: archive
+        url: https://launchpad.net/libdbusmenu/16.04/16.04.0/+download/libdbusmenu-16.04.0.tar.gz
+        mirror-urls:
+          - https://sources.suse.com/SUSE:SLFO:Main:Build/libdbusmenu/a5b3e4717f09f90f9cd5568a5f933e8d/libdbusmenu-16.04.0.tar.gz
+          - https://mirror.math.princeton.edu/pub/frugalware/frugalware-2.1/source/xlib/libdbusmenu/libdbusmenu-16.04.0.tar.gz
+          - https://ftp.fr.openbsd.org/pub/OpenBSD/distfiles/libdbusmenu-16.04.0.tar.gz
+        sha256: b9cc4a2acd74509435892823607d966d424bd9ad5d0b00938f27240a1bfa878a
+      - type: patch
+        path: patches/0001-Fix-HAVE_VALGRIND-AM_CONDITIONAL.patch
+
+  - name: libayatana-appindicator
+    buildsystem: cmake-ninja
+    cleanup:
+      - /include
+      - /lib/pkgconfig
+    config-opts:
+      - -DENABLE_BINDINGS_MONO=NO
+      - -DENABLE_BINDINGS_VALA=NO
+      - -DENABLE_GTKDOC=NO
+    post-install:
+      - |
+        for libdir in /app/lib /app/lib64; do
+          if [ -e "$libdir/libayatana-appindicator3.so.1" ]; then
+            ln -sf libayatana-appindicator3.so.1 "$libdir/libappindicator3.so.1"
+            ln -sf libayatana-appindicator3.so.1 "$libdir/libappindicator3.so"
+          fi
+        done
+    sources:
+      - type: git
+        url: https://github.com/AyatanaIndicators/libayatana-appindicator.git
+        tag: 0.6.1
+        commit: 836356daa20c833cbc051c77c6b4f97c94de5e61
+
+  - name: amber
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/lib /app/bin
+      - cp -a amber-image /app/lib/amber
+      - |
+        cfg=/app/lib/amber/lib/app/Amber.cfg
+        if [ -f "$cfg" ]; then
+          awk '
+            /^\[JavaOptions\]$/ {
+              print
+              print "java-options=-Damber.skipUriHandlerRegistration=true"
+              print "java-options=-Djna.library.path=/app/lib:/app/lib64"
+              inserted=1
+              next
+            }
+            { print }
+            END {
+              if (!inserted) {
+                print "[JavaOptions]"
+                print "java-options=-Damber.skipUriHandlerRegistration=true"
+                print "java-options=-Djna.library.path=/app/lib:/app/lib64"
+              }
+            }
+          ' "$cfg" > "$cfg.tmp"
+          mv "$cfg.tmp" "$cfg"
+        fi
+      - install -Dm755 amber-flatpak-launcher.sh /app/bin/amber
+      - install -Dm644 com.greenart7c3.nostrsigner.desktop.desktop /app/share/applications/com.greenart7c3.nostrsigner.desktop.desktop
+      - install -Dm644 com.greenart7c3.nostrsigner.desktop.metainfo.xml /app/share/metainfo/com.greenart7c3.nostrsigner.desktop.metainfo.xml
+      - install -Dm644 icon-512.png /app/share/icons/hicolor/512x512/apps/com.greenart7c3.nostrsigner.desktop.png
+      - install -Dm644 amber.svg /app/share/icons/hicolor/scalable/apps/com.greenart7c3.nostrsigner.desktop.svg
+    sources:
+      - type: dir
+        path: amber-image
+        dest: amber-image
+      - type: file
+        path: amber-flatpak-launcher.sh
+      - type: file
+        path: com.greenart7c3.nostrsigner.desktop.desktop
+      - type: file
+        path: com.greenart7c3.nostrsigner.desktop.metainfo.xml
+      - type: file
+        path: icon-512.png
+      - type: file
+        path: amber.svg

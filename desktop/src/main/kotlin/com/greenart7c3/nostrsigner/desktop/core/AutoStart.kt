@@ -3,6 +3,7 @@ package com.greenart7c3.nostrsigner.desktop.core
 import com.sun.jna.platform.win32.Advapi32Util
 import com.sun.jna.platform.win32.WinReg
 import java.io.File
+import java.util.concurrent.Executors
 
 object AutoStart {
     private const val UNIT_NAME = "amber.service"
@@ -32,70 +33,84 @@ object AutoStart {
     fun isSupported(): Boolean = when {
         isWindows -> packagedExecutable() != null
         isMac -> packagedExecutable() != null
-        isLinux -> currentExecutable()?.let { resolveLinuxExecutable(it) } != null
+        isLinux -> isLinuxSupported(flatpak = FlatpakEnv.isFlatpak(), currentExe = currentExecutable())
         else -> false
     }
+
+    internal fun isLinuxSupported(flatpak: Boolean, currentExe: String?): Boolean = flatpak || currentExe?.let { resolveLinuxExecutable(it) } != null
 
     private fun unitDir(): File = File(System.getProperty("user.home"), ".config/systemd/user")
 
     private fun unitFile(): File = File(unitDir(), UNIT_NAME)
 
-    fun setEnabled(enabled: Boolean) {
-        if (!isSupported()) return
-        if (isWindows) {
-            setWindowsRunEntry(enabled)
-            return
-        }
-        if (isMac) {
-            setMacLaunchAgent(enabled)
-            return
-        }
-        runCatching {
-            val exe = currentExecutable()
-                ?.let { resolveLinuxExecutable(it) }
-                ?: return
-            unitDir().mkdirs()
-            val appImageCache = if (System.getenv("APPIMAGE").isNullOrBlank()) null else prepareAppImageCache()
-            val cachePath = appImageCache?.path
-            if (!isUnitSafe(exe, *listOfNotNull(cachePath).toTypedArray())) {
-                AmberLogger.e("AutoStart", "Executable or AppImage cache path contains control characters; refusing to write a corrupt unit")
-                return
-            }
-            prepareLocalSignerDir()
-            unitFile().writeText(unitContent(exe, cachePath))
-            systemctl("daemon-reload")
-            if (enabled) {
-                systemctl("enable", UNIT_NAME)
-                systemctl("start", UNIT_NAME)
-            } else {
-                systemctl("disable", UNIT_NAME)
-            }
+    private val toggleExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "amber-autostart").apply { isDaemon = true }
+    }
+
+    fun applyToggleAsync(
+        enabled: Boolean,
+        apply: (Boolean) -> Boolean = ::setEnabled,
+        onOutcome: (Boolean) -> Unit = {},
+    ) {
+        toggleExecutor.execute {
+            val applied = runCatching { apply(enabled) }.getOrDefault(false)
+            onOutcome(applied)
         }
     }
 
-    private fun setWindowsRunEntry(enabled: Boolean) {
-        runCatching {
-            if (enabled) {
-                val exe = packagedExecutable()?.let { File(it).canonicalFile.path } ?: return
-                Advapi32Util.registrySetStringValue(WinReg.HKEY_CURRENT_USER, RUN_KEY, RUN_VALUE, windowsRunCommand(exe))
-            } else if (Advapi32Util.registryValueExists(WinReg.HKEY_CURRENT_USER, RUN_KEY, RUN_VALUE)) {
-                Advapi32Util.registryDeleteValue(WinReg.HKEY_CURRENT_USER, RUN_KEY, RUN_VALUE)
-            }
-        }.onFailure { AmberLogger.e("AutoStart", "Failed to update the Windows Run entry", it) }
+    @Synchronized
+    fun setEnabled(enabled: Boolean): Boolean {
+        if (!isSupported()) return false
+        return when {
+            isWindows -> setWindowsRunEntry(enabled)
+            isMac -> setMacLaunchAgent(enabled)
+            FlatpakEnv.isFlatpak() -> FlatpakBackgroundPortal.setAutostart(enabled, listOf("amber")) == BackgroundPortalOutcome.GRANTED
+            else -> setSystemdUserUnit(enabled)
+        }
     }
 
-    private fun setMacLaunchAgent(enabled: Boolean) {
-        runCatching {
-            val plist = File(System.getProperty("user.home"), "Library/LaunchAgents/$LAUNCH_AGENT_LABEL.plist")
-            if (enabled) {
-                val exe = packagedExecutable()?.let { File(it).canonicalFile.path } ?: return
-                plist.parentFile.mkdirs()
-                plist.writeText(launchAgentContent(exe))
-            } else {
-                plist.delete()
-            }
-        }.onFailure { AmberLogger.e("AutoStart", "Failed to update the macOS LaunchAgent", it) }
-    }
+    private fun setSystemdUserUnit(enabled: Boolean): Boolean = runCatching {
+        val exe = currentExecutable()
+            ?.let { resolveLinuxExecutable(it) }
+            ?: return false
+        unitDir().mkdirs()
+        val appImageCache = if (System.getenv("APPIMAGE").isNullOrBlank()) null else prepareAppImageCache()
+        val cachePath = appImageCache?.path
+        if (!isUnitSafe(exe, *listOfNotNull(cachePath).toTypedArray())) {
+            AmberLogger.e("AutoStart", "Executable or AppImage cache path contains control characters; refusing to write a corrupt unit")
+            return false
+        }
+        prepareLocalSignerDir()
+        unitFile().writeText(unitContent(exe, cachePath))
+        systemctl("daemon-reload")
+        if (enabled) {
+            systemctl("enable", UNIT_NAME) && systemctl("start", UNIT_NAME)
+        } else {
+            systemctl("disable", UNIT_NAME)
+        }
+    }.getOrDefault(false)
+
+    private fun setWindowsRunEntry(enabled: Boolean): Boolean = runCatching {
+        if (enabled) {
+            val exe = packagedExecutable()?.let { File(it).canonicalFile.path } ?: return false
+            Advapi32Util.registrySetStringValue(WinReg.HKEY_CURRENT_USER, RUN_KEY, RUN_VALUE, windowsRunCommand(exe))
+        } else if (Advapi32Util.registryValueExists(WinReg.HKEY_CURRENT_USER, RUN_KEY, RUN_VALUE)) {
+            Advapi32Util.registryDeleteValue(WinReg.HKEY_CURRENT_USER, RUN_KEY, RUN_VALUE)
+        }
+        true
+    }.onFailure { AmberLogger.e("AutoStart", "Failed to update the Windows Run entry", it) }.getOrDefault(false)
+
+    private fun setMacLaunchAgent(enabled: Boolean): Boolean = runCatching {
+        val plist = File(System.getProperty("user.home"), "Library/LaunchAgents/$LAUNCH_AGENT_LABEL.plist")
+        if (enabled) {
+            val exe = packagedExecutable()?.let { File(it).canonicalFile.path } ?: return false
+            plist.parentFile.mkdirs()
+            plist.writeText(launchAgentContent(exe))
+        } else {
+            plist.delete()
+        }
+        true
+    }.onFailure { AmberLogger.e("AutoStart", "Failed to update the macOS LaunchAgent", it) }.getOrDefault(false)
 
     internal fun launchAgentContent(exePath: String): String = """
         <?xml version="1.0" encoding="UTF-8"?>
@@ -222,6 +237,12 @@ object AutoStart {
         WantedBy=graphical-session.target
     """.trimIndent() + "\n"
 }
+
+internal fun resolveStartOnBootAfterApply(
+    current: Boolean,
+    requested: Boolean,
+    applied: Boolean,
+): Boolean = if (!applied && current == requested) !requested else current
 
 internal fun normalizePosixPath(path: String): String {
     val segments = ArrayDeque<String>()

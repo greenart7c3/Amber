@@ -3,6 +3,7 @@ package com.greenart7c3.nostrsigner.desktop
 import com.greenart7c3.nostrsigner.desktop.core.DesktopEntryEscaping
 import com.greenart7c3.nostrsigner.desktop.core.SchemeHandlerPolicy
 import com.greenart7c3.nostrsigner.desktop.core.UriLaunch
+import com.greenart7c3.nostrsigner.desktop.core.resolveUriRuntimeDir
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -74,11 +75,22 @@ class UriLaunchTest {
 
     @Test
     fun skipPropertyDisablesRuntimeSchemeRegistration() {
-        assertTrue(SchemeHandlerPolicy.shouldRegister(linux = true, debug = false, debugUriHandler = false, skipRegistration = false))
-        assertFalse(SchemeHandlerPolicy.shouldRegister(linux = true, debug = false, debugUriHandler = false, skipRegistration = true))
-        assertFalse(SchemeHandlerPolicy.shouldRegister(linux = true, debug = true, debugUriHandler = false, skipRegistration = false))
-        assertTrue(SchemeHandlerPolicy.shouldRegister(linux = true, debug = true, debugUriHandler = true, skipRegistration = false))
-        assertFalse(SchemeHandlerPolicy.shouldRegister(linux = false, debug = false, debugUriHandler = false, skipRegistration = false))
+        assertTrue(SchemeHandlerPolicy.shouldRegister(linux = true, debug = false, debugUriHandler = false, skipRegistration = false, flatpak = false))
+        assertFalse(SchemeHandlerPolicy.shouldRegister(linux = true, debug = false, debugUriHandler = false, skipRegistration = true, flatpak = false))
+        assertFalse(SchemeHandlerPolicy.shouldRegister(linux = true, debug = false, debugUriHandler = false, skipRegistration = false, flatpak = true))
+        assertFalse(SchemeHandlerPolicy.shouldRegister(linux = true, debug = true, debugUriHandler = false, skipRegistration = false, flatpak = false))
+        assertTrue(SchemeHandlerPolicy.shouldRegister(linux = true, debug = true, debugUriHandler = true, skipRegistration = false, flatpak = false))
+        assertFalse(SchemeHandlerPolicy.shouldRegister(linux = false, debug = false, debugUriHandler = false, skipRegistration = false, flatpak = false))
+    }
+
+    @Test
+    fun resolveRuntimeDirPrefersOverrideThenLinuxSharedRuntimeThenFallback() {
+        val shared = java.io.File("/run/user/1000/app/com.greenart7c3.nostrsigner.desktop")
+        val fallback = java.io.File("/tmp/amber-data")
+        assertEquals("/custom/runtime", resolveUriRuntimeDir(linux = true, override = "/custom/runtime", sharedRuntimeDir = shared, fallback = fallback))
+        assertEquals(shared.absolutePath, resolveUriRuntimeDir(linux = true, override = null, sharedRuntimeDir = shared, fallback = fallback))
+        assertEquals(fallback.absolutePath, resolveUriRuntimeDir(linux = true, override = null, sharedRuntimeDir = null, fallback = fallback))
+        assertEquals(fallback.absolutePath, resolveUriRuntimeDir(linux = false, override = null, sharedRuntimeDir = shared, fallback = fallback))
     }
 
     @Test

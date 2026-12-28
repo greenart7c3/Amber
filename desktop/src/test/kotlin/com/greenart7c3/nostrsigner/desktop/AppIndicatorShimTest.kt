@@ -49,4 +49,10 @@ class AppIndicatorShimTest {
         val lib = tmp("libdir")
         assertNull(NativeTray.buildAppIndicatorShim(listOf(lib.absolutePath), tmp("shim")))
     }
+
+    @Test
+    fun systemLibDirsIncludeFlatpakAppLibPaths() {
+        assertTrue(NativeTray.SYSTEM_LIB_DIRS.contains("/app/lib"))
+        assertTrue(NativeTray.SYSTEM_LIB_DIRS.contains("/app/lib64"))
+    }
 }

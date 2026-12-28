@@ -1,6 +1,10 @@
 package com.greenart7c3.nostrsigner.desktop
 
 import com.greenart7c3.nostrsigner.desktop.core.AutoStart
+import com.greenart7c3.nostrsigner.desktop.core.resolveStartOnBootAfterApply
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -146,5 +150,75 @@ class AutoStartTest {
                 canonicalPath = "/opt/amber/bin/Amber",
             ),
         )
+    }
+
+    @Test
+    fun flatpakSupportsAutostartRegardlessOfExecutablePath() {
+        assertTrue(AutoStart.isLinuxSupported(flatpak = true, currentExe = null))
+        assertTrue(AutoStart.isLinuxSupported(flatpak = true, currentExe = "/usr/bin/java"))
+        assertFalse(AutoStart.isLinuxSupported(flatpak = false, currentExe = "/usr/bin/java"))
+        assertTrue(AutoStart.isLinuxSupported(flatpak = false, currentExe = "/opt/Amber/bin/Amber"))
+    }
+
+    @Test
+    fun resolveStartOnBootRevertsOnlyWhenRejectedAndNotSuperseded() {
+        assertTrue(resolveStartOnBootAfterApply(current = true, requested = true, applied = true))
+        assertFalse(resolveStartOnBootAfterApply(current = false, requested = false, applied = true))
+        assertFalse(resolveStartOnBootAfterApply(current = true, requested = true, applied = false))
+        assertTrue(resolveStartOnBootAfterApply(current = false, requested = false, applied = false))
+        assertFalse(resolveStartOnBootAfterApply(current = false, requested = true, applied = false))
+        assertTrue(resolveStartOnBootAfterApply(current = true, requested = false, applied = false))
+    }
+
+    @Test
+    fun applyToggleAsyncSerializesRapidTogglesInFifoOrder() {
+        val observed = Collections.synchronizedList(mutableListOf<Boolean>())
+        val outcomes = Collections.synchronizedList(mutableListOf<Boolean>())
+        val firstStarted = CountDownLatch(1)
+        val allowFirstFinish = CountDownLatch(1)
+        val allDone = CountDownLatch(3)
+
+        AutoStart.applyToggleAsync(
+            enabled = true,
+            apply = { value ->
+                observed.add(value)
+                firstStarted.countDown()
+                allowFirstFinish.await(5, TimeUnit.SECONDS)
+                false
+            },
+            onOutcome = {
+                outcomes.add(it)
+                allDone.countDown()
+            },
+        )
+        assertTrue(firstStarted.await(5, TimeUnit.SECONDS))
+
+        AutoStart.applyToggleAsync(
+            enabled = false,
+            apply = { value ->
+                observed.add(value)
+                true
+            },
+            onOutcome = {
+                outcomes.add(it)
+                allDone.countDown()
+            },
+        )
+        AutoStart.applyToggleAsync(
+            enabled = true,
+            apply = { value ->
+                observed.add(value)
+                true
+            },
+            onOutcome = {
+                outcomes.add(it)
+                allDone.countDown()
+            },
+        )
+
+        allowFirstFinish.countDown()
+        assertTrue(allDone.await(5, TimeUnit.SECONDS))
+        assertEquals(listOf(true, false, true), observed)
+        assertEquals(listOf(false, true, true), outcomes)
     }
 }

@@ -7,6 +7,7 @@ import pathlib
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location("desktopdiff", pathlib.Path(__file__).parents[1] / "desktopdiff.py")
 desktopdiff = importlib.util.module_from_spec(spec)
@@ -271,6 +272,52 @@ class DesktopDiffTests(unittest.TestCase):
             path.write_bytes(b"#!/bin/sh\n" + bytes(64))
             self.image(image, {"lib/app/app.jar": b"code"})
             self.assertFalse(compare(path, image))
+
+    def test_flatpak_bundle_is_unpacked_via_temp_ostree_repo_and_compared(self):
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as image:
+            bundle = pathlib.Path(directory) / "Amber-7.2.0-linux-x86_64.flatpak"
+            bundle.write_bytes(b"synthetic-flatpak")
+            files = {
+                "metadata": b"[Application]\nname=com.greenart7c3.nostrsigner.desktop\n",
+                "files/bin/amber": b"#!/bin/sh\n",
+                "files/lib/amber/lib/runtime/lib/server/libjvm.so": b"Server VM (21.0.12.1+1-LTS)",
+            }
+            self.image(image, files, executable={"files/bin/amber"})
+            calls = []
+
+            def fake_run(command, **kwargs):
+                calls.append(command)
+                if command[0] == "ostree" and "checkout" in command:
+                    self.image(command[-1], files, executable={"files/bin/amber"})
+                return True
+
+            with mock.patch.object(desktopdiff, "run", side_effect=fake_run), \
+                    mock.patch.object(desktopdiff, "output", return_value=b"app/com.greenart7c3.nostrsigner.desktop/x86_64/stable\n"):
+                self.assertTrue(compare(bundle, image))
+
+            self.assertEqual("ostree", calls[0][0])
+            self.assertIn("--mode=bare-user-only", calls[0])
+            self.assertEqual(["flatpak", "build-import-bundle"], calls[1][:2])
+            self.assertEqual("ostree", calls[2][0])
+            self.assertIn("checkout", calls[2])
+            self.assertIn("--user-mode", calls[2])
+            self.assertEqual(
+                ["--", "app/com.greenart7c3.nostrsigner.desktop/x86_64/stable"],
+                calls[2][-3:-1],
+            )
+
+    def test_flatpak_bundle_with_unexpected_refs_or_import_failure_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as image:
+            bundle = pathlib.Path(directory) / "Amber-7.2.0-linux-x86_64.flatpak"
+            bundle.write_bytes(b"synthetic-flatpak")
+            self.image(image, {"metadata": b"[Application]\n"})
+
+            with mock.patch.object(desktopdiff, "run", return_value=True), \
+                    mock.patch.object(desktopdiff, "output", return_value=b"ref/one\nref/two\n"):
+                self.assertFalse(compare(bundle, image))
+
+            with mock.patch.object(desktopdiff, "run", side_effect=[True, False]):
+                self.assertFalse(compare(bundle, image))
 
 
 if __name__ == "__main__":

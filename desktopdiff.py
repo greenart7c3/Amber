@@ -6,6 +6,8 @@ Each argument is a release download or a directory:
 
   .tar.xz     read directly
   .AppImage   unpacked with unsquashfs (squashfs-tools)
+  .flatpak    imported into a temporary OSTree repo with flatpak and checked
+              out with ostree (never installed or executed)
   .deb        unpacked with dpkg-deb; its maintainer scripts and control file too
   .rpm        unpacked with rpm2cpio and cpio; its scripts and dependencies
               (read with rpm) too
@@ -175,6 +177,7 @@ class DesktopDiff:
         unpack = {
             ".tar.xz": None,
             ".AppImage": self.unpackAppImage,
+            ".flatpak": self.unpackFlatpak,
             ".deb": self.unpackDeb,
             ".rpm": self.unpackRpm,
             ".msi": self.unpackMsi,
@@ -210,6 +213,28 @@ class DesktopDiff:
             return None
         if not run(["unsquashfs", "-no-progress", "-no-xattrs", "-offset", str(offset), "-dest", root, path]):
             print("unsquashfs could not unpack %s" % path)
+            return None
+        return self.directoryEntries(root)
+
+    def unpackFlatpak(self, path, root):
+        repo = root + "-repo"
+        os.makedirs(repo)
+        if not run(["ostree", "--repo=" + repo, "init", "--mode=bare-user-only"]):
+            print("ostree could not initialize a temporary repo for %s" % path)
+            return None
+        if not run(["flatpak", "build-import-bundle", repo, path]):
+            print("flatpak could not import %s" % path)
+            return None
+        refs = output(["ostree", "--repo=" + repo, "refs"])
+        if refs is None:
+            print("ostree could not list refs in %s" % path)
+            return None
+        refList = [line.strip() for line in refs.decode("utf-8", "replace").splitlines() if line.strip()]
+        if len(refList) != 1:
+            print("Expected a single ref in %s, found %r" % (path, refList))
+            return None
+        if not run(["ostree", "--repo=" + repo, "checkout", "--user-mode", "--", refList[0], root]):
+            print("ostree could not check out %s" % path)
             return None
         return self.directoryEntries(root)
 
@@ -435,7 +460,7 @@ if __name__ == '__main__':
     if len(sys.argv) != 3:
         print("Usage: desktopdiff <first build> <second build>")
         print("       desktopdiff --jdk <build>   prints the JDK a build bundles")
-        print("Each build is a directory or a .tar.xz, .AppImage, .deb, .rpm, .msi, .exe or .dmg file.")
+        print("Each build is a directory or a .tar.xz, .AppImage, .flatpak, .deb, .rpm, .msi, .exe or .dmg file.")
         sys.exit(1)
 
     if DesktopDiff().compare(sys.argv[1], sys.argv[2]):

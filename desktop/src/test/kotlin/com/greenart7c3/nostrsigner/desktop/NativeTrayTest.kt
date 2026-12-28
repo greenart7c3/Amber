@@ -266,4 +266,12 @@ class NativeTrayTest {
         assertFalse(updater.apply(TrayIcon.BLACK) { byteArrayOf(TrayIcon.BLACK.ordinal.toByte()).inputStream() })
         assertEquals(lastApplied.get(), updater.appliedIcon)
     }
+
+    @Test
+    fun `resolveTrayTempBaseDir uses shared runtime dir only when requested`() {
+        val flatpakRuntime = File("/run/user/1000/app/com.greenart7c3.nostrsigner.desktop")
+        assertEquals(flatpakRuntime, NativeTray.resolveTrayTempBaseDir(preferRuntimeDir = true, runtimeDir = flatpakRuntime))
+        assertNull(NativeTray.resolveTrayTempBaseDir(preferRuntimeDir = false, runtimeDir = flatpakRuntime))
+        assertNull(NativeTray.resolveTrayTempBaseDir(preferRuntimeDir = true, runtimeDir = null))
+    }
 }

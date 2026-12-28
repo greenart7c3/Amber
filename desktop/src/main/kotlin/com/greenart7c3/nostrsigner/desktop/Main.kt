@@ -57,6 +57,7 @@ import com.greenart7c3.nostrsigner.desktop.core.BuildVariant
 import com.greenart7c3.nostrsigner.desktop.core.BunkerRelays
 import com.greenart7c3.nostrsigner.desktop.core.CrashReporter
 import com.greenart7c3.nostrsigner.desktop.core.DesktopAccount
+import com.greenart7c3.nostrsigner.desktop.core.FlatpakEnv
 import com.greenart7c3.nostrsigner.desktop.core.InitialWindowMode
 import com.greenart7c3.nostrsigner.desktop.core.LinuxSystemTheme
 import com.greenart7c3.nostrsigner.desktop.core.LocalBunkerRelay
@@ -246,7 +247,7 @@ fun main(args: Array<String>) {
     val minimizedArg = StartupWindow.hasMinimizedArg(args)
     if (!initializeInstance(launchUri, minimizedArg)) return
 
-    if (SettingsStore.settings.value.startOnBoot) {
+    if (SettingsStore.settings.value.startOnBoot && !FlatpakEnv.isFlatpak()) {
         AutoStart.setEnabled(true)
     }
     if (DesktopTray.isLinux) {

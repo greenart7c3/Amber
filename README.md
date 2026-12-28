@@ -48,7 +48,7 @@ height="70">](https://f-droid.org/packages/com.greenart7c3.nostrsigner/)
 
 ### Desktop (Linux, macOS, Windows)
 
-Self-contained installers and packages (no Java required) are attached to every [GitHub release](https://github.com/greenart7c3/Amber/releases): `.deb`, `.rpm`, `.AppImage` and `.tar.xz` for Linux (`x86_64`), `.dmg` for macOS (`arm64` and `x64`), and `.msi` / `.exe` for Windows (`x64`).
+Self-contained installers and packages (no Java required) are attached to every [GitHub release](https://github.com/greenart7c3/Amber/releases): `.deb`, `.rpm`, `.flatpak` (also distributed via [Orchard](https://github.com/Letdown2491/orchard) for `flatpak update`), `.AppImage` and `.tar.xz` for Linux (`x86_64`), `.dmg` for macOS (`arm64` and `x64`), and `.msi` / `.exe` for Windows (`x64`).
 
 See **[Desktop installation instructions](desktop/README.md#install)** for platform-specific steps (including clearing macOS Gatekeeper quarantine and adding a Linux launcher entry).
 
@@ -139,7 +139,7 @@ APKs match!
 
 # Verifying Reproducibility of Amber Desktop
 
-Every desktop download can be rebuilt from its tag and compared with the published file using [`desktopdiff.py`](desktopdiff.py). It compares what is inside: every path, file, symlink and executable bit must match, along with the installer's own scripts and tables (`.deb` maintainer scripts, `.rpm` scriptlets and dependencies, MSI custom actions, registry keys and shortcuts). Timestamps, owners and the installers' build dates are not compared, since they depend on when and where the files were packed. Packages are unpacked, never installed or run.
+Every desktop download can be rebuilt from its tag and compared with the published file using [`desktopdiff.py`](desktopdiff.py). It compares what is inside: every path, file, symlink and executable bit must match, along with the installer's own scripts and tables (`.deb` maintainer scripts, `.rpm` scriptlets and dependencies, `.flatpak` OSTree contents and metadata, MSI custom actions, registry keys and shortcuts). Timestamps, owners and the installers' build dates are not compared, since they depend on when and where the files were packed. Packages are unpacked, never installed or run.
 
 The app ships the Java runtime of the JDK it was built with, so a rebuild must use the same [Temurin](https://adoptium.net/temurin/releases/) release. Print it from the download you are checking (`--jdk` takes any of the files below):
 

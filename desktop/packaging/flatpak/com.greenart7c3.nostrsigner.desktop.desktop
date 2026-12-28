@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Amber
+Comment=Nostr event signer
+Exec=amber %u
+Icon=com.greenart7c3.nostrsigner.desktop
+Categories=Network;Security;
+Terminal=false
+StartupWMClass=amber-Amber
+MimeType=x-scheme-handler/nostrconnect;

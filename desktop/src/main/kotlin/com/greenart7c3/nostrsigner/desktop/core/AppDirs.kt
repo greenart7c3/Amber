@@ -52,6 +52,7 @@ object AppDirs {
         try {
             Files.createFile(file.toPath(), ownerOnly)
         } catch (_: FileAlreadyExistsException) {
+        } catch (_: UnsupportedOperationException) {
         }
         return Files.newOutputStream(
             file.toPath(),

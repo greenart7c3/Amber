@@ -3,6 +3,7 @@ package com.greenart7c3.nostrsigner.desktop
 import com.greenart7c3.nostrsigner.desktop.core.AmberLogger
 import com.greenart7c3.nostrsigner.desktop.core.AppDirs
 import com.greenart7c3.nostrsigner.desktop.core.BuildVariant
+import com.greenart7c3.nostrsigner.desktop.core.FlatpakEnv
 import com.greenart7c3.nostrsigner.desktop.core.TrayIcon
 import dorkbox.systemTray.MenuItem
 import dorkbox.systemTray.Separator
@@ -85,7 +86,9 @@ class NativeTray private constructor(
         private fun isWayland(): Boolean = !System.getenv("WAYLAND_DISPLAY").isNullOrBlank() ||
             System.getenv("XDG_SESSION_TYPE").equals("wayland", ignoreCase = true)
 
-        private val SYSTEM_LIB_DIRS = listOf(
+        internal val SYSTEM_LIB_DIRS = listOf(
+            "/app/lib",
+            "/app/lib64",
             "/usr/lib",
             "/usr/lib64",
             "/usr/local/lib",
@@ -114,12 +117,13 @@ class NativeTray private constructor(
             createDir: () -> File = ::newIconCacheDir,
         ): File? = if (trayType == SystemTray.TrayType.AppIndicator) createDir() else null
 
+        internal fun resolveTrayTempBaseDir(
+            preferRuntimeDir: Boolean,
+            runtimeDir: File? = FlatpakEnv.sharedRuntimeDir(),
+        ): File? = if (preferRuntimeDir) runtimeDir else null
+
         private fun newOwnerTempDir(prefix: String, preferRuntimeDir: Boolean = false): File {
-            val runtimeDir = if (preferRuntimeDir) {
-                System.getenv("XDG_RUNTIME_DIR")?.let(::File)?.takeIf { it.isDirectory && it.canWrite() }
-            } else {
-                null
-            }
+            val runtimeDir = resolveTrayTempBaseDir(preferRuntimeDir)
             val dir = if (runtimeDir != null) {
                 Files.createTempDirectory(runtimeDir.toPath(), prefix).toFile()
             } else {
@@ -186,7 +190,7 @@ class NativeTray private constructor(
         }
 
         private fun loadDorkboxWithSessionTempDir() {
-            val runtimeDir = System.getenv("XDG_RUNTIME_DIR")?.let(::File)?.takeIf { it.isDirectory && it.canWrite() } ?: return
+            val runtimeDir = FlatpakEnv.sharedRuntimeDir() ?: return
             val original = System.getProperty("java.io.tmpdir")
             try {
                 System.setProperty("java.io.tmpdir", runtimeDir.path)

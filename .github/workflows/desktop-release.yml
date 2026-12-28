@@ -1,9 +1,9 @@
 name: Release Desktop
 
 # On a v* tag, builds the desktop installers for Linux (.deb, .rpm, .AppImage,
-# .tar.xz), Windows (.msi, .exe) and macOS (.dmg, arm64 + x64) with the tag's
-# version and attaches them to the tag's GitHub release, next to the Android
-# assets from create-release.yml.
+# .tar.xz, .flatpak), Windows (.msi, .exe) and macOS (.dmg, arm64 + x64) with
+# the tag's version and attaches them to the tag's GitHub release, next to the
+# Android assets from create-release.yml.
 
 on:
   push:

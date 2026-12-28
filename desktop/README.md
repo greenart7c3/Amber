@@ -16,6 +16,7 @@ bundled — **no Java installation is required**. Installer filenames use the
 | --- | --- |
 | Linux (Debian / Ubuntu, x86\_64) | `Amber-<version>-linux-x86_64.deb` |
 | Linux (Fedora / RHEL / openSUSE, x86\_64) | `Amber-<version>-linux-x86_64.rpm` |
+| Linux (any distro, x86\_64, Flatpak) | `Amber-<version>-linux-x86_64.flatpak` or [Orchard](https://github.com/Letdown2491/orchard) (`com.greenart7c3.nostrsigner.desktop`) |
 | Linux (any distro, x86\_64) | `Amber-<version>-x86_64.AppImage` or `Amber-<version>-linux-x86_64.tar.xz` |
 | macOS (Apple Silicon) | `Amber-<version>-macos-arm64.dmg` |
 | macOS (Intel) | `Amber-<version>-macos-x64.dmg` |
@@ -40,6 +41,44 @@ sudo zypper install ./Amber-<version>-linux-x86_64.rpm
 ```
 
 Uninstall with `sudo dnf remove amber` (or `sudo zypper remove amber`).
+
+**Flatpak (any distro, sandboxed — with automatic updates via Orchard):**
+
+For automatic updates through `flatpak update`, GNOME Software, or KDE Discover,
+install Amber from [Orchard](https://github.com/Letdown2491/orchard) (or the
+Orchard desktop client):
+
+```bash
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak remote-add --user --if-not-exists orchard oci+https://apps.orchard.rocks
+flatpak install --user orchard com.greenart7c3.nostrsigner.desktop
+```
+
+Or install the standalone `.flatpak` bundle attached to each GitHub release:
+
+```bash
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user ./Amber-<version>-linux-x86_64.flatpak
+flatpak run com.greenart7c3.nostrsigner.desktop
+```
+
+Uninstall with `flatpak uninstall --user com.greenart7c3.nostrsigner.desktop`.
+
+The Flatpak sandbox (`com.greenart7c3.nostrsigner.desktop`) stores Amber's data
+under `~/.var/app/com.greenart7c3.nostrsigner.desktop/data/amber`, bundles
+`libayatana-appindicator` for the system tray, and requests only minimal
+permissions (no `home` or `host` filesystem access):
+
+- `--socket=x11`, `--share=ipc`, `--device=dri` (Compose/AWT rendering on X11 and XWayland)
+- `--share=network` (NIP-46 relays, local bunker, and built-in Tor)
+- `--talk-name=org.freedesktop.secrets` (Secret Service second unlock factor)
+- `--talk-name=org.freedesktop.Notifications` (native Approve/Reject notifications)
+- `--talk-name=org.kde.StatusNotifierWatcher` (system tray)
+- `--filesystem=xdg-data/nostr:create` (surgical access to `~/.local/share/nostr/signer.sock` for the NIP-5F local socket signer; revoke anytime via Flatseal or `flatpak override --user --nofilesystem=xdg-data/nostr com.greenart7c3.nostrsigner.desktop`)
+
+File backups, system theme tracking, and **Start on boot** use XDG Desktop
+Portals (`FileChooser`, `Settings`, and `Background`) without requiring broader
+filesystem access.
 
 **AppImage (any distro):**
 
@@ -236,8 +275,10 @@ In a NixOS or Home Manager flake configuration, add `inputs.amber.url = "github:
     that runs Amber at login (listed under System Settings → General → Login
     Items & Extensions)
   - Linux: installs and enables a hardened systemd **user** service that
-    starts Amber with the desktop session. No `MemoryDenyWriteExecute` (the
-    JVM's JIT cannot run under it); the unit still gets
+    starts Amber with the desktop session (or, inside Flatpak, registers
+    autostart through the XDG Background Portal,
+    `org.freedesktop.portal.Background`). No `MemoryDenyWriteExecute` (the
+    JVM's JIT cannot run under it); the systemd unit still gets
     `ProtectSystem=strict`, seccomp, `NoNewPrivileges` and friends
 - Windows installer (MSI/EXE) adds a Start Menu entry and a desktop shortcut
 - Linux tarball: `Amber/install-desktop-entry.sh` adds Amber to the app
@@ -480,6 +521,7 @@ internals: **[LOCAL_SIGNER.md](LOCAL_SIGNER.md)**.
 ./gradlew :desktop:createDistributable                # runnable app image
 ./gradlew :desktop:packageDeb                         # Linux .deb
 ./gradlew :desktop:packageRpm                         # Linux .rpm
+desktop/packaging/flatpak/build-flatpak.sh <ver> dist # Linux .flatpak (after :desktop:createDistributable)
 ./gradlew :desktop:packageMsi                         # Windows .msi (build on Windows)
 ./gradlew :desktop:packageExe                         # Windows .exe (build on Windows)
 ./gradlew :desktop:packageDmg                         # macOS .dmg (build on macOS)

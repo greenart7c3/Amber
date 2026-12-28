@@ -121,7 +121,27 @@ jobs:
 
       - name: Install Linux packaging tools
         if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends rpm xvfb
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends rpm xvfb flatpak flatpak-builder ostree appstream desktop-file-utils
+
+      - name: Cache Flatpak runtime and SDK
+        if: runner.os == 'Linux'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/share/flatpak
+          key: flatpak-gnome-50-v1-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Install Flatpak runtime and SDK
+        if: runner.os == 'Linux'
+        run: |
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.gnome.Platform//50 org.gnome.Sdk//50
+
+      - name: Cache Flatpak builder state
+        if: runner.os == 'Linux'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: desktop/build/flatpak/state
+          key: flatpak-builder-state-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('desktop/packaging/flatpak/com.greenart7c3.nostrsigner.desktop.yml', 'desktop/packaging/flatpak/patches/**') }}
 
       # Populate :cli configurations into Windows/macOS caches on master when
       # dependency or build files change (or if the warmed cache was evicted)
@@ -216,6 +236,40 @@ jobs:
           fi
           pkill -f 'usr/lib/amber/bin/Amber' || true
 
+      - name: Package Flatpak
+        if: runner.os == 'Linux'
+        env:
+          MATRIX_NAME: ${{ matrix.name }}
+        run: |
+          desktop/packaging/flatpak/build-flatpak.sh "$DIST_VERSION" dist --tree-out "$RUNNER_TEMP/flatpak-tree"
+          tar -C "$RUNNER_TEMP/flatpak-tree" -czf "$RUNNER_TEMP/flatpak-tree-${MATRIX_NAME}.tar.gz" files export metadata
+
+      - name: Smoke test Flatpak
+        if: runner.os == 'Linux'
+        run: |
+          flatpak install --user -y --noninteractive dist/Amber-"$DIST_VERSION"-linux-x86_64.flatpak
+          flatpak info --show-permissions com.greenart7c3.nostrsigner.desktop
+          rm -rf "$HOME/.var/app/com.greenart7c3.nostrsigner.desktop"
+          xvfb-run -a flatpak run --user --env=AMBER_DISABLE_TRAY=1 com.greenart7c3.nostrsigner.desktop > "$RUNNER_TEMP/amber-flatpak.log" 2>&1 &
+          started=false
+          for _ in $(seq 1 25); do
+            if pgrep -f '/app/lib/amber/bin/Amber' > /dev/null; then
+              started=true
+              break
+            fi
+            sleep 1
+          done
+          if [ "$started" = "true" ]; then
+            sleep 5
+          fi
+          cat "$RUNNER_TEMP/amber-flatpak.log"
+          if [ "$started" != "true" ] || ! pgrep -f '/app/lib/amber/bin/Amber' > /dev/null; then
+            echo "::error::Amber Flatpak exited during startup"
+            exit 1
+          fi
+          flatpak kill com.greenart7c3.nostrsigner.desktop || pkill -f '/app/lib/amber/bin/Amber' || true
+          flatpak uninstall --user -y --noninteractive com.greenart7c3.nostrsigner.desktop || true
+
       # Name every installer Amber-<version>-<platform>.<ext>: the macOS DMGs
       # of both architectures would otherwise collide in the release.
       - name: Collect installers
@@ -232,6 +286,15 @@ jobs:
         with:
           name: amber-desktop-${{ matrix.name }}
           path: dist/*
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload Flatpak tree for Orchard
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: flatpak-tree-${{ matrix.name }}
+          path: ${{ runner.temp }}/flatpak-tree-${{ matrix.name }}.tar.gz
           retention-days: 14
           if-no-files-found: error
 

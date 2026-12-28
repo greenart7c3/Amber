@@ -52,6 +52,7 @@ import com.greenart7c3.nostrsigner.desktop.core.BunkerRelays
 import com.greenart7c3.nostrsigner.desktop.core.DesktopSettings
 import com.greenart7c3.nostrsigner.desktop.core.ProfileFetcher
 import com.greenart7c3.nostrsigner.desktop.core.SettingsStore
+import com.greenart7c3.nostrsigner.desktop.core.resolveStartOnBootAfterApply
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -84,7 +85,13 @@ internal fun ColumnScope.DesktopSection(settings: DesktopSettings) {
             checked = settings.startOnBoot,
             onCheckedChange = { value ->
                 SettingsStore.update { it.copy(startOnBoot = value) }
-                AutoStart.setEnabled(value)
+                AutoStart.applyToggleAsync(value) { applied ->
+                    if (!applied) {
+                        SettingsStore.update { current ->
+                            current.copy(startOnBoot = resolveStartOnBootAfterApply(current.startOnBoot, value, applied = false))
+                        }
+                    }
+                }
             },
         )
     }

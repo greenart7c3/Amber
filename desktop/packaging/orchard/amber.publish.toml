@@ -1,0 +1,27 @@
+[app]
+id = "com.greenart7c3.nostrsigner.desktop"
+name = "Amber"
+summary = "Nostr event signer (NIP-46 bunker)"
+description-file = "description.md"
+categories = ["Network", "Utilities"]
+license = "MIT"
+repository = "https://github.com/greenart7c3/Amber"
+icon = "https://raw.githubusercontent.com/greenart7c3/Amber/master/fastlane/metadata/android/en-US/images/icon.png"
+
+[release]
+version = "7.2.0"
+channel = "stable"
+arch = "linux-x86_64"
+platforms = ["linux-x86_64"]
+notes = "See GitHub Releases and docs/changelogs for release notes."
+
+[artifact]
+tree = "tree"
+
+[publish]
+relays = [
+  "wss://relay.orchard.rocks",
+  "wss://relay.primal.net",
+  "wss://nos.lol",
+]
+tag = "latest"

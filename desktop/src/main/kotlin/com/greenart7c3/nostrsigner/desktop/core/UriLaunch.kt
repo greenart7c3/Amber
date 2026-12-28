@@ -55,9 +55,12 @@ object UriLaunch {
 
     internal var runtimeDirOverride: String? = null
 
-    private fun xdgRuntimeDir(): String = runtimeDirOverride
-        ?: (if (isLinux) System.getenv("XDG_RUNTIME_DIR")?.takeIf { it.isNotBlank() } else null)
-        ?: AppDirs.dataDir.absolutePath
+    private fun xdgRuntimeDir(): String = resolveUriRuntimeDir(
+        linux = isLinux,
+        override = runtimeDirOverride,
+        sharedRuntimeDir = FlatpakEnv.sharedRuntimeDir(),
+        fallback = AppDirs.dataDir,
+    )
 
     fun tryAcquireSingleInstance(): Boolean {
         AppDirs.dataDir.mkdirs()
@@ -280,6 +283,15 @@ object UriLaunch {
     private fun socketPath(): Path = Path.of(xdgRuntimeDir(), SOCKET_NAME)
 }
 
+internal fun resolveUriRuntimeDir(
+    linux: Boolean,
+    override: String?,
+    sharedRuntimeDir: File?,
+    fallback: File,
+): String = override
+    ?: (if (linux) sharedRuntimeDir?.absolutePath else null)
+    ?: fallback.absolutePath
+
 internal object SchemeHandlerPolicy {
     private const val SKIP_HANDLER_REGISTRATION_PROPERTY = "amber.skipUriHandlerRegistration"
 
@@ -290,8 +302,9 @@ internal object SchemeHandlerPolicy {
         debug: Boolean,
         debugUriHandler: Boolean = System.getProperty("amber.uriHandler").toBoolean(),
         skipRegistration: Boolean = System.getProperty(SKIP_HANDLER_REGISTRATION_PROPERTY).toBoolean(),
+        flatpak: Boolean = FlatpakEnv.isFlatpak(),
     ): Boolean {
-        if (!linux || skipRegistration) return false
+        if (!linux || skipRegistration || flatpak) return false
         return !debug || debugUriHandler
     }
 

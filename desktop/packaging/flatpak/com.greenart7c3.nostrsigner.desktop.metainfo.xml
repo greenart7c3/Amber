@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.greenart7c3.nostrsigner.desktop</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Amber</name>
+  <summary>Nostr event signer (NIP-46 bunker)</summary>
+  <developer id="com.greenart7c3">
+    <name>greenart7c3</name>
+  </developer>
+  <description>
+    <p>
+      Amber Desktop is a Nostr event signer (NIP-46 remote bunker and NIP-5F local
+      socket signer) that keeps your private keys segregated in a dedicated
+      passphrase-protected application.
+    </p>
+    <ul>
+      <li>Manage multiple Nostr accounts with Argon2id-wrapped key storage and Secret Service integration</li>
+      <li>Approve or reject signing and encryption requests with fine-grained per-app and per-kind permissions</li>
+      <li>Connect via bunker:// and nostrconnect:// URIs, a built-in local relay, or built-in Tor (Arti)</li>
+      <li>Native desktop notifications with quick Approve/Reject actions and system tray integration</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">com.greenart7c3.nostrsigner.desktop.desktop</launchable>
+  <url type="homepage">https://github.com/greenart7c3/Amber</url>
+  <url type="bugtracker">https://github.com/greenart7c3/Amber/issues</url>
+  <url type="vcs-browser">https://github.com/greenart7c3/Amber</url>
+  <categories>
+    <category>Network</category>
+    <category>Security</category>
+  </categories>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="7.2.0" date="2026-12-28" />
+  </releases>
+</component>

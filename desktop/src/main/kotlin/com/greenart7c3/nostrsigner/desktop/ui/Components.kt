@@ -23,9 +23,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.v2.ScrollbarAdapter
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CheckboxColors
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -33,12 +36,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedSecureTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonColors
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -184,18 +193,60 @@ fun AmberButton(
 }
 
 @Composable
+internal fun amberOutlinedTextFieldColors(): TextFieldColors {
+    val accent = amberAccentColor()
+    val selectionColors = remember(accent) {
+        TextSelectionColors(
+            handleColor = accent,
+            backgroundColor = accent.copy(alpha = 0.25f),
+        )
+    }
+    return OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = accent,
+        focusedLabelColor = accent,
+        cursorColor = accent,
+        selectionColors = selectionColors,
+    )
+}
+
+@Composable
+internal fun amberCheckboxColors(): CheckboxColors = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
+    CheckboxDefaults.colors()
+} else {
+    CheckboxDefaults.colors(
+        checkedColor = primaryVariant,
+        checkmarkColor = Color.White,
+    )
+}
+
+@Composable
+internal fun amberRadioButtonColors(): RadioButtonColors = RadioButtonDefaults.colors(
+    selectedColor = amberAccentColor(),
+)
+
+@Composable
+internal fun amberSwitchColors(): SwitchColors = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
+    SwitchDefaults.colors()
+} else {
+    SwitchDefaults.colors(
+        checkedThumbColor = Color.White,
+        checkedTrackColor = primaryVariant,
+        checkedBorderColor = primaryVariant,
+    )
+}
+
+@Composable
 fun AmberTextButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
     TextButton(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
-        colors = ButtonDefaults.textButtonColors(contentColor = if (darkTheme) primaryColor else primaryVariant),
+        colors = ButtonDefaults.textButtonColors(contentColor = amberAccentColor()),
     ) {
         Text(text)
     }
@@ -312,7 +363,7 @@ fun SignPolicySelector(
                     .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RadioButton(selected = selected == value, onClick = null)
+                RadioButton(selected = selected == value, onClick = null, colors = amberRadioButtonColors())
                 Spacer(Modifier.width(8.dp))
                 Column {
                     Text(stringResource(titleKey), style = MaterialTheme.typography.bodyMedium)
@@ -460,6 +511,7 @@ internal fun PassphraseField(
         enabled = enabled,
         textObfuscationMode = TextObfuscationMode.Hidden,
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+        colors = amberOutlinedTextFieldColors(),
         modifier = modifier
             .fillMaxWidth()
             .semantics { contentType = ContentType.Password }

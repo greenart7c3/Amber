@@ -84,6 +84,7 @@ internal fun ColumnScope.AccountSection(
             onValueChange = { name = it },
             label = { Text(stringResource(Res.string.name)) },
             singleLine = true,
+            colors = amberOutlinedTextFieldColors(),
             modifier = Modifier.widthIn(max = 420.dp).weight(1f, fill = false),
         )
         AmberOutlinedButton(

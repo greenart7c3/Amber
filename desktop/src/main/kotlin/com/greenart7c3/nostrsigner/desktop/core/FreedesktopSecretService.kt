@@ -232,7 +232,7 @@ internal object FreedesktopSecretService {
         return built
     }
 
-    private fun ensureUnixSocketExists(address: String?) {
+    internal fun ensureUnixSocketExists(address: String?) {
         val effectiveAddress = address
             ?: System.getProperty("DBUS_SESSION_BUS_ADDRESS")
             ?: System.getenv("DBUS_SESSION_BUS_ADDRESS")

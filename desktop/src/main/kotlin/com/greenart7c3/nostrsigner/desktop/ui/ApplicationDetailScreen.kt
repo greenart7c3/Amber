@@ -232,6 +232,7 @@ private fun ApplicationNameRow(
             onValueChange = { name = it },
             label = { Text(stringResource(Res.string.name)) },
             singleLine = true,
+            colors = amberOutlinedTextFieldColors(),
             modifier = Modifier.widthIn(max = 420.dp).weight(1f, fill = false),
         )
         AmberOutlinedButton(
@@ -602,7 +603,7 @@ private fun PermissionCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.primary), RoundedCornerShape(6.dp))
+            .border(BorderStroke(1.dp, amberAccentColor()), RoundedCornerShape(6.dp))
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         PermissionHeader(title = title, permission = permission, onDelete = onDelete)

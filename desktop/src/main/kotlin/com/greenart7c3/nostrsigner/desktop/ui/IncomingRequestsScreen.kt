@@ -373,7 +373,7 @@ private fun ConnectPermissionChecklist(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.clickable { toggleAll() },
         ) {
-            TriStateCheckbox(state = allCheckedState, onClick = toggleAll)
+            TriStateCheckbox(state = allCheckedState, onClick = toggleAll, colors = amberCheckboxColors())
             Text(stringResource(Res.string.select_deselect_all), style = MaterialTheme.typography.bodyMedium)
         }
         connectChoice.granted.forEachIndexed { index, perm ->
@@ -401,6 +401,7 @@ private fun ConnectPermissionRow(
         Checkbox(
             checked = permission.checked,
             onCheckedChange = onToggle,
+            colors = amberCheckboxColors(),
         )
         Text(
             Permission(permission.type, permission.kind).localizedBasicGrantLabel(shouldTranslateConnect = true),

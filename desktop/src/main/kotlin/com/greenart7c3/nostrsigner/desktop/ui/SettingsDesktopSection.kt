@@ -130,6 +130,7 @@ private fun LocalBunkerPortRow(configuredPort: Int?) {
             onValueChange = { portText = it.filter(Char::isDigit).take(5) },
             label = { Text(stringResource(Res.string.d_local_bunker_port)) },
             singleLine = true,
+            colors = amberOutlinedTextFieldColors(),
             modifier = Modifier.widthIn(max = 180.dp),
         )
         AmberOutlinedButton(
@@ -164,6 +165,11 @@ internal fun SettingSwitch(
             Text(title, style = MaterialTheme.typography.bodyMedium)
             Text(description, style = MaterialTheme.typography.bodySmall)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            colors = amberSwitchColors(),
+        )
     }
 }

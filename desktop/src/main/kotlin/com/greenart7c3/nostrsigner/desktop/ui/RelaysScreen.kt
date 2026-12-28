@@ -157,6 +157,7 @@ private fun DefaultRelayInputRow(
                 label = { Text(stringResource(Res.string.d_relay_hint)) },
                 singleLine = true,
                 enabled = !checking,
+                colors = amberOutlinedTextFieldColors(),
                 modifier = Modifier.widthIn(max = 420.dp).weight(1f, fill = false),
             )
             AmberOutlinedButton(

@@ -59,6 +59,7 @@ import com.greenart7c3.nostrsigner.desktop.core.BunkerRelays
 import com.greenart7c3.nostrsigner.desktop.core.CrashReporter
 import com.greenart7c3.nostrsigner.desktop.core.DesktopAccount
 import com.greenart7c3.nostrsigner.desktop.core.InitialWindowMode
+import com.greenart7c3.nostrsigner.desktop.core.LinuxSystemTheme
 import com.greenart7c3.nostrsigner.desktop.core.LocalBunkerRelay
 import com.greenart7c3.nostrsigner.desktop.core.LocalSigner
 import com.greenart7c3.nostrsigner.desktop.core.LockedConnectionIndex
@@ -234,6 +235,9 @@ private fun setX11WindowClass() {
 }
 
 fun main(args: Array<String>) {
+    if (System.getProperty("apple.awt.application.appearance") == null) {
+        System.setProperty("apple.awt.application.appearance", "system")
+    }
     CrashReporter.install()
     Strings.install()
     val launchUri = UriLaunch.extract(args) ?: UriLaunch.readForwardedUri()
@@ -246,6 +250,10 @@ fun main(args: Array<String>) {
     if (DesktopTray.isLinux) {
         startLinuxNativeTray()
         setX11WindowClass()
+    }
+    if (LinuxSystemTheme.isLinux()) {
+        LinuxSystemTheme.start(AmberDesktop.applicationIOScope)
+        LinuxSystemTheme.awaitInitialProbe()
     }
 
     Session.boot()
@@ -474,7 +482,12 @@ private fun ApplicationScope.DesktopLifecycleEffects(
             }
         }
     }
-    DisposableEffect(Unit) { onDispose { DesktopTray.instance.value?.shutdown() } }
+    DisposableEffect(Unit) {
+        onDispose {
+            DesktopTray.instance.value?.shutdown()
+            LinuxSystemTheme.stop()
+        }
+    }
 }
 
 @Composable
@@ -802,7 +815,12 @@ private fun WindowPlatformEffects(window: Window) {
     val focused = LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(focused) {
         DesktopTray.windowFocused.value = focused
-        if (focused) PassphraseLock.recordActivity()
+        if (focused) {
+            PassphraseLock.recordActivity()
+            if (LinuxSystemTheme.isLinux()) {
+                withContext(Dispatchers.IO) { LinuxSystemTheme.refreshNow() }
+            }
+        }
     }
 }
 

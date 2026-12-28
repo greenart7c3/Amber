@@ -225,7 +225,11 @@ private fun ColumnScope.DesktopAutoSignNonEventList(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Checkbox(checked = checked, onCheckedChange = { onToggle(type, it) })
+            Checkbox(
+                checked = checked,
+                onCheckedChange = { onToggle(type, it) },
+                colors = amberCheckboxColors(),
+            )
             Text(text = label, style = MaterialTheme.typography.bodyMedium)
         }
     }
@@ -356,6 +360,7 @@ private fun DesktopAddKindsDialogBody(
             placeholder = { Text(stringResource(Res.string.auto_sign_search_kinds)) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             singleLine = true,
+            colors = amberOutlinedTextFieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )
         DesktopCustomKindRow(customKind, onCustomKindChange, onAddCustomKind)
@@ -385,6 +390,7 @@ private fun DesktopCustomKindRow(
             } else {
                 null
             },
+            colors = amberOutlinedTextFieldColors(),
             modifier = Modifier.weight(1f),
         )
         AmberOutlinedButton(text = stringResource(Res.string.add), enabled = customKind.canAdd, onClick = onAddCustomKind)
@@ -414,7 +420,11 @@ private fun DesktopKindChoiceList(kindList: DesktopKindListState) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Checkbox(checked = selected, onCheckedChange = { kindList.onSelectChange(kind, it) })
+                    Checkbox(
+                        checked = selected,
+                        onCheckedChange = { kindList.onSelectChange(kind, it) },
+                        colors = amberCheckboxColors(),
+                    )
                     Text(autoSignKindDisplayLabel(kind), style = MaterialTheme.typography.bodyMedium)
                 }
             }

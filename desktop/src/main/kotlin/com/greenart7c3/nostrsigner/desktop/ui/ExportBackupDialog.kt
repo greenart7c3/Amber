@@ -354,7 +354,7 @@ private fun ExportAccountSelector(
                     .fillMaxWidth()
                     .toggleable(value = isChecked, enabled = enabled, role = Role.Checkbox, onValueChange = { onSelectionChange(record.npub, it) }),
             ) {
-                Checkbox(checked = isChecked, onCheckedChange = null, enabled = enabled)
+                Checkbox(checked = isChecked, onCheckedChange = null, enabled = enabled, colors = amberCheckboxColors())
                 Spacer(Modifier.width(8.dp))
                 Column {
                     Text(record.name.ifBlank { record.npub.toShortenHex() }, style = MaterialTheme.typography.bodyMedium)
@@ -382,7 +382,7 @@ private fun ExportIncludeAppsRow(
                 .fillMaxWidth()
                 .toggleable(value = includeApps, enabled = enabled, role = Role.Checkbox, onValueChange = onIncludeAppsChange),
         ) {
-            Checkbox(checked = includeApps, onCheckedChange = null, enabled = enabled)
+            Checkbox(checked = includeApps, onCheckedChange = null, enabled = enabled, colors = amberCheckboxColors())
             Spacer(Modifier.width(8.dp))
             Text(stringResource(Res.string.backup_include_applications), style = MaterialTheme.typography.bodyMedium)
         }

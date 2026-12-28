@@ -220,6 +220,7 @@ private fun NewKeyPane(scope: CoroutineScope) {
             value = name,
             onValueChange = { name = it },
             label = { Text(stringResource(Res.string.d_name_optional)) },
+            colors = amberOutlinedTextFieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(16.dp))

@@ -540,7 +540,7 @@ private fun AccountRestoreCard(
                     .fillMaxWidth()
                     .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange),
             ) {
-                Checkbox(checked = checked, onCheckedChange = null)
+                Checkbox(checked = checked, onCheckedChange = null, colors = amberCheckboxColors())
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -623,7 +623,7 @@ internal fun BackupAppsCheckList(
                     .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onCheckedChange(app.key, it) })
                     .padding(start = 12.dp),
             ) {
-                Checkbox(checked = checked, onCheckedChange = null)
+                Checkbox(checked = checked, onCheckedChange = null, colors = amberCheckboxColors())
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(app.name.ifBlank { app.key.toShortenHex() }, style = MaterialTheme.typography.bodyMedium)
@@ -671,7 +671,7 @@ internal fun SensitiveConfirmationCheckbox(
             .fillMaxWidth()
             .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange),
     ) {
-        Checkbox(checked = checked, onCheckedChange = null)
+        Checkbox(checked = checked, onCheckedChange = null, colors = amberCheckboxColors())
         Spacer(Modifier.width(8.dp))
         Text(
             stringResource(Res.string.backup_confirm_sensitive_checkbox),

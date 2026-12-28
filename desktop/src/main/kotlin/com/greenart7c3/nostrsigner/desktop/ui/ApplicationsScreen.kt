@@ -151,7 +151,7 @@ private fun ApplicationsToolbar(
                 contentDescription = stringResource(
                     if (sortAlphabetically) Res.string.d_sort_most_recent else Res.string.d_sort_alphabetically,
                 ),
-                tint = if (sortAlphabetically) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+                tint = if (sortAlphabetically) amberAccentColor() else MaterialTheme.colorScheme.onBackground,
             )
         }
     }
@@ -262,6 +262,7 @@ private fun NostrConnectDialog(
                     value = uri,
                     onValueChange = { uri = it },
                     label = { Text("nostrconnect://…") },
+                    colors = amberOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -387,6 +388,7 @@ private fun NewBunkerFormFields(
             onValueChange = onNameChange,
             label = { Text(stringResource(Res.string.d_application_name)) },
             singleLine = true,
+            colors = amberOutlinedTextFieldColors(),
             modifier = Modifier.fillMaxWidth().focusRequester(nameFocus),
         )
         LaunchedEffect(Unit) { nameFocus.requestFocus() }

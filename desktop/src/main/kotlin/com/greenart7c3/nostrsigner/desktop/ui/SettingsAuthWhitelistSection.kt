@@ -46,6 +46,7 @@ internal fun ColumnScope.AuthWhitelistSection() {
             onValueChange = { input = it },
             label = { Text(stringResource(Res.string.add_relay_to_whitelist)) },
             singleLine = true,
+            colors = amberOutlinedTextFieldColors(),
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(8.dp))

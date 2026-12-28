@@ -30,6 +30,7 @@ tasks.test {
     // "null", which AppDirs happily uses as a directory name), so point
     // XDG_DATA_HOME and APPDATA at the pristine home instead.
     environment("XDG_DATA_HOME", File(testHome, "xdg-data").absolutePath)
+    environment("XDG_CONFIG_HOME", File(testHome, "xdg-config").absolutePath)
     environment("APPDATA", File(testHome, "appdata").absolutePath)
     environment("DBUS_SESSION_BUS_ADDRESS", "unix:path=${File(testHome, "no-dbus").absolutePath}")
     systemProperty("user.home", testHome.absolutePath)
@@ -282,6 +283,8 @@ compose.desktop {
         // reads the user's Windows/macOS date and time settings (12/24-hour,
         // custom patterns); Linux has no HOST adapter and falls back to CLDR.
         jvmArgs += "-Djava.locale.providers=HOST,CLDR"
+        // Sync AWT/Skiko app appearance and window chrome with macOS System theme.
+        jvmArgs += "-Dapple.awt.application.appearance=system"
 
         nativeDistributions {
             // Built-in Tor: the prebuilt Arti library of each OS/arch

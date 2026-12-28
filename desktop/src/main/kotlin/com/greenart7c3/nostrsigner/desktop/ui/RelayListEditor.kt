@@ -167,6 +167,7 @@ private fun RelayInputRow(
                 label = { Text(stringResource(Res.string.d_relay_hint)) },
                 singleLine = true,
                 enabled = !checking,
+                colors = amberOutlinedTextFieldColors(),
                 modifier = Modifier.weight(1f),
             )
             AmberOutlinedButton(

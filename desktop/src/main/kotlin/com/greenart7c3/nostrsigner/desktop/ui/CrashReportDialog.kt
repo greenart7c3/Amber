@@ -89,6 +89,7 @@ private fun CrashReportEditor(
             value = report,
             onValueChange = onReportChange,
             enabled = enabled,
+            colors = amberOutlinedTextFieldColors(),
             textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
             modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 360.dp),
         )

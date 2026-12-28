@@ -164,6 +164,7 @@ private fun ColumnScope.ExternalTorSection(
             onValueChange = { value -> portText = value.filter { it.isDigit() }.take(5) },
             label = { Text(stringResource(Res.string.d_tor_socks_port)) },
             singleLine = true,
+            colors = amberOutlinedTextFieldColors(),
             modifier = Modifier.widthIn(max = 200.dp),
         )
         AmberOutlinedButton(

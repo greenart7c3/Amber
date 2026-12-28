@@ -604,7 +604,7 @@ private fun DesktopCountPill(
         DesktopGroupState.ALL_DENIED -> MaterialTheme.colorScheme.onErrorContainer
         else -> if (dark) primaryColor else Color(0xFF6B4100)
     }
-    val borderMod = if (state == DesktopGroupState.PARTIAL) Modifier.border(1.dp, primaryColor, RoundedCornerShape(999.dp)) else Modifier
+    val borderMod = if (state == DesktopGroupState.PARTIAL) Modifier.border(1.dp, amberAccentColor(), RoundedCornerShape(999.dp)) else Modifier
     Text(
         text = "$approvedCount/$totalCount",
         style = MaterialTheme.typography.labelSmall,
@@ -816,7 +816,7 @@ private fun DesktopBatchRequestRow(
                     text = if (selected) "${stringResource(Res.string.see_details)} (D)" else stringResource(Res.string.see_details),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isDesktopDark()) primaryColor else primaryVariant,
+                    color = amberAccentColor(),
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
@@ -979,7 +979,7 @@ private fun DesktopBatchConfirmBar(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DesktopSummaryDot(primaryColor, stringResource(Res.string.batch_approved_count, approvedCount))
+                    DesktopSummaryDot(amberAccentColor(), stringResource(Res.string.batch_approved_count, approvedCount))
                     if (deniedCount > 0) {
                         DesktopSummaryDot(MaterialTheme.colorScheme.error, stringResource(Res.string.batch_denied_count, deniedCount))
                     }
@@ -1003,7 +1003,7 @@ private fun DesktopBatchConfirmBar(
                     fillWidth = false,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DesktopSummaryDot(primaryColor, stringResource(Res.string.batch_approved_count, approvedCount))
+                    DesktopSummaryDot(amberAccentColor(), stringResource(Res.string.batch_approved_count, approvedCount))
                     if (deniedCount > 0) {
                         DesktopSummaryDot(MaterialTheme.colorScheme.error, stringResource(Res.string.batch_denied_count, deniedCount))
                     }

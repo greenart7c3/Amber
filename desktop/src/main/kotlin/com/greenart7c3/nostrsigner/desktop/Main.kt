@@ -21,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
@@ -91,6 +90,8 @@ import com.greenart7c3.nostrsigner.desktop.ui.RequestNotificationPopup
 import com.greenart7c3.nostrsigner.desktop.ui.amberIconPainter
 import com.greenart7c3.nostrsigner.desktop.ui.handleShortcut
 import com.greenart7c3.nostrsigner.desktop.ui.initialWindowSize
+import com.greenart7c3.nostrsigner.desktop.ui.isX11Toolkit
+import com.greenart7c3.nostrsigner.desktop.ui.shouldPersistWindowBounds
 import com.greenart7c3.nostrsigner.desktop.ui.trayIconPainter
 import com.sun.jna.Native
 import com.sun.jna.Pointer
@@ -227,6 +228,7 @@ private object DesktopTray {
 private fun setX11WindowClass() {
     runCatching {
         val toolkit = java.awt.Toolkit.getDefaultToolkit()
+        if (!isX11Toolkit(toolkit.javaClass.name)) return
         toolkit.javaClass.getDeclaredField("awtAppClassName").apply {
             isAccessible = true
             set(toolkit, AppImageIntegration.WINDOW_CLASS)
@@ -421,7 +423,7 @@ private fun PersistWindowBoundsEffect(windowState: WindowState) {
             .drop(1)
             .collectLatest { (placement, size) ->
                 delay(500.milliseconds)
-                if (!shouldPersistWindowBounds(windowState, size)) return@collectLatest
+                if (!shouldPersistWindowBounds(DesktopTray.windowVisible.value, windowState.isMinimized, size)) return@collectLatest
                 SettingsStore.update {
                     if (placement == WindowPlacement.Floating) {
                         it.copy(windowMaximized = false, windowWidth = size.width.value.toInt(), windowHeight = size.height.value.toInt())
@@ -431,11 +433,6 @@ private fun PersistWindowBoundsEffect(windowState: WindowState) {
                 }
             }
     }
-}
-
-private fun shouldPersistWindowBounds(windowState: WindowState, size: DpSize): Boolean {
-    if (!DesktopTray.windowVisible.value || windowState.isMinimized) return false
-    return size.width >= MIN_WINDOW_SIZE.width && size.height >= MIN_WINDOW_SIZE.height
 }
 
 @Composable

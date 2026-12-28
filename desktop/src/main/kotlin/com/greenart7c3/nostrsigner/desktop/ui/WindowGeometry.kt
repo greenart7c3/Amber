@@ -21,19 +21,35 @@ import java.awt.GraphicsEnvironment
 
 val DEFAULT_WINDOW_SIZE = DpSize(1100.dp, 780.dp)
 
-val MIN_WINDOW_SIZE = DpSize(360.dp, 420.dp)
+val MIN_WINDOW_SIZE = DpSize(300.dp, 260.dp)
+
+val MIN_PERSISTED_WINDOW_SIZE = DpSize(600.dp, 420.dp)
 
 private const val SCREEN_MARGIN_DP = 32
+private const val COMPACT_SCREEN_WIDTH_DP = 600
+private const val COMPACT_SCREEN_HEIGHT_DP = 500
 
 fun fitWindowSize(desired: DpSize, usableWidth: Int?, usableHeight: Int?): DpSize {
     if (usableWidth == null || usableHeight == null) return desired
-    val maxWidth = (usableWidth - SCREEN_MARGIN_DP).coerceAtLeast(MIN_WINDOW_SIZE.width.value.toInt())
-    val maxHeight = (usableHeight - SCREEN_MARGIN_DP).coerceAtLeast(MIN_WINDOW_SIZE.height.value.toInt())
+    val safeWidth = usableWidth.coerceAtLeast(1)
+    val safeHeight = usableHeight.coerceAtLeast(1)
+    val margin = if (safeWidth < COMPACT_SCREEN_WIDTH_DP || safeHeight < COMPACT_SCREEN_HEIGHT_DP) 0 else SCREEN_MARGIN_DP
+    val minWidth = MIN_WINDOW_SIZE.width.value.toInt().coerceAtMost(safeWidth)
+    val minHeight = MIN_WINDOW_SIZE.height.value.toInt().coerceAtMost(safeHeight)
+    val maxWidth = (safeWidth - margin).coerceAtLeast(minWidth)
+    val maxHeight = (safeHeight - margin).coerceAtLeast(minHeight)
     return DpSize(
-        desired.width.value.toInt().coerceIn(MIN_WINDOW_SIZE.width.value.toInt(), maxWidth).dp,
-        desired.height.value.toInt().coerceIn(MIN_WINDOW_SIZE.height.value.toInt(), maxHeight).dp,
+        desired.width.value.toInt().coerceIn(minWidth, maxWidth).dp,
+        desired.height.value.toInt().coerceIn(minHeight, maxHeight).dp,
     )
 }
+
+internal fun shouldPersistWindowBounds(visible: Boolean, minimized: Boolean, size: DpSize): Boolean {
+    if (!visible || minimized) return false
+    return size.width >= MIN_PERSISTED_WINDOW_SIZE.width && size.height >= MIN_PERSISTED_WINDOW_SIZE.height
+}
+
+internal fun isX11Toolkit(toolkitClassName: String): Boolean = toolkitClassName == "sun.awt.X11.XToolkit"
 
 fun initialWindowSize(savedWidth: Int?, savedHeight: Int?): DpSize {
     val desired = if (savedWidth != null && savedHeight != null) DpSize(savedWidth.dp, savedHeight.dp) else DEFAULT_WINDOW_SIZE

@@ -54,6 +54,7 @@ Categories=Network;
 Terminal=false
 StartupWMClass=amber-Amber
 MimeType=x-scheme-handler/nostrconnect;
+X-Purism-FormFactor=Workstation;Mobile;
 EOF
 cat > "$appdir/AppRun" << 'EOF'
 #!/bin/sh

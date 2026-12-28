@@ -62,6 +62,8 @@ import com.greenart7c3.nostrsigner.desktop.core.PendingBunkerRequest
 import com.greenart7c3.nostrsigner.desktop.core.allowsQuickApprove
 import com.sun.jna.Native
 import java.awt.GraphicsEnvironment
+import java.awt.Rectangle
+import java.awt.Toolkit
 import java.awt.geom.RoundRectangle2D
 import javax.swing.JWindow
 import kotlin.time.Duration.Companion.milliseconds
@@ -82,6 +84,35 @@ private val isLinux = !isMac && !isWindows
 
 private class PopupAction(val label: String, val onClick: () -> Unit)
 
+private const val DEFAULT_MAC_POPUP_WIDTH_DP = 344
+private const val DEFAULT_DESKTOP_POPUP_WIDTH_DP = 364
+private const val MIN_POPUP_WIDTH_DP = 260
+
+internal fun popupCardWidth(usableWidth: Int?, defaultWidth: Int): Int {
+    if (usableWidth == null) return defaultWidth
+    val margin = SCREEN_MARGIN.value.toInt()
+    val available = (usableWidth - margin * 2).coerceAtLeast(1)
+    return available.coerceAtMost(defaultWidth).coerceAtLeast(minOf(MIN_POPUP_WIDTH_DP, available))
+}
+
+internal fun popupPositionForBounds(
+    bounds: Rectangle,
+    windowSize: DpSize,
+    linux: Boolean = isLinux,
+    windows: Boolean = isWindows,
+): WindowPosition {
+    val margin = SCREEN_MARGIN.value.toInt()
+    val minX = bounds.x + margin
+    val x = (bounds.x + bounds.width - windowSize.width.value.toInt() - margin).coerceAtLeast(minX)
+    val top = if (linux && bounds.y == 0) UNSEEN_WAYLAND_TOP_BAR_HEIGHT.value.toInt() else bounds.y
+    val y = if (windows) {
+        (bounds.y + bounds.height - windowSize.height.value.toInt() - margin).coerceAtLeast(bounds.y + margin)
+    } else {
+        top + margin
+    }
+    return WindowPosition(x.dp, y.dp)
+}
+
 @Composable
 fun RequestNotificationPopup(
     request: PendingBunkerRequest,
@@ -94,9 +125,15 @@ fun RequestNotificationPopup(
     modifier: Modifier = Modifier,
     hover: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
-    val cardSize = if (isMac) DpSize(344.dp, 96.dp) else DpSize(364.dp, 180.dp)
+    val usableBounds = remember { runCatching { GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }.getOrNull() }
+    val defaultWidth = if (isMac) DEFAULT_MAC_POPUP_WIDTH_DP else DEFAULT_DESKTOP_POPUP_WIDTH_DP
+    val cardWidth = popupCardWidth(usableBounds?.width, defaultWidth).dp
+    val cardSize = if (isMac) DpSize(cardWidth, 96.dp) else DpSize(cardWidth, 192.dp)
     val windowSize = DpSize(cardSize.width + SHADOW_PADDING * 2, cardSize.height + SHADOW_PADDING * 2)
-    val position = remember { popupPosition(windowSize) }
+    val position = remember(usableBounds, cardSize, windowSize) {
+        val targetSize = if (isLinux) cardSize else windowSize
+        usableBounds?.let { popupPositionForBounds(it, targetSize) } ?: WindowPosition(Alignment.TopEnd)
+    }
 
     DismissAfterTimeout(request.request.id, hover, onDismiss)
 
@@ -139,15 +176,6 @@ fun RequestNotificationPopup(
     }
 }
 
-private fun popupPosition(windowSize: DpSize): WindowPosition {
-    val bounds = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
-    val margin = SCREEN_MARGIN.value.toInt()
-    val x = bounds.x + bounds.width - windowSize.width.value.toInt() - margin
-    val top = if (isLinux && bounds.y == 0) UNSEEN_WAYLAND_TOP_BAR_HEIGHT.value.toInt() else bounds.y
-    val y = if (isWindows) bounds.y + bounds.height - windowSize.height.value.toInt() - margin else top + margin
-    return WindowPosition(x.dp, y.dp)
-}
-
 @Composable
 private fun DismissAfterTimeout(
     requestId: String,
@@ -172,7 +200,6 @@ private fun LinuxPopupWindow(
 ) {
     val currentContent by rememberUpdatedState(content)
     DisposableEffect(Unit) {
-        val pad = SHADOW_PADDING.value.toInt()
         val width = cardSize.width.value.toInt()
         val height = cardSize.height.value.toInt()
         val popup = JWindow().apply {
@@ -180,7 +207,7 @@ private fun LinuxPopupWindow(
             focusableWindowState = false
             isAutoRequestFocus = false
             isAlwaysOnTop = true
-            setBounds(position.x.value.toInt() + pad, position.y.value.toInt() + pad, width, height)
+            setBounds(position.x.value.toInt(), position.y.value.toInt(), width, height)
             shape = RoundRectangle2D.Double(0.0, 0.0, width.toDouble(), height.toDouble(), 16.0, 16.0)
             contentPane.add(ComposePanel().apply { setContent { currentContent(0.dp) } })
             addNotify()
@@ -220,11 +247,11 @@ private fun WindowsToast(
             .hoverable(hover),
     ) {
         Column(Modifier.fillMaxWidth().weight(1f).clickable(onClick = onOpen)) {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Image(amberIconPainter(), contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(BuildVariant.appName, color = secondary, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                CloseGlyph(secondary, stringResource(Res.string.d_close), onDismiss, Modifier.size(32.dp))
+                CloseGlyph(secondary, stringResource(Res.string.d_close), onDismiss, Modifier.size(40.dp))
             }
             Column(Modifier.padding(horizontal = 16.dp)) {
                 Text(title, color = primary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -232,14 +259,14 @@ private fun WindowsToast(
             }
         }
         Row(
-            Modifier.fillMaxWidth().padding(16.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             actions.forEach { action ->
                 Box(
                     Modifier
                         .weight(1f)
-                        .height(32.dp)
+                        .height(44.dp)
                         .clip(RoundedCornerShape(4.dp))
                         .background(buttonFill)
                         .border(BorderStroke(1.dp, buttonOutline), RoundedCornerShape(4.dp))
@@ -350,6 +377,7 @@ private fun keepBounds(window: java.awt.Window) {
 // AWT writes NORMAL for POPUP JWindows on XWayland, stealing focus on map; set XWindowPeer.windowType after addNotify().
 @Suppress("NoComments")
 private fun markAsX11Popup(window: java.awt.Window) {
+    if (!isX11Toolkit(Toolkit.getDefaultToolkit().javaClass.name)) return
     runCatching {
         val toXWindow = Class.forName("sun.awt.X11.XToolkit").getDeclaredMethod("windowToXWindow", Long::class.javaPrimitiveType)
         toXWindow.isAccessible = true

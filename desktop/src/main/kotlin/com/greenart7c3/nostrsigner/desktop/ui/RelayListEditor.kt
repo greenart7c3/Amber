@@ -6,8 +6,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
@@ -25,8 +28,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.add
 import com.greenart7c3.nostrsigner.commonsui.could_not_connect_to_relay
@@ -135,6 +140,8 @@ internal fun AddRelayAnywayDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = responsiveDialogModifier(),
         title = { Text(stringResource(Res.string.relay)) },
         text = { Text(stringResource(messageKey)) },
         confirmButton = {
@@ -167,8 +174,11 @@ private fun RelayInputRow(
                 label = { Text(stringResource(Res.string.d_relay_hint)) },
                 singleLine = true,
                 enabled = !checking,
+                trailingIcon = { AmberPasteIconButton(onPaste = onValueChange, enabled = !checking) },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (!checking) onAdd() }),
                 colors = amberOutlinedTextFieldColors(),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).bringIntoViewOnFocusAndResize(),
             )
             AmberOutlinedButton(
                 text = if (checking) stringResource(Res.string.d_working) else stringResource(Res.string.add),
@@ -195,7 +205,7 @@ private fun RelayListRow(
 ) {
     Column {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp).height(40.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp).heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(

@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.greenart7c3.nostrsigner.common.backup.BackupPasswordError
 import com.greenart7c3.nostrsigner.common.backup.backupFilename
 import com.greenart7c3.nostrsigner.common.backup.validateBackupPassword
@@ -128,9 +129,16 @@ private fun ExportVerifyIdentityDialog(
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = responsiveDialogModifier(),
         title = { Text(stringResource(Res.string.export_encrypted_backup)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val scroll = rememberScrollState()
+            val maxHeight = responsiveDialogBodyMaxHeight(LocalWindowContentSize.current.height)
+            Column(
+                Modifier.heightIn(max = maxHeight).touchDragScroll(scroll).verticalScroll(scroll),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(stringResource(Res.string.backup_export_verify_passphrase))
                 PassphraseField(
                     label = Res.string.d_passphrase,
@@ -246,6 +254,8 @@ private fun ExportOptionsDialog(
     val selectedNpubs = state.selectedNpubs(accounts)
     AlertDialog(
         onDismissRequest = { if (!state.working) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = responsiveDialogModifier(),
         title = { Text(stringResource(Res.string.export_encrypted_backup)) },
         text = { ExportOptionsBody(accounts = accounts, state = state) },
         confirmButton = {
@@ -283,8 +293,10 @@ private fun ExportOptionsBody(
     state: ExportOptionsState,
 ) {
     val enabled = !state.working
+    val scroll = rememberScrollState()
+    val maxHeight = responsiveDialogBodyMaxHeight(LocalWindowContentSize.current.height)
     Column(
-        Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+        Modifier.fillMaxWidth().heightIn(max = maxHeight).touchDragScroll(scroll).verticalScroll(scroll),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         ExportAccountSelector(
@@ -352,6 +364,7 @@ private fun ExportAccountSelector(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .toggleable(value = isChecked, enabled = enabled, role = Role.Checkbox, onValueChange = { onSelectionChange(record.npub, it) }),
             ) {
                 Checkbox(checked = isChecked, onCheckedChange = null, enabled = enabled, colors = amberCheckboxColors())
@@ -380,6 +393,7 @@ private fun ExportIncludeAppsRow(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .toggleable(value = includeApps, enabled = enabled, role = Role.Checkbox, onValueChange = onIncludeAppsChange),
         ) {
             Checkbox(checked = includeApps, onCheckedChange = null, enabled = enabled, colors = amberCheckboxColors())

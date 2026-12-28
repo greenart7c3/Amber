@@ -1,9 +1,11 @@
 package com.greenart7c3.nostrsigner.desktop.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,16 +15,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.v2.ScrollbarAdapter
 import androidx.compose.material3.Button
@@ -33,6 +40,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedSecureTextField
@@ -71,11 +79,15 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
@@ -89,6 +101,7 @@ import com.greenart7c3.nostrsigner.commonsui.d_qr_code
 import com.greenart7c3.nostrsigner.commonsui.d_remember_prefix
 import com.greenart7c3.nostrsigner.commonsui.delete_after
 import com.greenart7c3.nostrsigner.commonsui.localizedBasicGrantLabel
+import com.greenart7c3.nostrsigner.commonsui.paste_from_clipboard
 import com.greenart7c3.nostrsigner.commonsui.sign_policy_basic
 import com.greenart7c3.nostrsigner.commonsui.sign_policy_basic_explainer
 import com.greenart7c3.nostrsigner.commonsui.sign_policy_fully
@@ -100,7 +113,10 @@ import com.greenart7c3.nostrsigner.desktop.core.DeleteAfterType
 import com.greenart7c3.nostrsigner.desktop.core.RememberType
 import com.greenart7c3.nostrsigner.desktop.core.TrayIcon
 import com.greenart7c3.nostrsigner.desktop.core.rememberTypeDisplayOrder
+import java.awt.Toolkit
+import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
+import java.awt.datatransfer.Transferable
 import java.awt.image.BufferedImage
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -116,6 +132,58 @@ fun rememberCopyText(): (String) -> Unit {
     val scope = rememberCoroutineScope()
     return remember(clipboard, scope) {
         { text -> scope.launch { clipboard.setClipEntry(ClipEntry(StringSelection(text))) } }
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun rememberPasteText(): ((String) -> Unit) -> Unit {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    return remember(clipboard, scope) {
+        { onText ->
+            scope.launch {
+                val text = readClipboardText(clipboard)
+                if (!text.isNullOrEmpty()) onText(text)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+private suspend fun readClipboardText(clipboard: Clipboard): String? {
+    val fromCompose = runCatching {
+        val transferable = clipboard.getClipEntry()?.nativeClipEntry as? Transferable
+        extractTransferableString(transferable)
+    }.getOrNull()
+    if (!fromCompose.isNullOrEmpty()) return fromCompose
+    return runCatching {
+        val transferable = Toolkit.getDefaultToolkit().systemClipboard.getContents(null)
+        extractTransferableString(transferable)
+    }.getOrNull()
+}
+
+private fun extractTransferableString(transferable: Transferable?): String? {
+    if (transferable == null || !transferable.isDataFlavorSupported(DataFlavor.stringFlavor)) return null
+    return transferable.getTransferData(DataFlavor.stringFlavor) as? String
+}
+
+@Composable
+internal fun AmberPasteIconButton(
+    onPaste: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val pasteText = rememberPasteText()
+    IconButton(
+        onClick = { pasteText(onPaste) },
+        enabled = enabled,
+        modifier = modifier,
+    ) {
+        Icon(
+            imageVector = AmberIcons.Filled.ContentPaste,
+            contentDescription = stringResource(Res.string.paste_from_clipboard),
+        )
     }
 }
 
@@ -165,7 +233,14 @@ fun AmberTabRow(
             Tab(
                 selected = index == selectedTabIndex,
                 onClick = { onSelect(index) },
-                text = { Text(title) },
+                text = {
+                    Text(
+                        title,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                },
                 selectedContentColor = MaterialTheme.colorScheme.onBackground,
                 unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -331,16 +406,64 @@ fun QrCodeImage(
 
 @Composable
 fun ScrollbarBox(
-    adapter: ScrollbarAdapter,
+    scrollState: ScrollState,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    ScrollbarBoxContent(
+        adapter = rememberScrollbarAdapter(scrollState),
+        scrollableState = scrollState,
+        modifier = modifier,
+        content = content,
+    )
+}
+
+@Composable
+fun ScrollbarBox(
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    ScrollbarBoxContent(
+        adapter = rememberScrollbarAdapter(listState),
+        scrollableState = listState,
+        modifier = modifier,
+        content = content,
+    )
+}
+
+@Composable
+internal fun DesktopSelectionContainer(content: @Composable () -> Unit) {
+    if (LocalLayoutWidth.current == LayoutWidth.COMPACT) {
+        content()
+    } else {
+        SelectionContainer(content = content)
+    }
+}
+
+@Composable
+private fun ScrollbarBoxContent(
+    adapter: ScrollbarAdapter,
+    scrollableState: ScrollableState,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val compact = LocalLayoutWidth.current == LayoutWidth.COMPACT
     Box(modifier) {
-        Box(Modifier.fillMaxSize().padding(end = 12.dp)) { content() }
-        VerticalScrollbar(
-            adapter = adapter,
-            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
-        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(end = if (compact) 0.dp else 12.dp)
+                .touchDragScroll(scrollableState),
+        ) {
+            content()
+        }
+        if (!compact) {
+            VerticalScrollbar(
+                adapter = adapter,
+                modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+            )
+        }
     }
 }
 
@@ -393,6 +516,7 @@ internal fun BasicPermissionsDisclosure(modifier: Modifier = Modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .clickable { expanded = !expanded }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -480,6 +604,9 @@ internal fun PassphraseField(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     autoFocus: Boolean = false,
+    imeAction: ImeAction = ImeAction.Default,
+    onKeyboardAction: (() -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
 ) {
     val state = rememberTextFieldState(value)
     val editsAwaitingEcho = remember { ArrayDeque<String>() }
@@ -510,10 +637,17 @@ internal fun PassphraseField(
         label = { Text(stringResource(label)) },
         enabled = enabled,
         textObfuscationMode = TextObfuscationMode.Hidden,
-        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+        keyboardOptions = KeyboardOptions(
+            autoCorrectEnabled = false,
+            keyboardType = KeyboardType.Password,
+            imeAction = imeAction,
+        ),
+        onKeyboardAction = onKeyboardAction?.let { action -> KeyboardActionHandler { action() } },
+        trailingIcon = trailingIcon,
         colors = amberOutlinedTextFieldColors(),
         modifier = modifier
             .fillMaxWidth()
+            .bringIntoViewOnFocusAndResize()
             .semantics { contentType = ContentType.Password }
             .let { if (autoFocus) it.focusRequester(focusRequester) else it },
     )

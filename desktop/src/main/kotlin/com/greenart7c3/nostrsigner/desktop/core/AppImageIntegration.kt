@@ -46,6 +46,7 @@ object AppImageIntegration {
         Categories=Network;
         Terminal=false
         StartupWMClass=$WINDOW_CLASS
+        X-Purism-FormFactor=Workstation;Mobile;
     """.trimIndent() + "\n"
 
     internal fun execTarget(entry: String): String? {

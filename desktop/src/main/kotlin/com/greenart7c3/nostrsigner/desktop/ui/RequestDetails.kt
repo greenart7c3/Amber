@@ -8,9 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -155,15 +153,21 @@ internal fun RequestDetailsDialog(
     onDismiss: () -> Unit,
 ) {
     val window = LocalWindowContentSize.current
+    val maxHeight = responsiveDialogBodyMaxHeight(
+        windowHeight = window.height,
+        maxCap = MAX_DETAILS_HEIGHT,
+        chromeReserve = DIALOG_TITLE_AND_BUTTONS_HEIGHT,
+        minHeight = MIN_DETAILS_HEIGHT,
+    )
     AlertDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
-        modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(if (LocalLayoutWidth.current == LayoutWidth.COMPACT) 12.dp else 24.dp),
+        modifier = responsiveDialogModifier(maxWidth = 720.dp),
         title = { Text(req.type.describe(req.kind, req.encryptedContent)) },
         text = {
             val scroll = rememberScrollState()
             Column(
-                Modifier.heightIn(max = (window.height - DIALOG_TITLE_AND_BUTTONS_HEIGHT).coerceIn(MIN_DETAILS_HEIGHT, MAX_DETAILS_HEIGHT)).verticalScroll(scroll),
+                Modifier.heightIn(max = maxHeight).touchDragScroll(scroll).verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 RequestDetailsBody(details)
@@ -247,7 +251,7 @@ private fun ColumnScope.DetailSection(
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-            SelectionContainer {
+            DesktopSelectionContainer {
                 Text(
                     value,
                     style = MaterialTheme.typography.bodyMedium,

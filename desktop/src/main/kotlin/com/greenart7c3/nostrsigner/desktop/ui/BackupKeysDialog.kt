@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.greenart7c3.nostrsigner.common.backup.BackupPasswordError
 import com.greenart7c3.nostrsigner.common.backup.validateBackupPassword
 import com.greenart7c3.nostrsigner.commonsui.Res
@@ -60,9 +61,13 @@ internal fun BackupDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = responsiveDialogModifier(),
         title = { Text(stringResource(Res.string.backup_keys)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            val scroll = rememberScrollState()
+            val maxHeight = responsiveDialogBodyMaxHeight(LocalWindowContentSize.current.height)
+            Column(Modifier.heightIn(max = maxHeight).touchDragScroll(scroll).verticalScroll(scroll)) {
                 PlainKeyBackupSection(account = account, onRequestCopy = { confirmCopy = true })
                 Spacer(Modifier.height(12.dp))
                 EncryptedKeyBackupSection(account = account, copyText = copyText)
@@ -160,12 +165,13 @@ private fun ColumnScope.EncryptedKeyBackupSection(
         },
     )
     if (ncryptsec.isNotBlank()) {
+        val ncryptsecScroll = rememberScrollState()
         Spacer(Modifier.height(4.dp))
         Text(
             ncryptsec,
             fontFamily = FontFamily.Monospace,
             style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.heightIn(max = 90.dp).verticalScroll(rememberScrollState()),
+            modifier = Modifier.heightIn(max = 90.dp).touchDragScroll(ncryptsecScroll).verticalScroll(ncryptsecScroll),
         )
     }
     AmberTextButton(
@@ -218,6 +224,8 @@ private fun ConfirmCopyNsecDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = responsiveDialogModifier(),
         title = { Text(stringResource(Res.string.warning)) },
         text = { Text(stringResource(Res.string.d_copy_nsec_warning)) },
         confirmButton = {

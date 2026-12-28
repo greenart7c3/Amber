@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -309,45 +309,61 @@ private fun DesktopBulkActionRow(
     onShowInspector: () -> Unit,
 ) {
     val dark = isDesktopDark()
+    val compact = LocalLayoutWidth.current == LayoutWidth.COMPACT
+    val minHeight = if (compact) 48.dp else 32.dp
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(
+        DesktopActionPill(
             text = stringResource(Res.string.batch_approve_all),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
             color = if (dark) primaryColor else Color(0xFF7A4900),
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(primaryColor.copy(alpha = 0.2f))
-                .clickable(onClick = onApproveAll)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+            background = primaryColor.copy(alpha = 0.2f),
+            minHeight = minHeight,
+            onClick = onApproveAll,
         )
-        Text(
+        DesktopActionPill(
             text = stringResource(Res.string.batch_deny_all),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .clickable(onClick = onDenyAll)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+            background = MaterialTheme.colorScheme.surfaceContainerHigh,
+            minHeight = minHeight,
+            onClick = onDenyAll,
         )
         if (showInspectorToggle) {
-            Text(
+            DesktopActionPill(
                 text = stringResource(Res.string.d_show_details_inspector),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickable(onClick = onShowInspector)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                background = MaterialTheme.colorScheme.surfaceContainerHigh,
+                minHeight = minHeight,
+                onClick = onShowInspector,
             )
         }
+    }
+}
+
+@Composable
+private fun DesktopActionPill(
+    text: String,
+    color: Color,
+    background: Color,
+    minHeight: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .heightIn(min = minHeight)
+            .clip(RoundedCornerShape(8.dp))
+            .background(background)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = color,
+        )
     }
 }
 
@@ -362,7 +378,7 @@ private fun DesktopBatchListPane(
     header: (@Composable () -> Unit)? = null,
 ) {
     val totalGroups = model.apps.sumOf { it.groups.size }
-    ScrollbarBox(rememberScrollbarAdapter(listState), modifier) {
+    ScrollbarBox(listState, modifier) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = listState,
@@ -633,34 +649,46 @@ private fun DesktopApproveDenyToggle(
     val denyBg = if (state == DesktopGroupState.ALL_DENIED) MaterialTheme.colorScheme.error else Color.Transparent
     val denyFg = if (state == DesktopGroupState.ALL_DENIED) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onSurfaceVariant
 
+    val compact = LocalLayoutWidth.current == LayoutWidth.COMPACT
+    val minHeight = if (compact) 48.dp else 28.dp
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(7.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .padding(2.dp),
     ) {
-        Text(
-            text = stringResource(Res.string.approve),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (state != DesktopGroupState.ALL_DENIED) FontWeight.SemiBold else FontWeight.Medium,
-            color = approveFg,
+        Box(
             modifier = Modifier
+                .heightIn(min = minHeight)
                 .clip(RoundedCornerShape(5.dp))
                 .background(approveBg)
                 .clickable { onApproveChange(true) }
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-        )
-        Text(
-            text = stringResource(Res.string.deny),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (state == DesktopGroupState.ALL_DENIED) FontWeight.SemiBold else FontWeight.Medium,
-            color = denyFg,
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(Res.string.approve),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (state != DesktopGroupState.ALL_DENIED) FontWeight.SemiBold else FontWeight.Medium,
+                color = approveFg,
+            )
+        }
+        Box(
             modifier = Modifier
+                .heightIn(min = minHeight)
                 .clip(RoundedCornerShape(5.dp))
                 .background(denyBg)
                 .clickable { onApproveChange(false) }
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-        )
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(Res.string.deny),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (state == DesktopGroupState.ALL_DENIED) FontWeight.SemiBold else FontWeight.Medium,
+                color = denyFg,
+            )
+        }
     }
 }
 
@@ -738,6 +766,8 @@ private fun <T> DesktopInlineOptionStrip(
     onSelect: (T) -> Unit,
     optionLabel: @Composable (T) -> String,
 ) {
+    val compact = LocalLayoutWidth.current == LayoutWidth.COMPACT
+    val minHeight = if (compact) 44.dp else 26.dp
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -755,17 +785,22 @@ private fun <T> DesktopInlineOptionStrip(
         ) {
             options.forEach { option ->
                 val isSelected = option == selected
-                Text(
-                    text = optionLabel(option),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected) Color(0xFF201A0B) else MaterialTheme.colorScheme.onSurfaceVariant,
+                Box(
                     modifier = Modifier
+                        .heightIn(min = minHeight)
                         .clip(RoundedCornerShape(5.dp))
                         .background(if (isSelected) primaryColor else Color.Transparent)
                         .clickable { onSelect(option) }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = optionLabel(option),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) Color(0xFF201A0B) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
@@ -812,17 +847,23 @@ private fun DesktopBatchRequestRow(
                 )
             }
             if (showDetailsButton && details != null) {
-                Text(
-                    text = if (selected) "${stringResource(Res.string.see_details)} (D)" else stringResource(Res.string.see_details),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = amberAccentColor(),
+                val compact = LocalLayoutWidth.current == LayoutWidth.COMPACT
+                Box(
                     modifier = Modifier
+                        .heightIn(min = if (compact) 44.dp else 24.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .clickable { UiState.detailsRequestId.value = req.queueKey }
-                        .padding(horizontal = 9.dp, vertical = 3.dp),
-                )
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (selected && !compact) "${stringResource(Res.string.see_details)} (D)" else stringResource(Res.string.see_details),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = amberAccentColor(),
+                    )
+                }
             }
         }
         DesktopItemApprovalToggle(
@@ -837,6 +878,10 @@ private fun DesktopItemApprovalToggle(
     approved: Boolean,
     onApproveChange: (Boolean) -> Unit,
 ) {
+    val compact = LocalLayoutWidth.current == LayoutWidth.COMPACT
+    val buttonWidth = if (compact) 48.dp else 36.dp
+    val buttonHeight = if (compact) 44.dp else 32.dp
+    val iconSize = if (compact) 20.dp else 16.dp
     Row(
         modifier = Modifier
             .clip(CircleShape)
@@ -845,7 +890,7 @@ private fun DesktopItemApprovalToggle(
     ) {
         Box(
             modifier = Modifier
-                .size(width = 30.dp, height = 26.dp)
+                .size(width = buttonWidth, height = buttonHeight)
                 .clip(CircleShape)
                 .background(if (approved) primaryColor else Color.Transparent)
                 .clickable { onApproveChange(true) },
@@ -855,12 +900,12 @@ private fun DesktopItemApprovalToggle(
                 imageVector = Icons.Default.Check,
                 contentDescription = stringResource(Res.string.approve),
                 tint = if (approved) Color(0xFF201A0B) else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(15.dp),
+                modifier = Modifier.size(iconSize),
             )
         }
         Box(
             modifier = Modifier
-                .size(width = 30.dp, height = 26.dp)
+                .size(width = buttonWidth, height = buttonHeight)
                 .clip(CircleShape)
                 .background(if (!approved) MaterialTheme.colorScheme.error else Color.Transparent)
                 .clickable { onApproveChange(false) },
@@ -870,7 +915,7 @@ private fun DesktopItemApprovalToggle(
                 imageVector = Icons.Default.Close,
                 contentDescription = stringResource(Res.string.deny),
                 tint = if (!approved) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(15.dp),
+                modifier = Modifier.size(iconSize),
             )
         }
     }
@@ -915,7 +960,7 @@ private fun DesktopBatchDetailsInspector(
                 )
             }
             InspectorDecisionBanner(approved = approved, rememberType = rememberType)
-            ScrollbarBox(rememberScrollbarAdapter(scroll), Modifier.weight(1f).fillMaxWidth()) {
+            ScrollbarBox(scroll, Modifier.weight(1f).fillMaxWidth()) {
                 Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                     if (details != null) {
                         RequestDetailsBody(details)
@@ -970,6 +1015,8 @@ private fun DesktopBatchConfirmBar(
     deniedCount: Int,
     narrowLayout: Boolean,
 ) {
+    val compact = LocalLayoutWidth.current == LayoutWidth.COMPACT
+    val confirmText = if (compact) stringResource(Res.string.confirm) else "${stringResource(Res.string.confirm)} (${shortcutLabel("↵")})"
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         if (narrowLayout) {
@@ -985,7 +1032,7 @@ private fun DesktopBatchConfirmBar(
                     }
                 }
                 AmberButton(
-                    text = "${stringResource(Res.string.confirm)} (${shortcutLabel("↵")})",
+                    text = confirmText,
                     onClick = { BatchDecisions.confirmBatch() },
                     fillWidth = true,
                 )
@@ -998,7 +1045,7 @@ private fun DesktopBatchConfirmBar(
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 AmberButton(
-                    text = "${stringResource(Res.string.confirm)} (${shortcutLabel("↵")})",
+                    text = confirmText,
                     onClick = { BatchDecisions.confirmBatch() },
                     fillWidth = false,
                 )
@@ -1008,11 +1055,13 @@ private fun DesktopBatchConfirmBar(
                         DesktopSummaryDot(MaterialTheme.colorScheme.error, stringResource(Res.string.batch_denied_count, deniedCount))
                     }
                 }
-                Text(
-                    text = stringResource(Res.string.d_shortcut_hint_batch, shortcutLabel("↵")),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (!compact) {
+                    Text(
+                        text = stringResource(Res.string.d_shortcut_hint_batch, shortcutLabel("↵")),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

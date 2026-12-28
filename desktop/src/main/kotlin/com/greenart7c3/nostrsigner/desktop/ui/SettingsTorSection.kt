@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -21,7 +23,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.builtin_tor_active
 import com.greenart7c3.nostrsigner.commonsui.builtin_tor_description
@@ -156,6 +161,14 @@ private fun ColumnScope.ExternalTorSection(
     onSave: (Int) -> Unit,
 ) {
     var portText by remember(proxyPort) { mutableStateOf(proxyPort.toString()) }
+    val savePort = {
+        val port = portText.toIntOrNull()
+        if (port == null || port !in 1..65535) {
+            Toaster.toast(getStringBlocking(Res.string.d_tor_invalid_port))
+        } else {
+            onSave(port)
+        }
+    }
     Text(stringResource(Res.string.d_tor_external_sub), style = MaterialTheme.typography.bodySmall)
     Spacer(Modifier.height(4.dp))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -164,19 +177,14 @@ private fun ColumnScope.ExternalTorSection(
             onValueChange = { value -> portText = value.filter { it.isDigit() }.take(5) },
             label = { Text(stringResource(Res.string.d_tor_socks_port)) },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { savePort() }),
             colors = amberOutlinedTextFieldColors(),
-            modifier = Modifier.widthIn(max = 200.dp),
+            modifier = Modifier.widthIn(max = 200.dp).weight(1f, fill = false).bringIntoViewOnFocusAndResize(),
         )
         AmberOutlinedButton(
             text = stringResource(Res.string.save),
-            onClick = {
-                val port = portText.toIntOrNull()
-                if (port == null || port !in 1..65535) {
-                    Toaster.toast(getStringBlocking(Res.string.d_tor_invalid_port))
-                } else {
-                    onSave(port)
-                }
-            },
+            onClick = savePort,
         )
     }
 }
@@ -188,6 +196,8 @@ private fun ConfirmDisableTorDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = responsiveDialogModifier(),
         title = { Text(stringResource(Res.string.do_you_really_want_to_disable_tor_title)) },
         text = { Text(stringResource(Res.string.do_you_really_want_to_disable_tor_text)) },
         confirmButton = {

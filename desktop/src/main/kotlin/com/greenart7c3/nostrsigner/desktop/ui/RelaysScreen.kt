@@ -18,8 +18,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AssistChip
@@ -39,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
@@ -157,8 +159,11 @@ private fun DefaultRelayInputRow(
                 label = { Text(stringResource(Res.string.d_relay_hint)) },
                 singleLine = true,
                 enabled = !checking,
+                trailingIcon = { AmberPasteIconButton(onPaste = onValueChange, enabled = !checking) },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (!checking) onAdd() }),
                 colors = amberOutlinedTextFieldColors(),
-                modifier = Modifier.widthIn(max = 420.dp).weight(1f, fill = false),
+                modifier = Modifier.widthIn(max = 420.dp).weight(1f, fill = false).bringIntoViewOnFocusAndResize(),
             )
             AmberOutlinedButton(
                 text = if (checking) stringResource(Res.string.d_working) else stringResource(Res.string.add),
@@ -190,7 +195,7 @@ private fun RelaysList(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
-    ScrollbarBox(rememberScrollbarAdapter(listState), modifier) {
+    ScrollbarBox(listState, modifier) {
         LazyColumn(
             Modifier.fillMaxSize(),
             state = listState,
@@ -352,44 +357,71 @@ private fun RelayRow(
     onOpenOwner: (DesktopRelayOwner) -> Unit,
     trailing: @Composable () -> Unit = {},
 ) {
+    val compact = LocalLayoutWidth.current == LayoutWidth.COMPACT
+    val normalized = normalizeAsciiRelayUrlOrNull(relay)
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = if (compact) 4.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(relay, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            if (LocalRelays.isLocal(relay)) {
-                Text(
-                    stringResource(Res.string.d_local_relay),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.width(8.dp))
+            if (compact) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(relay, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (LocalRelays.isLocal(relay)) {
+                            Text(
+                                stringResource(Res.string.d_local_relay),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        RelayConnectionStatus(normalized, available, connected)
+                    }
+                }
+            } else {
+                Text(relay, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                if (LocalRelays.isLocal(relay)) {
+                    Text(
+                        stringResource(Res.string.d_local_relay),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                RelayConnectionStatus(normalized, available, connected)
             }
-            RelayConnectionStatus(normalizeAsciiRelayUrlOrNull(relay), available, connected)
             Spacer(Modifier.width(8.dp))
             trailing()
         }
         if (owners.isNotEmpty()) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                owners.forEach { owner ->
-                    val label = if (hasMultipleAccounts) "${owner.appName} (${owner.accountLabel})" else owner.appName
-                    AssistChip(
-                        onClick = { onOpenOwner(owner) },
-                        label = {
-                            Text(
-                                text = label,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
+            RelayOwnersChips(owners, hasMultipleAccounts, onOpenOwner)
+        }
+    }
+}
+
+@Composable
+private fun RelayOwnersChips(
+    owners: List<DesktopRelayOwner>,
+    hasMultipleAccounts: Boolean,
+    onOpenOwner: (DesktopRelayOwner) -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        owners.forEach { owner ->
+            val label = if (hasMultipleAccounts) "${owner.appName} (${owner.accountLabel})" else owner.appName
+            AssistChip(
+                onClick = { onOpenOwner(owner) },
+                label = {
+                    Text(
+                        text = label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                }
-            }
+                },
+            )
         }
     }
 }

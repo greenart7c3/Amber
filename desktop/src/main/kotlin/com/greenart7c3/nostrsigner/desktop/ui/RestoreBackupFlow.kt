@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.greenart7c3.nostrsigner.common.backup.BackupApplication
 import com.greenart7c3.nostrsigner.common.backup.BackupDecryptResult
 import com.greenart7c3.nostrsigner.common.backup.BackupInspectionResult
@@ -248,27 +249,10 @@ internal fun RestoreBackupDialog(
 
     AlertDialog(
         onDismissRequest = { if (!state.working) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = responsiveDialogModifier(),
         title = { Text(stringResource(Res.string.restore_from_backup)) },
-        text = {
-            Column(
-                Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                RestoreBackupBody(
-                    state = state,
-                    scope = scope,
-                    setFirstAsCurrent = Session.account.value == null,
-                    onComplete = { summary ->
-                        val fallbackNpub = summary.accountsWithoutEmbeddedApps.firstOrNull()
-                        if (fallbackNpub != null) {
-                            state.postRestoreRelayNpub = fallbackNpub
-                        } else {
-                            onDismiss()
-                        }
-                    },
-                )
-            }
-        },
+        text = { RestoreBackupDialogBody(state = state, scope = scope, onDismiss = onDismiss) },
         confirmButton = {},
         dismissButton = {
             AmberTextButton(
@@ -281,12 +265,42 @@ internal fun RestoreBackupDialog(
 }
 
 @Composable
+private fun RestoreBackupDialogBody(
+    state: RestoreBackupUiState,
+    scope: CoroutineScope,
+    onDismiss: () -> Unit,
+) {
+    val scroll = rememberScrollState()
+    val maxHeight = responsiveDialogBodyMaxHeight(LocalWindowContentSize.current.height)
+    Column(
+        Modifier.fillMaxWidth().heightIn(max = maxHeight).touchDragScroll(scroll).verticalScroll(scroll),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        RestoreBackupBody(
+            state = state,
+            scope = scope,
+            setFirstAsCurrent = Session.account.value == null,
+            onComplete = { summary ->
+                val fallbackNpub = summary.accountsWithoutEmbeddedApps.firstOrNull()
+                if (fallbackNpub != null) {
+                    state.postRestoreRelayNpub = fallbackNpub
+                } else {
+                    onDismiss()
+                }
+            },
+        )
+    }
+}
+
+@Composable
 private fun PostRestoreRelayHintDialog(
     onCheckRelays: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = responsiveDialogModifier(),
         title = { Text(stringResource(Res.string.restore_from_relays)) },
         text = { Text(stringResource(Res.string.backup_check_relays_hint)) },
         confirmButton = {
@@ -538,6 +552,7 @@ private fun AccountRestoreCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange),
             ) {
                 Checkbox(checked = checked, onCheckedChange = null, colors = amberCheckboxColors())
@@ -620,6 +635,7 @@ internal fun BackupAppsCheckList(
                 verticalAlignment = Alignment.Top,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onCheckedChange(app.key, it) })
                     .padding(start = 12.dp),
             ) {
@@ -669,6 +685,7 @@ internal fun SensitiveConfirmationCheckbox(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange),
     ) {
         Checkbox(checked = checked, onCheckedChange = null, colors = amberCheckboxColors())

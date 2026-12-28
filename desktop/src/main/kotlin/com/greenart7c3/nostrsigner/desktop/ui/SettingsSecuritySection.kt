@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -33,7 +36,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.cancel
 import com.greenart7c3.nostrsigner.commonsui.d_change_passphrase
@@ -206,6 +211,8 @@ private fun ConfirmDisableAutoLockDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = responsiveDialogModifier(),
         title = { Text(stringResource(Res.string.d_lock_never_confirm_title)) },
         text = { Text(stringResource(Res.string.d_lock_never_warning)) },
         confirmButton = {
@@ -293,9 +300,13 @@ private fun EnableWindowsHelloDialog(onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = { if (!working) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = responsiveDialogModifier(),
         title = { Text(stringResource(Res.string.d_windows_hello)) },
         text = {
-            Column {
+            val scroll = rememberScrollState()
+            val maxHeight = responsiveDialogBodyMaxHeight(LocalWindowContentSize.current.height)
+            Column(Modifier.heightIn(max = maxHeight).touchDragScroll(scroll).verticalScroll(scroll)) {
                 Text(stringResource(Res.string.d_windows_hello_enable_passphrase), style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
                 PassphraseField(
@@ -304,6 +315,8 @@ private fun EnableWindowsHelloDialog(onDismiss: () -> Unit) {
                     onValueChange = { passphrase = it },
                     enabled = !working,
                     autoFocus = true,
+                    imeAction = ImeAction.Done,
+                    onKeyboardAction = ::submit,
                     modifier = Modifier.onPreviewKeyEvent { event ->
                         if (event.type == KeyEventType.KeyUp && (event.key == Key.Enter || event.key == Key.NumPadEnter)) {
                             submit()
@@ -385,47 +398,45 @@ private fun ChangePassphraseDialog(onDismiss: () -> Unit) {
     var confirm by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
 
+    fun submit() {
+        if (working) return
+        val error = validateNewPassphrase(newPassphrase, confirm)
+        if (error != null) {
+            Toaster.toast(getStringBlocking(error))
+            return
+        }
+        working = true
+        scope.launch {
+            try {
+                if (applyPassphraseChange(current, newPassphrase)) onDismiss()
+            } finally {
+                working = false
+            }
+        }
+    }
+
     AlertDialog(
         onDismissRequest = { if (!working) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = responsiveDialogModifier(),
         title = { Text(stringResource(Res.string.d_change_the_passphrase)) },
         text = {
-            Column {
-                Text(stringResource(Res.string.d_passphrase_never_stored), style = MaterialTheme.typography.bodySmall)
-                if (helloEnabled) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        stringResource(Res.string.d_change_passphrase_disables_hello),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                PassphraseField(label = Res.string.d_current_passphrase, value = current, onValueChange = { current = it }, autoFocus = true)
-                Spacer(Modifier.height(8.dp))
-                PassphraseField(label = Res.string.d_new_passphrase, value = newPassphrase, onValueChange = { newPassphrase = it })
-                Spacer(Modifier.height(8.dp))
-                PassphraseField(label = Res.string.d_repeat_passphrase, value = confirm, onValueChange = { confirm = it })
-            }
+            ChangePassphraseDialogBody(
+                helloEnabled = helloEnabled,
+                current = current,
+                newPassphrase = newPassphrase,
+                confirm = confirm,
+                onCurrentChange = { current = it },
+                onNewPassphraseChange = { newPassphrase = it },
+                onConfirmChange = { confirm = it },
+                onSubmit = ::submit,
+            )
         },
         confirmButton = {
             AmberTextButton(
                 text = if (working) stringResource(Res.string.d_working) else stringResource(Res.string.save),
                 enabled = !working,
-                onClick = {
-                    val error = validateNewPassphrase(newPassphrase, confirm)
-                    if (error != null) {
-                        Toaster.toast(getStringBlocking(error))
-                        return@AmberTextButton
-                    }
-                    working = true
-                    scope.launch {
-                        try {
-                            if (applyPassphraseChange(current, newPassphrase)) onDismiss()
-                        } finally {
-                            working = false
-                        }
-                    }
-                },
+                onClick = ::submit,
             )
         },
         dismissButton = {
@@ -436,6 +447,55 @@ private fun ChangePassphraseDialog(onDismiss: () -> Unit) {
             )
         },
     )
+}
+
+@Composable
+private fun ChangePassphraseDialogBody(
+    helloEnabled: Boolean,
+    current: String,
+    newPassphrase: String,
+    confirm: String,
+    onCurrentChange: (String) -> Unit,
+    onNewPassphraseChange: (String) -> Unit,
+    onConfirmChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+) {
+    val scroll = rememberScrollState()
+    val maxHeight = responsiveDialogBodyMaxHeight(LocalWindowContentSize.current.height)
+    Column(Modifier.heightIn(max = maxHeight).touchDragScroll(scroll).verticalScroll(scroll)) {
+        Text(stringResource(Res.string.d_passphrase_never_stored), style = MaterialTheme.typography.bodySmall)
+        if (helloEnabled) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(Res.string.d_change_passphrase_disables_hello),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        PassphraseField(
+            label = Res.string.d_current_passphrase,
+            value = current,
+            onValueChange = onCurrentChange,
+            autoFocus = true,
+            imeAction = ImeAction.Next,
+        )
+        Spacer(Modifier.height(8.dp))
+        PassphraseField(
+            label = Res.string.d_new_passphrase,
+            value = newPassphrase,
+            onValueChange = onNewPassphraseChange,
+            imeAction = ImeAction.Next,
+        )
+        Spacer(Modifier.height(8.dp))
+        PassphraseField(
+            label = Res.string.d_repeat_passphrase,
+            value = confirm,
+            onValueChange = onConfirmChange,
+            imeAction = ImeAction.Done,
+            onKeyboardAction = onSubmit,
+        )
+    }
 }
 
 private fun validateNewPassphrase(newPassphrase: String, confirm: String): StringResource? = when {

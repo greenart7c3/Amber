@@ -11,11 +11,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -41,6 +41,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.greenart7c3.nostrsigner.common.SIGN_POLICY_FULLY_TRUST
 import com.greenart7c3.nostrsigner.common.normalizeAsciiRelayUrlOrNull
 import com.greenart7c3.nostrsigner.commonsui.AmberIcons
@@ -169,7 +170,7 @@ private fun ApplicationsList(
     } else {
         apps.sortedByDescending { it.app.lastUsed }
     }
-    ScrollbarBox(rememberScrollbarAdapter(listState), Modifier.fillMaxSize()) {
+    ScrollbarBox(listState, Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 12.dp)) {
             items(sorted.size, key = { sorted[it].app.key }) { index ->
                 val app = sorted[index]
@@ -191,6 +192,7 @@ private fun ApplicationListRow(
         Row(
             Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .clickable(onClick = onClick)
                 .padding(horizontal = 4.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -253,17 +255,22 @@ private fun NostrConnectDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = responsiveDialogModifier(),
         title = { Text(stringResource(Res.string.d_add_an_application)) },
         text = {
-            Column {
+            val scroll = rememberScrollState()
+            val maxHeight = responsiveDialogBodyMaxHeight(LocalWindowContentSize.current.height, maxCap = 360.dp)
+            Column(Modifier.heightIn(max = maxHeight).touchDragScroll(scroll).verticalScroll(scroll)) {
                 Text(stringResource(Res.string.d_paste_nostrconnect))
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = uri,
                     onValueChange = { uri = it },
                     label = { Text("nostrconnect://…") },
+                    trailingIcon = { AmberPasteIconButton(onPaste = { uri = it }) },
                     colors = amberOutlinedTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().bringIntoViewOnFocusAndResize(),
                 )
             }
         },
@@ -309,26 +316,19 @@ private fun NewBunkerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = responsiveDialogModifier(),
         title = { Text(if (bunkerUri == null) stringResource(Res.string.d_add_nsecbunker) else stringResource(Res.string.d_bunker_created)) },
         text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                val uri = bunkerUri
-                if (uri == null) {
-                    NewBunkerFormFields(
-                        name = name,
-                        deleteAfter = deleteAfter,
-                        relays = relays,
-                        onNameChange = { name = it },
-                        onDeleteAfterChange = { deleteAfter = it },
-                        onRelaysChange = { relays = it },
-                    )
-                } else {
-                    BunkerCreatedContent(uri)
-                }
-            }
+            NewBunkerDialogBody(
+                bunkerUri = bunkerUri,
+                name = name,
+                deleteAfter = deleteAfter,
+                relays = relays,
+                onNameChange = { name = it },
+                onDeleteAfterChange = { deleteAfter = it },
+                onRelaysChange = { relays = it },
+            )
         },
         confirmButton = {
             NewBunkerConfirmButton(
@@ -356,6 +356,37 @@ private fun NewBunkerDialog(
             )
         },
     )
+}
+
+@Composable
+private fun NewBunkerDialogBody(
+    bunkerUri: String?,
+    name: String,
+    deleteAfter: DeleteAfterType,
+    relays: List<String>,
+    onNameChange: (String) -> Unit,
+    onDeleteAfterChange: (DeleteAfterType) -> Unit,
+    onRelaysChange: (List<String>) -> Unit,
+) {
+    val scroll = rememberScrollState()
+    val maxHeight = responsiveDialogBodyMaxHeight(LocalWindowContentSize.current.height)
+    Column(
+        Modifier.heightIn(max = maxHeight).touchDragScroll(scroll).verticalScroll(scroll),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (bunkerUri == null) {
+            NewBunkerFormFields(
+                name = name,
+                deleteAfter = deleteAfter,
+                relays = relays,
+                onNameChange = onNameChange,
+                onDeleteAfterChange = onDeleteAfterChange,
+                onRelaysChange = onRelaysChange,
+            )
+        } else {
+            BunkerCreatedContent(bunkerUri)
+        }
+    }
 }
 
 @Composable
@@ -389,7 +420,7 @@ private fun NewBunkerFormFields(
             label = { Text(stringResource(Res.string.d_application_name)) },
             singleLine = true,
             colors = amberOutlinedTextFieldColors(),
-            modifier = Modifier.fillMaxWidth().focusRequester(nameFocus),
+            modifier = Modifier.fillMaxWidth().bringIntoViewOnFocusAndResize().focusRequester(nameFocus),
         )
         LaunchedEffect(Unit) { nameFocus.requestFocus() }
         Spacer(Modifier.height(12.dp))
@@ -413,11 +444,14 @@ private fun NewBunkerFormFields(
 
 @Composable
 private fun BunkerCreatedContent(uri: String) {
-    val qrSize = (LocalWindowContentSize.current.width - 120.dp).coerceIn(160.dp, 300.dp)
+    val window = LocalWindowContentSize.current
+    val qrSize = minOf(window.width - 120.dp, window.height - 280.dp).coerceIn(140.dp, 280.dp)
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         QrCodeImage(uri, size = qrSize)
         Spacer(Modifier.height(8.dp))
-        Text(uri, style = MaterialTheme.typography.bodySmall)
+        DesktopSelectionContainer {
+            Text(uri, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 

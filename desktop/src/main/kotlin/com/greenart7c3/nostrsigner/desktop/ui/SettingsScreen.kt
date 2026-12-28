@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -71,8 +70,9 @@ fun SettingsScreen(account: DesktopAccount, modifier: Modifier = Modifier) {
     val accounts by AccountsStore.accounts.collectAsState()
     val dialogs = remember { SettingsDialogState() }
     val scrollState = rememberScrollState()
+    val compact = LocalLayoutWidth.current == LayoutWidth.COMPACT
 
-    ScrollbarBox(rememberScrollbarAdapter(scrollState), modifier.fillMaxSize()) {
+    ScrollbarBox(scrollState, modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(scrollState)) {
             SettingsSection(stringResource(Res.string.account)) { AccountSection(account) { dialogs.showBackup = true } }
             SettingsSection(stringResource(Res.string.d_sign_policy), stringResource(Res.string.d_sign_policy_sub)) { SignPolicySection(account) }
@@ -100,7 +100,7 @@ fun SettingsScreen(account: DesktopAccount, modifier: Modifier = Modifier) {
             SettingsSection(stringResource(Res.string.d_diagnostics)) {
                 AmberOutlinedButton(text = stringResource(Res.string.d_view_logs), onClick = { dialogs.showLogs = true })
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(if (compact) 48.dp else 24.dp))
         }
     }
 

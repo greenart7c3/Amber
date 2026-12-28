@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +47,7 @@ fun RelayStatusWidget(modifier: Modifier = Modifier) {
     if (available.isEmpty()) return
 
     val label = stringResource(Res.string.reconnect)
+    val compact = LocalLayoutWidth.current == LayoutWidth.COMPACT
     TooltipArea(
         modifier = modifier,
         tooltip = {
@@ -60,12 +62,13 @@ fun RelayStatusWidget(modifier: Modifier = Modifier) {
     ) {
         Row(
             Modifier
+                .then(if (compact) Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp) else Modifier)
                 .clip(RoundedCornerShape(8.dp))
                 .clickable {
                     scope.launch { reconnectRetryingDeadRelays() }
                 }
                 .padding(horizontal = 6.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("${connected.size}/${available.size}", style = MaterialTheme.typography.labelLarge)

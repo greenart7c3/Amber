@@ -14,6 +14,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.d_clear
 import com.greenart7c3.nostrsigner.commonsui.d_close
@@ -34,10 +35,14 @@ internal fun LogsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = responsiveDialogModifier(),
         title = { Text(stringResource(Res.string.d_logs)) },
         text = {
             val window = LocalWindowContentSize.current
-            Column(Modifier.heightIn(max = (window.height - 220.dp).coerceIn(120.dp, 420.dp)).verticalScroll(rememberScrollState())) {
+            val scroll = rememberScrollState()
+            val maxHeight = responsiveDialogBodyMaxHeight(window.height, maxCap = 420.dp)
+            Column(Modifier.heightIn(max = maxHeight).touchDragScroll(scroll).verticalScroll(scroll)) {
                 if (logs.isEmpty()) {
                     Text(stringResource(Res.string.d_no_logs))
                 }

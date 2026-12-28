@@ -12,9 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -116,7 +114,7 @@ fun IncomingRequestsScreen(modifier: Modifier = Modifier) {
     val single = singleRequest(pending)
     if (single != null) {
         val scrollState = rememberScrollState()
-        ScrollbarBox(rememberScrollbarAdapter(scrollState), Modifier.fillMaxSize()) {
+        ScrollbarBox(scrollState, Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().verticalScroll(scrollState).padding(vertical = 12.dp)) {
                 key(single.queueKey) {
                     RequestCard(single)
@@ -168,8 +166,9 @@ private fun RequestCard(req: PendingBunkerRequest) {
     val connectChoices by RequestChoices.connectChoices.collectAsState()
     val connectChoice = connectChoices[req.queueKey] ?: RequestChoices.connectChoiceFor(req)
 
+    val compact = LocalLayoutWidth.current == LayoutWidth.COMPACT
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(if (compact) 12.dp else 16.dp)) {
             RequestCardHeader(
                 req = req,
                 signingAccountNpub = if (req.type == SignerType.CONNECT) connectChoice.accountNpub else req.account.npub,
@@ -243,6 +242,7 @@ private fun RequestCardHeader(
 private fun RequestPreviewSection(req: PendingBunkerRequest) {
     val details = remember(req) { RequestDetails.of(req) }
     if (details == null && req.preview.isBlank()) return
+    val compact = LocalLayoutWidth.current == LayoutWidth.COMPACT
 
     Column {
         if (details != null) {
@@ -258,7 +258,7 @@ private fun RequestPreviewSection(req: PendingBunkerRequest) {
                 )
             }
             AmberTextButton(
-                text = "${stringResource(Res.string.see_details)} (D)",
+                text = if (compact) stringResource(Res.string.see_details) else "${stringResource(Res.string.see_details)} (D)",
                 onClick = { UiState.detailsRequestId.value = req.queueKey },
             )
             val detailsId by UiState.detailsRequestId.collectAsState()
@@ -266,6 +266,7 @@ private fun RequestPreviewSection(req: PendingBunkerRequest) {
                 RequestDetailsDialog(req, details, onDismiss = { UiState.detailsRequestId.value = null })
             }
         } else {
+            val previewScroll = rememberScrollState()
             Spacer(Modifier.height(8.dp))
             Card(Modifier.fillMaxWidth()) {
                 Text(
@@ -274,7 +275,8 @@ private fun RequestPreviewSection(req: PendingBunkerRequest) {
                     fontFamily = FontFamily.Monospace,
                     modifier = Modifier
                         .heightIn(max = 200.dp)
-                        .verticalScroll(rememberScrollState())
+                        .touchDragScroll(previewScroll)
+                        .verticalScroll(previewScroll)
                         .padding(8.dp),
                 )
             }
@@ -358,7 +360,8 @@ private fun ConnectPermissionChecklist(
         onChoiceChange(connectChoice.copy(granted = connectChoice.granted.map { it.copy(checked = next) }))
     }
 
-    Column(Modifier.padding(start = 24.dp, top = 4.dp)) {
+    val compact = LocalLayoutWidth.current == LayoutWidth.COMPACT
+    Column(Modifier.padding(start = if (compact) 8.dp else 24.dp, top = 4.dp)) {
         Text(
             stringResource(Res.string.connect_permissions_count, selectedCount, connectChoice.granted.size),
             style = MaterialTheme.typography.labelMedium,
@@ -371,7 +374,7 @@ private fun ConnectPermissionChecklist(
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.clickable { toggleAll() },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { toggleAll() },
         ) {
             TriStateCheckbox(state = allCheckedState, onClick = toggleAll, colors = amberCheckboxColors())
             Text(stringResource(Res.string.select_deselect_all), style = MaterialTheme.typography.bodyMedium)
@@ -396,7 +399,7 @@ private fun ConnectPermissionRow(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.clickable { onToggle(!permission.checked) },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onToggle(!permission.checked) },
     ) {
         Checkbox(
             checked = permission.checked,
@@ -453,27 +456,24 @@ private fun RequestActionBar(
     onReject: () -> Unit,
 ) {
     val compact = LocalLayoutWidth.current == LayoutWidth.COMPACT
-    Column {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AmberButton(
-                text = if (working) stringResource(Res.string.d_working) else stringResource(Res.string.d_approve),
-                enabled = !working,
-                onClick = onApprove,
-            )
-            AmberOutlinedButton(
-                text = stringResource(Res.string.reject),
-                onClick = onReject,
-            )
-            if (!compact) {
-                Spacer(Modifier.weight(1f))
-                ShortcutHint(req)
-            }
-        }
-        if (compact) {
-            Spacer(Modifier.height(6.dp))
+    Row(
+        modifier = if (compact) Modifier.fillMaxWidth() else Modifier,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AmberButton(
+            text = if (working) stringResource(Res.string.d_working) else stringResource(Res.string.d_approve),
+            enabled = !working,
+            onClick = onApprove,
+            modifier = if (compact) Modifier.weight(1f) else Modifier,
+        )
+        AmberOutlinedButton(
+            text = stringResource(Res.string.reject),
+            onClick = onReject,
+            modifier = if (compact) Modifier.weight(1f) else Modifier,
+        )
+        if (!compact) {
+            Spacer(Modifier.weight(1f))
             ShortcutHint(req)
         }
     }
@@ -507,29 +507,33 @@ private fun SigningAccountRow(
     val accounts by AccountsStore.accounts.collectAsState()
     var expanded by remember { mutableStateOf(false) }
     val switchable = canSwitch && accounts.size > 1
+    val compact = LocalLayoutWidth.current == LayoutWidth.COMPACT
 
     fun label(npub: String): String {
         val name = accounts.firstOrNull { it.npub == npub }?.name.orEmpty()
         return if (name.isBlank()) npub.toShortenHex() else "$name · ${npub.toShortenHex()}"
     }
 
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
             "${stringResource(Res.string.account)}:",
             style = MaterialTheme.typography.bodyMedium,
         )
-        Spacer(Modifier.width(6.dp))
         AccountAvatar(npub, size = 24.dp)
-        Spacer(Modifier.width(6.dp))
         Text(
             label(npub),
             style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         if (switchable) {
-            Spacer(Modifier.width(8.dp))
             Box {
                 AmberTextButton(
-                    text = "${stringResource(Res.string.switch_account)} (A)",
+                    text = if (compact) stringResource(Res.string.switch_account) else "${stringResource(Res.string.switch_account)} (A)",
                     onClick = { expanded = true },
                 )
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

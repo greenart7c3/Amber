@@ -101,6 +101,14 @@ In a NixOS or Home Manager flake configuration, add `inputs.amber.url = "github:
 - **Other architectures (e.g. Linux ARM64):** prebuilt release packages are
   currently published for `x86_64` only; use the Nix flake (`aarch64-linux`) or
   build from source with JDK 21 (see [Run and build](#run-and-build)).
+- **Mobile Linux & convergence (Phosh, Plasma Mobile, Denial Mobile, Wayland):**
+  Linux desktop entries declare `X-Purism-FormFactor=Workstation;Mobile;` so
+  mobile app drawers list Amber alongside mobile apps. The UI adapts
+  automatically to portrait phone viewports (`300×260` minimum for on-screen
+  keyboards, bottom navigation, horizontal swipe navigation, and touch-drag
+  scrolling with momentum under XWayland and Wayland compositors), while
+  preserving saved desktop window sizes when switching between handheld and
+  docked external-monitor modes.
 
 ### macOS
 

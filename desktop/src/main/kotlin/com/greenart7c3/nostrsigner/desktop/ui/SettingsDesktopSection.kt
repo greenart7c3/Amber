@@ -5,8 +5,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -19,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.isTraySupported
 import com.greenart7c3.nostrsigner.commonsui.Res
@@ -104,46 +109,66 @@ internal fun ColumnScope.DesktopSection(settings: DesktopSettings) {
 @Composable
 private fun RefreshProfilesRow(modifier: Modifier = Modifier) {
     val refreshing by ProfileFetcher.isRefreshing.collectAsState()
-    Row(
-        modifier.fillMaxWidth().padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
+    val compact = LocalLayoutWidth.current == LayoutWidth.COMPACT
+    val buttonLabel = stringResource(if (refreshing) Res.string.refreshing_profiles else Res.string.refresh_all_profiles)
+    if (compact) {
+        Column(
+            modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Text(stringResource(Res.string.refresh_all_profiles), style = MaterialTheme.typography.bodyMedium)
             Text(stringResource(Res.string.refresh_all_profiles_description), style = MaterialTheme.typography.bodySmall)
+            AmberOutlinedButton(
+                text = buttonLabel,
+                onClick = ProfileFetcher::refreshAll,
+                enabled = !refreshing,
+            )
         }
-        AmberOutlinedButton(
-            text = stringResource(if (refreshing) Res.string.refreshing_profiles else Res.string.refresh_all_profiles),
-            onClick = ProfileFetcher::refreshAll,
-            enabled = !refreshing,
-        )
+    } else {
+        Row(
+            modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(Res.string.refresh_all_profiles), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(Res.string.refresh_all_profiles_description), style = MaterialTheme.typography.bodySmall)
+            }
+            AmberOutlinedButton(
+                text = buttonLabel,
+                onClick = ProfileFetcher::refreshAll,
+                enabled = !refreshing,
+            )
+        }
     }
 }
 
 @Composable
 private fun LocalBunkerPortRow(configuredPort: Int?) {
     var portText by remember(configuredPort) { mutableStateOf(BunkerRelays.localBunkerPort().toString()) }
+    val savePort = {
+        val port = portText.toIntOrNull()
+        if (port == null || port !in 1024..65535) {
+            Toaster.toast(getStringBlocking(Res.string.d_local_bunker_port_invalid))
+        } else {
+            val error = BunkerRelays.changeLocalBunkerPort(port)
+            Toaster.toast(getStringBlocking(error ?: Res.string.d_saved))
+        }
+    }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
             value = portText,
             onValueChange = { portText = it.filter(Char::isDigit).take(5) },
             label = { Text(stringResource(Res.string.d_local_bunker_port)) },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { savePort() }),
             colors = amberOutlinedTextFieldColors(),
-            modifier = Modifier.widthIn(max = 180.dp),
+            modifier = Modifier.widthIn(max = 180.dp).weight(1f, fill = false).bringIntoViewOnFocusAndResize(),
         )
         AmberOutlinedButton(
             text = stringResource(Res.string.save),
-            onClick = {
-                val port = portText.toIntOrNull()
-                if (port == null || port !in 1024..65535) {
-                    Toaster.toast(getStringBlocking(Res.string.d_local_bunker_port_invalid))
-                } else {
-                    val error = BunkerRelays.changeLocalBunkerPort(port)
-                    Toaster.toast(getStringBlocking(error ?: Res.string.d_saved))
-                }
-            },
+            onClick = savePort,
         )
     }
 }
@@ -158,7 +183,7 @@ internal fun SettingSwitch(
     enabled: Boolean = true,
 ) {
     Row(
-        modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

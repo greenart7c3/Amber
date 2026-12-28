@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -42,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.greenart7c3.nostrsigner.commonsui.AmberIcons
 import com.greenart7c3.nostrsigner.commonsui.Res
@@ -149,6 +152,23 @@ fun App(modifier: Modifier = Modifier) {
     }
 }
 
+private val COMPACT_HEIGHT_THRESHOLD = 460.dp
+
+internal fun isCompactHeight(windowHeight: Dp): Boolean = windowHeight < COMPACT_HEIGHT_THRESHOLD
+
+internal fun nextRouteForSwipe(currentRoute: Route, delta: Int): Route? {
+    val index = sidebarRoutes.indexOf(currentRoute)
+    if (index < 0) return null
+    return sidebarRoutes.getOrNull(index + delta)
+}
+
+private data class MainContentParams(
+    val account: DesktopAccount,
+    val currentRoute: Route,
+    val selectedApplication: String?,
+    val pendingCount: Int,
+)
+
 @Composable
 private fun SignedInApp(
     acc: DesktopAccount,
@@ -171,6 +191,19 @@ private fun SignedInApp(
     crashReport?.let { CrashReportDialog(it, acc) }
 
     val onSelect: (Route) -> Unit = { UiState.navigate(it) }
+    val mainContent = remember {
+        movableContentOf<MainContentParams, Modifier> { params, contentModifier ->
+            MainContent(
+                account = params.account,
+                currentRoute = params.currentRoute,
+                selectedApp = params.selectedApplication,
+                pendingCount = params.pendingCount,
+                modifier = contentModifier,
+            )
+        }
+    }
+    val contentParams = MainContentParams(acc, currentRoute, selectedApplication, pendingCount)
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
@@ -178,10 +211,14 @@ private fun SignedInApp(
         Box(Modifier.fillMaxSize().padding(padding)) {
             if (layoutWidth == LayoutWidth.COMPACT) {
                 Column(Modifier.fillMaxSize()) {
-                    CompactTopBar(acc)
-                    HorizontalDivider()
-                    MainContent(acc, currentRoute, selectedApplication, pendingCount, Modifier.weight(1f))
-                    BottomNavigation(currentRoute, pendingCount, onSelect)
+                    if (selectedApplication == null) {
+                        CompactTopBar(acc, currentRoute)
+                        HorizontalDivider()
+                    }
+                    mainContent(contentParams, Modifier.weight(1f))
+                    if (selectedApplication == null) {
+                        BottomNavigation(currentRoute, pendingCount, onSelect)
+                    }
                 }
             } else {
                 Row(Modifier.fillMaxSize()) {
@@ -191,19 +228,12 @@ private fun SignedInApp(
                         NavigationRail(acc, currentRoute, pendingCount, onSelect)
                     }
                     VerticalDivider()
-                    MainContent(acc, currentRoute, selectedApplication, pendingCount, Modifier.weight(1f))
+                    mainContent(contentParams, Modifier.weight(1f))
                 }
             }
         }
     }
 }
-
-private fun shouldHideCompactIncomingHeader(
-    compact: Boolean,
-    selectedApp: String?,
-    currentRoute: Route,
-    pendingCount: Int,
-): Boolean = compact && selectedApp == null && currentRoute == Route.IncomingRequest && pendingCount > 0
 
 @Composable
 private fun MainContent(
@@ -214,23 +244,38 @@ private fun MainContent(
     modifier: Modifier = Modifier,
 ) {
     val compact = LocalLayoutWidth.current == LayoutWidth.COMPACT
-    val hideCompactHeader = shouldHideCompactIncomingHeader(compact, selectedApp, currentRoute, pendingCount)
+    val tightIncoming = compact && selectedApp == null && currentRoute == Route.IncomingRequest
     val verticalPadding = when {
-        hideCompactHeader -> 6.dp
-        compact -> 12.dp
+        tightIncoming && pendingCount > 0 -> 6.dp
+        compact -> 8.dp
         else -> 20.dp
     }
     Column(
         modifier
             .fillMaxHeight()
             .background(MaterialTheme.colorScheme.background)
+            .touchHorizontalSwipe(
+                enabled = compact,
+                onSwipeLeft = {
+                    if (selectedApp == null) {
+                        nextRouteForSwipe(currentRoute, 1)?.let(UiState::navigate)
+                    }
+                },
+                onSwipeRight = {
+                    if (selectedApp != null) {
+                        UiState.selectedApplication.value = null
+                    } else {
+                        nextRouteForSwipe(currentRoute, -1)?.let(UiState::navigate)
+                    }
+                },
+            )
             .padding(horizontal = if (compact) 12.dp else 28.dp, vertical = verticalPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val maxContentWidth = if (selectedApp == null && currentRoute == Route.IncomingRequest) 1220.dp else 880.dp
         Column(Modifier.widthIn(max = maxContentWidth).fillMaxWidth()) {
-            if (selectedApp == null && !hideCompactHeader) {
-                RoutePageHeader(currentRoute, compact)
+            if (selectedApp == null && !compact) {
+                RoutePageHeader(currentRoute)
             }
             RouteBody(account, currentRoute, selectedApp)
         }
@@ -240,12 +285,11 @@ private fun MainContent(
 @Composable
 private fun RoutePageHeader(
     currentRoute: Route,
-    compact: Boolean,
 ) {
     Column {
         Text(
             stringResource(currentRoute.title),
-            style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
         )
         Text(
@@ -253,7 +297,7 @@ private fun RoutePageHeader(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(if (compact) 12.dp else 16.dp))
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -295,18 +339,21 @@ private fun RouteBody(
 }
 
 @Composable
-private fun CompactTopBar(account: DesktopAccount) {
+private fun CompactTopBar(
+    account: DesktopAccount,
+    currentRoute: Route,
+) {
     Row(
         Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            BuildVariant.appName,
+            stringResource(currentRoute.title),
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 4.dp).weight(1f),
@@ -323,14 +370,30 @@ private fun BottomNavigation(
     pendingCount: Int,
     onSelect: (Route) -> Unit,
 ) {
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+    val compactHeight = isCompactHeight(LocalWindowContentSize.current.height)
+    val navModifier = if (compactHeight) Modifier.height(56.dp) else Modifier
+    NavigationBar(
+        modifier = navModifier,
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
         sidebarRoutes.forEach { route ->
             val title = stringResource(route.title)
             NavigationBarItem(
                 selected = route == currentRoute,
                 onClick = { onSelect(route) },
                 icon = { RouteIcon(route, title, if (route == Route.IncomingRequest) pendingCount else 0) },
-                label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                label = if (compactHeight) {
+                    null
+                } else {
+                    {
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
             )
         }
     }
@@ -376,7 +439,7 @@ private fun NavigationRail(
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.size(width = 56.dp, height = 40.dp),
+                    modifier = Modifier.size(width = 56.dp, height = 48.dp),
                 ) {
                     Box(Modifier.clickable { onSelect(route) }, contentAlignment = Alignment.Center) {
                         RouteIcon(route, title, if (route == Route.IncomingRequest) pendingCount else 0)
@@ -528,9 +591,11 @@ private fun AccountAvatarChip(
 ) {
     Box(
         Modifier
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .clip(CircleShape)
             .clickable(onClick = onClick)
             .padding(4.dp),
+        contentAlignment = Alignment.Center,
     ) {
         AccountAvatar(account.npub)
     }

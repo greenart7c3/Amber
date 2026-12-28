@@ -323,6 +323,9 @@ let
     categories = [ "Network" ];
     startupWMClass = "amber-Amber";
     mimeTypes = [ "x-scheme-handler/nostrconnect" ];
+    extraConfig = {
+      "X-Purism-FormFactor" = "Workstation;Mobile;";
+    };
   };
 
   amber-desktop = stdenv.mkDerivation {

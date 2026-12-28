@@ -21,6 +21,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.greenart7c3.nostrsigner.common.backup.DesktopAppPartition
 import com.greenart7c3.nostrsigner.common.backup.hasSensitivePermissions
 import com.greenart7c3.nostrsigner.commonsui.Res
@@ -121,9 +122,16 @@ private fun RelayBackupActionsDialog(
 ) {
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = responsiveDialogModifier(),
         title = { Text(stringResource(Res.string.applications_backup)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val scroll = rememberScrollState()
+            val maxHeight = responsiveDialogBodyMaxHeight(LocalWindowContentSize.current.height)
+            Column(
+                Modifier.heightIn(max = maxHeight).touchDragScroll(scroll).verticalScroll(scroll),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Text(stringResource(Res.string.applications_backup_explainer), style = MaterialTheme.typography.bodySmall)
                 if (busy && busyLabel.isNotBlank()) {
                     Text(busyLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -207,6 +215,8 @@ private fun RelayRestoreConfirmDialog(
 
     AlertDialog(
         onDismissRequest = { if (!restoring) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = responsiveDialogModifier(),
         title = { Text(stringResource(Res.string.restore_confirm_title)) },
         text = {
             RelayRestoreConfirmBody(
@@ -257,8 +267,10 @@ private fun RelayRestoreConfirmBody(
     sensitiveConfirmed: Boolean,
     onSensitiveConfirmedChange: (Boolean) -> Unit,
 ) {
+    val scroll = rememberScrollState()
+    val maxHeight = responsiveDialogBodyMaxHeight(LocalWindowContentSize.current.height, maxCap = 420.dp)
     Column(
-        Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+        Modifier.fillMaxWidth().heightIn(max = maxHeight).touchDragScroll(scroll).verticalScroll(scroll),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(stringResource(Res.string.restore_confirm_text), style = MaterialTheme.typography.bodySmall)

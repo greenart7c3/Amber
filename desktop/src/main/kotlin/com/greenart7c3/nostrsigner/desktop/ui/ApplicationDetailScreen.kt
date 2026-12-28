@@ -15,11 +15,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
@@ -45,8 +45,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.greenart7c3.nostrsigner.common.RELAY_AUTH_KIND
 import com.greenart7c3.nostrsigner.common.SIGN_POLICY_FULLY_TRUST
 import com.greenart7c3.nostrsigner.common.generateBunkerPrivKey
@@ -129,16 +131,115 @@ fun ApplicationDetailScreen(
     val scope = rememberCoroutineScope()
     val app = apps.firstOrNull { it.app.key == appKey }
     var tab by remember { mutableIntStateOf(0) }
+    var showRemoveAll by remember { mutableStateOf(false) }
 
     if (app == null) {
         onBack()
         return
     }
 
-    val isSocket = app.app.isLocalSocket
+    var editedRelays by remember(app.app.key, app.app.relays) { mutableStateOf(app.app.relays) }
+    val appHistory = remember(history, appKey) {
+        history.filter { it.appKey == appKey }.sortedByDescending { it.time }
+    }
+
+    if (showRemoveAll) {
+        RemoveAllPermissionsDialog(
+            onConfirm = {
+                showRemoveAll = false
+                store.upsert(app.withoutAllPermissions())
+            },
+            onDismiss = { showRemoveAll = false },
+        )
+    }
+
     Column(modifier.fillMaxSize()) {
         ApplicationDetailHeader(app.app, onBack = onBack)
-        Spacer(Modifier.height(12.dp))
+        ApplicationDetailList(
+            model = ApplicationDetailListModel(
+                account = account,
+                app = app,
+                editedRelays = editedRelays,
+                appHistory = appHistory,
+                store = store,
+                scope = scope,
+                tab = tab,
+            ),
+            onRelaysChange = { editedRelays = it },
+            onSelectTab = { tab = it },
+            onRequestRemoveAll = { showRemoveAll = true },
+            onDisconnect = {
+                deleteApplication(account, store, appKey)
+                onBack()
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        )
+    }
+}
+
+private data class ApplicationDetailListModel(
+    val account: DesktopAccount,
+    val app: AppWithPermissions,
+    val editedRelays: List<String>,
+    val appHistory: List<HistoryRecord>,
+    val store: AccountStore,
+    val scope: CoroutineScope,
+    val tab: Int,
+)
+
+@Composable
+private fun ApplicationDetailList(
+    model: ApplicationDetailListModel,
+    onRelaysChange: (List<String>) -> Unit,
+    onSelectTab: (Int) -> Unit,
+    onRequestRemoveAll: () -> Unit,
+    onDisconnect: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val listState = rememberLazyListState()
+    ScrollbarBox(listState, modifier) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
+        ) {
+            applicationOverviewItems(
+                account = model.account,
+                app = model.app,
+                store = model.store,
+                scope = model.scope,
+                tab = model.tab,
+                onSelectTab = onSelectTab,
+            )
+            when (model.tab) {
+                0 -> applicationPermissionsItems(model.app, model.store, onRequestRemoveAll = onRequestRemoveAll)
+                1 -> applicationRelaysItems(model.app, model.editedRelays, onRelaysChange, model.store, model.scope)
+                else -> applicationActivityItems(model.appHistory)
+            }
+            item(key = "disconnect-app") {
+                Spacer(Modifier.height(8.dp))
+                AmberOutlinedButton(
+                    text = stringResource(Res.string.d_disconnect_delete),
+                    onClick = onDisconnect,
+                )
+            }
+        }
+    }
+}
+
+private fun LazyListScope.applicationOverviewItems(
+    account: DesktopAccount,
+    app: AppWithPermissions,
+    store: AccountStore,
+    scope: CoroutineScope,
+    tab: Int,
+    onSelectTab: (Int) -> Unit,
+) {
+    item(key = "app-metadata") {
+        ApplicationMetadataSummary(app.app)
+    }
+    item(key = "app-name") {
         ApplicationNameRow(
             app = app,
             onSave = { newName ->
@@ -146,7 +247,8 @@ fun ApplicationDetailScreen(
                 Toaster.toast(getStringBlocking(Res.string.d_application_updated))
             },
         )
-        Spacer(Modifier.height(8.dp))
+    }
+    item(key = "app-auto-sign-notify") {
         SettingSwitch(
             title = stringResource(Res.string.notify_on_auto_sign),
             description = stringResource(Res.string.notify_on_auto_sign_description),
@@ -156,30 +258,18 @@ fun ApplicationDetailScreen(
             },
             modifier = Modifier.widthIn(max = 640.dp),
         )
-        Spacer(Modifier.height(12.dp))
-        ApplicationDetailTabs(isSocket = isSocket, tab = tab, onSelect = { tab = it })
-        Spacer(Modifier.height(8.dp))
-        if (!isSocket) {
+    }
+    if (!app.app.isLocalSocket) {
+        item(key = "app-bunker-connection") {
             BunkerConnectionSection(
                 account = account,
                 app = app,
                 onReset = { resetBunkerConnection(store, app, scope) },
             )
         }
-        when (tab) {
-            0 -> ApplicationPermissionsTab(app = app, store = store, modifier = Modifier.weight(1f))
-            1 -> ApplicationRelaysTab(app = app, store = store, scope = scope, modifier = Modifier.weight(1f))
-            else -> ApplicationActivityTab(history = history, appKey = appKey, modifier = Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(8.dp))
-        AmberOutlinedButton(
-            text = stringResource(Res.string.d_disconnect_delete),
-            onClick = {
-                deleteApplication(account, store, appKey)
-                onBack()
-            },
-        )
-        Spacer(Modifier.height(12.dp))
+    }
+    item(key = "app-detail-tabs") {
+        ApplicationDetailTabs(isSocket = app.app.isLocalSocket, tab = tab, onSelect = onSelectTab)
     }
 }
 
@@ -188,35 +278,45 @@ private fun ApplicationDetailHeader(
     app: AppRecord,
     onBack: () -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         IconButton(onClick = onBack) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.d_back))
         }
-        Column {
+        Text(
+            app.displayName(),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun ApplicationMetadataSummary(app: AppRecord) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        if (app.url.isNotBlank()) {
             Text(
-                app.displayName(),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            if (app.url.isNotBlank()) {
-                Text(
-                    app.url,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Text(
-                buildString {
-                    append(stringResource(Res.string.d_key_label, app.key.toShortenHex()))
-                    if (app.isLocalSocket) append(" · ${stringResource(Res.string.d_local_socket)}")
-                    if (app.relays.isNotEmpty()) append(" · ${stringResource(Res.string.d_relays_label, app.relays.joinToString())}")
-                },
+                app.url,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
+        Text(
+            buildString {
+                append(stringResource(Res.string.d_key_label, app.key.toShortenHex()))
+                if (app.isLocalSocket) append(" · ${stringResource(Res.string.d_local_socket)}")
+                if (app.relays.isNotEmpty()) append(" · ${stringResource(Res.string.d_relays_label, app.relays.joinToString())}")
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -226,14 +326,20 @@ private fun ApplicationNameRow(
     onSave: (String) -> Unit,
 ) {
     var name by remember(app.app.key) { mutableStateOf(app.app.name) }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
             label = { Text(stringResource(Res.string.name)) },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onSave(name) }),
             colors = amberOutlinedTextFieldColors(),
-            modifier = Modifier.widthIn(max = 420.dp).weight(1f, fill = false),
+            modifier = Modifier.widthIn(max = 420.dp).weight(1f).bringIntoViewOnFocusAndResize(),
         )
         AmberOutlinedButton(
             text = stringResource(Res.string.save),
@@ -260,7 +366,7 @@ private fun ApplicationDetailTabs(
 }
 
 @Composable
-private fun ColumnScope.BunkerConnectionSection(
+private fun BunkerConnectionSection(
     account: DesktopAccount,
     app: AppWithPermissions,
     onReset: () -> Unit,
@@ -271,26 +377,38 @@ private fun ColumnScope.BunkerConnectionSection(
     val copyText = rememberCopyText()
     var showResetBunker by remember { mutableStateOf(false) }
 
-    Spacer(Modifier.height(16.dp))
-    Text(stringResource(Res.string.d_connection_string), style = MaterialTheme.typography.titleSmall)
-    Spacer(Modifier.height(4.dp))
-    Text(
-        bunkerUri,
-        style = MaterialTheme.typography.bodySmall,
-        fontFamily = FontFamily.Monospace,
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(8.dp))
-            .padding(8.dp),
-    )
-    AmberTextButton(
-        text = stringResource(Res.string.copy).trim(),
-        onClick = {
-            copyText(bunkerUri)
-            Toaster.toast(getStringBlocking(Res.string.d_connection_string_copied))
-        },
-    )
-    Spacer(Modifier.height(12.dp))
+    Column(Modifier.fillMaxWidth()) {
+        Text(stringResource(Res.string.d_connection_string), style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(4.dp))
+        DesktopSelectionContainer {
+            Text(
+                bunkerUri,
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(8.dp))
+                    .padding(8.dp),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            AmberTextButton(
+                text = stringResource(Res.string.copy).trim(),
+                onClick = {
+                    copyText(bunkerUri)
+                    Toaster.toast(getStringBlocking(Res.string.d_connection_string_copied))
+                },
+            )
+            AmberOutlinedButton(
+                text = stringResource(Res.string.reset_bunker),
+                onClick = { showResetBunker = true },
+            )
+        }
+    }
     if (showResetBunker) {
         ResetBunkerDialog(
             onConfirm = {
@@ -300,11 +418,6 @@ private fun ColumnScope.BunkerConnectionSection(
             onDismiss = { showResetBunker = false },
         )
     }
-    AmberOutlinedButton(
-        text = stringResource(Res.string.reset_bunker),
-        onClick = { showResetBunker = true },
-    )
-    Spacer(Modifier.height(12.dp))
 }
 
 private fun bunkerUriFor(account: DesktopAccount, app: AppRecord): String {
@@ -321,6 +434,8 @@ private fun ResetBunkerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = responsiveDialogModifier(),
         title = { Text(stringResource(Res.string.reset_bunker)) },
         text = { Text(stringResource(Res.string.d_reset_bunker_message)) },
         confirmButton = {
@@ -371,64 +486,47 @@ private fun deleteApplication(
     }
 }
 
-@Composable
-private fun ApplicationPermissionsTab(
+private fun LazyListScope.applicationPermissionsItems(
     app: AppWithPermissions,
     store: AccountStore,
-    modifier: Modifier = Modifier,
+    onRequestRemoveAll: () -> Unit,
 ) {
-    var showRemoveAll by remember { mutableStateOf(false) }
-    val permissionsState = rememberLazyListState()
-
-    if (showRemoveAll) {
-        RemoveAllPermissionsDialog(
-            onConfirm = {
-                showRemoveAll = false
-                store.upsert(app.withoutAllPermissions())
-            },
-            onDismiss = { showRemoveAll = false },
+    item(key = "perm-description") {
+        Text(
+            stringResource(Res.string.edit_permissions_description),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-
-    ScrollbarBox(rememberScrollbarAdapter(permissionsState), modifier) {
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            state = permissionsState,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(bottom = 8.dp),
-        ) {
-            item {
-                Text(
-                    stringResource(Res.string.edit_permissions_description),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            item {
-                FullTrustToggleCard(
-                    fullyTrusted = app.app.signPolicy == SIGN_POLICY_FULLY_TRUST,
-                    onToggle = { enabled ->
-                        store.upsert(app.withFullTrust(enabled))
-                        Toaster.toast(getStringBlocking(Res.string.d_application_updated))
-                    },
-                )
-            }
-            items(app.permissions.size) { index ->
-                PermissionCard(
-                    permission = app.permissions[index],
-                    onChange = { updated -> store.upsert(app.withUpdatedPermission(index, updated)) },
-                    onDelete = { store.upsert(app.withoutPermissionAt(index)) },
-                )
-            }
-            if (app.permissions.isNotEmpty() || app.app.signPolicy == SIGN_POLICY_FULLY_TRUST) {
-                item {
-                    AmberButton(
-                        modifier = Modifier.padding(top = 12.dp),
-                        text = stringResource(Res.string.remove_all_permissions),
-                        onClick = { showRemoveAll = true },
-                    )
-                }
-            }
+    item(key = "perm-full-trust") {
+        FullTrustToggleCard(
+            fullyTrusted = app.app.signPolicy == SIGN_POLICY_FULLY_TRUST,
+            onToggle = { enabled ->
+                store.upsert(app.withFullTrust(enabled))
+                Toaster.toast(getStringBlocking(Res.string.d_application_updated))
+            },
+        )
+    }
+    items(
+        count = app.permissions.size,
+        key = { index ->
+            val perm = app.permissions[index]
+            "perm-$index-${perm.type}-${perm.kind}-${perm.relay}"
+        },
+    ) { index ->
+        PermissionCard(
+            permission = app.permissions[index],
+            onChange = { updated -> store.upsert(app.withUpdatedPermission(index, updated)) },
+            onDelete = { store.upsert(app.withoutPermissionAt(index)) },
+        )
+    }
+    if (app.permissions.isNotEmpty() || app.app.signPolicy == SIGN_POLICY_FULLY_TRUST) {
+        item(key = "perm-remove-all") {
+            AmberButton(
+                modifier = Modifier.padding(top = 8.dp),
+                text = stringResource(Res.string.remove_all_permissions),
+                onClick = onRequestRemoveAll,
+            )
         }
     }
 }
@@ -476,6 +574,8 @@ private fun RemoveAllPermissionsDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = responsiveDialogModifier(),
         title = { Text(stringResource(Res.string.remove)) },
         text = { Text(stringResource(Res.string.remove_all_message)) },
         confirmButton = {
@@ -487,95 +587,83 @@ private fun RemoveAllPermissionsDialog(
     )
 }
 
-@Composable
-private fun ApplicationRelaysTab(
+private fun LazyListScope.applicationRelaysItems(
     app: AppWithPermissions,
+    relays: List<String>,
+    onRelaysChange: (List<String>) -> Unit,
     store: AccountStore,
     scope: CoroutineScope,
-    modifier: Modifier = Modifier,
 ) {
     val editable = app.app.secret.isNotEmpty() || app.app.relays.isNotEmpty()
-    var relays by remember(app.app.relays) { mutableStateOf(app.app.relays) }
-    val relaysScroll = rememberScrollState()
-
-    ScrollbarBox(rememberScrollbarAdapter(relaysScroll), modifier) {
-        Column(Modifier.fillMaxSize().verticalScroll(relaysScroll).padding(bottom = 8.dp)) {
-            if (editable && app.app.isConnected) {
-                Card(
-                    modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(bottom = 12.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    ),
-                ) {
-                    Text(
-                        text = stringResource(Res.string.connected_app_relays_edit_warning),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(12.dp),
-                    )
-                }
-            }
-            RelayListEditor(
-                relays = relays,
-                onChange = { relays = it },
-                editable = editable,
-                modifier = Modifier.widthIn(max = 640.dp),
-            )
-            if (editable) {
-                AmberButton(
-                    modifier = Modifier.padding(top = 12.dp),
-                    text = stringResource(Res.string.update),
-                    enabled = relays != app.app.relays,
-                    onClick = {
-                        if (relays.isEmpty()) {
-                            Toaster.toast(getStringBlocking(Res.string.no_relays_added))
-                            return@AmberButton
-                        }
-                        store.upsert(app.copy(app = app.app.copy(relays = relays)))
-                        scope.launch {
-                            AmberDesktop.engine.checkForNewRelaysAndUpdateAllFilters()
-                        }
-                        Toaster.toast(getStringBlocking(Res.string.d_application_updated))
-                    },
+    if (editable && app.app.isConnected) {
+        item(key = "relays-edit-warning") {
+            Card(
+                modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                ),
+            ) {
+                Text(
+                    text = stringResource(Res.string.connected_app_relays_edit_warning),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(12.dp),
                 )
             }
         }
     }
+    item(key = "relays-editor") {
+        RelayListEditor(
+            relays = relays,
+            onChange = onRelaysChange,
+            editable = editable,
+            modifier = Modifier.widthIn(max = 640.dp),
+        )
+    }
+    if (editable) {
+        item(key = "relays-update") {
+            AmberButton(
+                modifier = Modifier.padding(top = 4.dp),
+                text = stringResource(Res.string.update),
+                enabled = relays != app.app.relays,
+                onClick = {
+                    if (relays.isEmpty()) {
+                        Toaster.toast(getStringBlocking(Res.string.no_relays_added))
+                        return@AmberButton
+                    }
+                    store.upsert(app.copy(app = app.app.copy(relays = relays)))
+                    scope.launch {
+                        AmberDesktop.engine.checkForNewRelaysAndUpdateAllFilters()
+                    }
+                    Toaster.toast(getStringBlocking(Res.string.d_application_updated))
+                },
+            )
+        }
+    }
 }
 
-@Composable
-private fun ApplicationActivityTab(
-    history: List<HistoryRecord>,
-    appKey: String,
-    modifier: Modifier = Modifier,
+private fun LazyListScope.applicationActivityItems(
+    appHistory: List<HistoryRecord>,
 ) {
-    val appHistory = history.filter { it.appKey == appKey }.sortedByDescending { it.time }
-    val historyState = rememberLazyListState()
-
-    ScrollbarBox(rememberScrollbarAdapter(historyState), modifier) {
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            state = historyState,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-            contentPadding = PaddingValues(bottom = 8.dp),
-        ) {
-            if (appHistory.isEmpty()) {
-                item {
-                    Text(stringResource(Res.string.d_no_activity), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            items(appHistory.size) { index ->
-                val entry = appHistory[index]
-                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Text(permissionTitle(entry.type, entry.kind), style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "${DateTimes.format(entry.time * 1000)} · " +
-                            if (entry.accepted) stringResource(Res.string.d_accepted) else stringResource(Res.string.d_rejected),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    HorizontalDivider()
-                }
-            }
+    if (appHistory.isEmpty()) {
+        item(key = "activity-empty") {
+            Text(stringResource(Res.string.d_no_activity), style = MaterialTheme.typography.bodyMedium)
+        }
+        return
+    }
+    items(
+        count = appHistory.size,
+        key = { index -> "activity-$index-${appHistory[index].time}" },
+    ) { index ->
+        val entry = appHistory[index]
+        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Text(permissionTitle(entry.type, entry.kind), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                "${DateTimes.format(entry.time * 1000)} · " +
+                    if (entry.accepted) stringResource(Res.string.d_accepted) else stringResource(Res.string.d_rejected),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            HorizontalDivider()
         }
     }
 }

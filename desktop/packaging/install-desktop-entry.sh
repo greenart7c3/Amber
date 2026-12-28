@@ -63,6 +63,7 @@ Icon=$icon_value
 Categories=Network;
 Terminal=false
 StartupWMClass=amber-Amber
+X-Purism-FormFactor=Workstation;Mobile;
 EOF
 mv -f "$tmp" "$entry"
 refresh

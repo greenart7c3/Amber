@@ -4,8 +4,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -18,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.greenart7c3.nostrsigner.common.relayHostAndPort
 import com.greenart7c3.nostrsigner.commonsui.Res
@@ -46,8 +50,10 @@ internal fun ColumnScope.AuthWhitelistSection() {
             onValueChange = { input = it },
             label = { Text(stringResource(Res.string.add_relay_to_whitelist)) },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (relayHostAndPort(input).isNotBlank()) addEntry() }),
             colors = amberOutlinedTextFieldColors(),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).bringIntoViewOnFocusAndResize(),
         )
         Spacer(Modifier.width(8.dp))
         AmberOutlinedButton(
@@ -58,7 +64,7 @@ internal fun ColumnScope.AuthWhitelistSection() {
     }
     settings.authWhitelist.forEach { host ->
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(host, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))

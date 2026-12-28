@@ -14,6 +14,7 @@ class AppImageIntegrationTest {
         assertTrue(entry.contains("Exec=/home/u/Apps/Amber.AppImage %u"))
         assertTrue(entry.contains("Icon=/home/u/.local/share/amber/amber.png"))
         assertTrue(entry.contains("StartupWMClass=${AppImageIntegration.WINDOW_CLASS}"))
+        assertTrue(entry.contains("X-Purism-FormFactor=Workstation;Mobile;"))
         assertTrue("shown in the app launcher, unlike the nostrconnect handler entry", !entry.contains("NoDisplay"))
     }
 

@@ -8,9 +8,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -28,7 +33,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.applications_backup
 import com.greenart7c3.nostrsigner.commonsui.backup_keys
@@ -78,22 +86,26 @@ internal fun ColumnScope.AccountSection(
     val accountName by account.name.collectAsState()
     var name by remember(account.npub, accountName) { mutableStateOf(accountName) }
 
+    val saveName = {
+        account.name.value = name
+        Session.saveMeta(account)
+        Toaster.toast(getStringBlocking(Res.string.d_saved))
+    }
+
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
             label = { Text(stringResource(Res.string.name)) },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { saveName() }),
             colors = amberOutlinedTextFieldColors(),
-            modifier = Modifier.widthIn(max = 420.dp).weight(1f, fill = false),
+            modifier = Modifier.widthIn(max = 420.dp).weight(1f, fill = false).bringIntoViewOnFocusAndResize(),
         )
         AmberOutlinedButton(
             text = stringResource(Res.string.save),
-            onClick = {
-                account.name.value = name
-                Session.saveMeta(account)
-                Toaster.toast(getStringBlocking(Res.string.d_saved))
-            },
+            onClick = saveName,
         )
     }
     Text(
@@ -177,35 +189,60 @@ private fun AccountRow(
     onSwitch: () -> Unit,
     onLogout: () -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AccountAvatar(record.npub)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                record.name.ifBlank { record.npub.toShortenHex() },
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            if (isActive) {
-                Text(
-                    stringResource(Res.string.d_active),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+    val compact = LocalLayoutWidth.current == LayoutWidth.COMPACT
+    if (compact) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                AccountAvatar(record.npub)
+                Spacer(Modifier.width(10.dp))
+                AccountRowLabel(record, isActive, Modifier.weight(1f))
+            }
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                if (!isActive) {
+                    AmberTextButton(text = stringResource(Res.string.d_switch), onClick = onSwitch)
+                }
+                AmberTextButton(text = stringResource(Res.string.d_log_out), onClick = onLogout)
             }
         }
-        if (!isActive) {
-            AmberTextButton(
-                text = stringResource(Res.string.d_switch),
-                onClick = onSwitch,
+    } else {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AccountAvatar(record.npub)
+            Spacer(Modifier.width(10.dp))
+            AccountRowLabel(record, isActive, Modifier.weight(1f))
+            if (!isActive) {
+                AmberTextButton(text = stringResource(Res.string.d_switch), onClick = onSwitch)
+            }
+            AmberTextButton(text = stringResource(Res.string.d_log_out), onClick = onLogout)
+        }
+    }
+}
+
+@Composable
+private fun AccountRowLabel(
+    record: AccountRecord,
+    isActive: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        Text(
+            record.name.ifBlank { record.npub.toShortenHex() },
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (isActive) {
+            Text(
+                stringResource(Res.string.d_active),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        AmberTextButton(
-            text = stringResource(Res.string.d_log_out),
-            onClick = onLogout,
-        )
     }
 }
 
@@ -230,6 +267,8 @@ internal fun LogoutConfirmDialog(
 
     AlertDialog(
         onDismissRequest = { if (!loggingOut) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = responsiveDialogModifier(),
         title = { Text(stringResource(Res.string.d_log_out_q)) },
         text = {
             LogoutConfirmBody(
@@ -276,7 +315,9 @@ private fun LogoutConfirmBody(
     onBusyChange: (Boolean) -> Unit,
     onVerify: () -> Unit,
 ) {
-    Column {
+    val scroll = rememberScrollState()
+    val maxHeight = responsiveDialogBodyMaxHeight(LocalWindowContentSize.current.height)
+    Column(Modifier.heightIn(max = maxHeight).touchDragScroll(scroll).verticalScroll(scroll)) {
         Text(stringResource(Res.string.d_log_out_confirm))
         Spacer(Modifier.height(8.dp))
         Text(stringResource(Res.string.d_log_out_passphrase))

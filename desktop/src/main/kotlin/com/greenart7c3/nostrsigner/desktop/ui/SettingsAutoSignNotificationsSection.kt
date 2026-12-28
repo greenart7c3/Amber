@@ -11,11 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
@@ -37,7 +38,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.greenart7c3.nostrsigner.common.AutoSignFilterMode
 import com.greenart7c3.nostrsigner.common.AutoSignNotificationConfig
 import com.greenart7c3.nostrsigner.common.CONFIGURABLE_AUTO_SIGN_NON_EVENT_TYPES
@@ -220,6 +224,7 @@ private fun ColumnScope.DesktopAutoSignNonEventList(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .clickable { onToggle(type, !checked) }
                 .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -311,6 +316,8 @@ private fun DesktopAddKindsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = responsiveDialogModifier(maxWidth = 480.dp),
         title = { Text(stringResource(Res.string.auto_sign_add_kinds)) },
         text = {
             DesktopAddKindsDialogBody(
@@ -350,7 +357,7 @@ private fun DesktopAddKindsDialogBody(
     kindList: DesktopKindListState,
 ) {
     Column(
-        modifier = Modifier.width(420.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(stringResource(Res.string.auto_sign_add_kinds_description), style = MaterialTheme.typography.bodySmall)
@@ -361,7 +368,7 @@ private fun DesktopAddKindsDialogBody(
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             singleLine = true,
             colors = amberOutlinedTextFieldColors(),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().bringIntoViewOnFocusAndResize(),
         )
         DesktopCustomKindRow(customKind, onCustomKindChange, onAddCustomKind)
         DesktopKindChoiceList(kindList)
@@ -390,8 +397,10 @@ private fun DesktopCustomKindRow(
             } else {
                 null
             },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (customKind.canAdd) onAddCustomKind() }),
             colors = amberOutlinedTextFieldColors(),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).bringIntoViewOnFocusAndResize(),
         )
         AmberOutlinedButton(text = stringResource(Res.string.add), enabled = customKind.canAdd, onClick = onAddCustomKind)
     }
@@ -406,15 +415,22 @@ private fun DesktopKindChoiceList(kindList: DesktopKindListState) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     } else {
+        val listMaxHeight = responsiveDialogBodyMaxHeight(
+            windowHeight = LocalWindowContentSize.current.height,
+            maxCap = 260.dp,
+            chromeReserve = 340.dp,
+            minHeight = 80.dp,
+        )
         LazyColumn(
             state = kindList.listState,
-            modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(max = listMaxHeight).touchDragScroll(kindList.listState),
         ) {
             items(kindList.kinds, key = { it }) { kind ->
                 val selected = kindList.isSelected(kind)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .clickable { kindList.onSelectChange(kind, !selected) }
                         .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,

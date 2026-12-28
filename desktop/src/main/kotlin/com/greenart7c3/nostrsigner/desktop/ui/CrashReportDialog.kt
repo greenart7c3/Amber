@@ -1,11 +1,14 @@
 package com.greenart7c3.nostrsigner.desktop.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -19,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.cancel
 import com.greenart7c3.nostrsigner.commonsui.copy
@@ -46,6 +50,8 @@ fun CrashReportDialog(
 
     AlertDialog(
         onDismissRequest = {},
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = responsiveDialogModifier(maxWidth = 640.dp),
         title = { Text(stringResource(Res.string.crashreport_found)) },
         text = {
             CrashReportEditor(
@@ -78,7 +84,12 @@ private fun CrashReportEditor(
     enabled: Boolean,
     onReportChange: (String) -> Unit,
 ) {
-    Column {
+    val windowHeight = LocalWindowContentSize.current.height
+    val scroll = rememberScrollState()
+    val bodyMax = responsiveDialogBodyMaxHeight(windowHeight, maxCap = 440.dp)
+    val editorMax = responsiveDialogBodyMaxHeight(windowHeight, maxCap = 360.dp, chromeReserve = 260.dp, minHeight = 100.dp)
+    val editorMin = minOf(180.dp, editorMax)
+    Column(Modifier.heightIn(max = bodyMax).touchDragScroll(scroll).verticalScroll(scroll)) {
         Text(
             stringResource(Res.string.crash_report_send_prompt),
             style = MaterialTheme.typography.bodyMedium,
@@ -91,7 +102,7 @@ private fun CrashReportEditor(
             enabled = enabled,
             colors = amberOutlinedTextFieldColors(),
             textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 360.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = editorMin, max = editorMax).bringIntoViewOnFocusAndResize(),
         )
     }
 }
@@ -116,7 +127,10 @@ private fun CrashReportActions(
             onSendingChange(false)
         }
     }
-    Row {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         AmberTextButton(
             text = stringResource(Res.string.copy),
             enabled = !sending,

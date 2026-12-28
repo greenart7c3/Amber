@@ -9,7 +9,7 @@ repository = "https://github.com/greenart7c3/Amber"
 icon = "https://raw.githubusercontent.com/greenart7c3/Amber/master/fastlane/metadata/android/en-US/images/icon.png"
 
 [release]
-version = "7.2.0"
+version = "7.3.0"
 channel = "stable"
 arch = "linux-x86_64"
 platforms = ["linux-x86_64"]

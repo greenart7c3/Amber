@@ -27,6 +27,7 @@ import com.greenart7c3.nostrsigner.service.BunkerRequestUtils
 import com.greenart7c3.nostrsigner.service.BunkerResponder
 import com.greenart7c3.nostrsigner.service.MultiEventScreenIntents
 import com.greenart7c3.nostrsigner.service.RelayUrlUtils
+import com.greenart7c3.nostrsigner.service.cancelAlertingNotifications
 import com.greenart7c3.nostrsigner.service.isBlockedByAuthWhitelist
 import com.greenart7c3.nostrsigner.service.model.AmberEvent
 import com.greenart7c3.nostrsigner.service.signRememberType
@@ -216,10 +217,8 @@ class BunkerMultiEventViewModel(
 
     private fun dequeueOnlyThisBatchLeavingLaterConnectsPending(batchRequests: List<AmberBunkerRequest>) {
         val notificationManager = appContext.getSystemService(NotificationManager::class.java)
-        batchRequests.forEach {
-            BunkerRequestUtils.remove(it)
-            notificationManager.cancel(it.queueKey.hashCode())
-        }
+        batchRequests.forEach(BunkerRequestUtils::remove)
+        cancelAlertingNotifications(notificationManager, batchRequests.map { it.queueKey.hashCode() })
     }
 
     private suspend fun answerRevokedConnectionWithError(request: AmberBunkerRequest, thisAccount: Account) {

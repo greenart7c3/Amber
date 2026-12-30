@@ -216,7 +216,12 @@ class BunkerResponder(
     fun finishRequest(bunkerRequest: AmberBunkerRequest, closeApplication: Boolean, closeActivity: Boolean = true) {
         BunkerRequestUtils.remove(bunkerRequest)
         val notificationManager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        notificationManager?.cancel(NotificationUtils.notificationIdKeyedLikeTheQueueNotByClientChosenId(bunkerRequest.queueKey))
+        val notId = NotificationUtils.notificationIdKeyedLikeTheQueueNotByClientChosenId(bunkerRequest.queueKey)
+        if (BunkerRequestUtils.state.value.isEmpty()) {
+            cancelAlertingNotification(notificationManager, notId)
+        } else {
+            notificationManager?.cancel(notId)
+        }
         if (!closeActivity || BunkerRequestUtils.state.value.isNotEmpty()) return
 
         NotificationUtils.cancelBunkerNotifications(notificationManager)

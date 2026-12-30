@@ -1,9 +1,23 @@
 package com.greenart7c3.nostrsigner.service
 
+import android.app.Notification
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import androidx.core.app.NotificationCompat
 import com.greenart7c3.nostrsigner.AmberLog
+import com.greenart7c3.nostrsigner.R
+import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkConstructor
 import io.mockk.mockkObject
+import io.mockk.mockkStatic
+import io.mockk.unmockkConstructor
 import io.mockk.unmockkObject
+import io.mockk.unmockkStatic
+import io.mockk.verify
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -99,5 +113,41 @@ class TorManagerLifecycleTest {
         assertEquals(0, destroyCalls.get())
         assertTrue(TorManager.isRunning.value)
         assertEquals(TorStatus.Connected, TorManager.status.value)
+    }
+
+    @Test
+    fun `buildNotification keeps Tor small icon and sets preferSmallIcon extra`() {
+        val context = mockk<Context>(relaxed = true)
+        mockkStatic(PendingIntent::class)
+        mockkStatic("com.greenart7c3.nostrsigner.commonsui.StringsKt")
+        mockkConstructor(Bundle::class, Intent::class, NotificationCompat.Builder::class)
+        try {
+            every { PendingIntent.getActivity(any(), any(), any(), any()) } returns mockk(relaxed = true)
+            every { PendingIntent.getBroadcast(any(), any(), any(), any()) } returns mockk(relaxed = true)
+            every { getStringBlocking(any(), *anyVararg()) } returns "Built-in Tor"
+            every { anyConstructed<Bundle>().putBoolean(any(), any()) } returns Unit
+            every { anyConstructed<Intent>().addFlags(any()) } answers { self as Intent }
+            every { anyConstructed<NotificationCompat.Builder>().setContentTitle(any()) } answers { self as NotificationCompat.Builder }
+            every { anyConstructed<NotificationCompat.Builder>().setContentText(any()) } answers { self as NotificationCompat.Builder }
+            every { anyConstructed<NotificationCompat.Builder>().setSmallIcon(any<Int>()) } answers { self as NotificationCompat.Builder }
+            every { anyConstructed<NotificationCompat.Builder>().setGroup(any()) } answers { self as NotificationCompat.Builder }
+            every { anyConstructed<NotificationCompat.Builder>().addExtras(any()) } answers { self as NotificationCompat.Builder }
+            every { anyConstructed<NotificationCompat.Builder>().setOngoing(any()) } answers { self as NotificationCompat.Builder }
+            every { anyConstructed<NotificationCompat.Builder>().setOnlyAlertOnce(any()) } answers { self as NotificationCompat.Builder }
+            every { anyConstructed<NotificationCompat.Builder>().setContentIntent(any()) } answers { self as NotificationCompat.Builder }
+            every { anyConstructed<NotificationCompat.Builder>().addAction(any<Int>(), any(), any()) } answers { self as NotificationCompat.Builder }
+            every { anyConstructed<NotificationCompat.Builder>().build() } returns mockk<Notification>(relaxed = true)
+
+            TorManager.buildNotification(context, "Built-in Tor active")
+
+            verify(exactly = 1) { anyConstructed<NotificationCompat.Builder>().setSmallIcon(R.drawable.ic_tor) }
+            verify(exactly = 1) { anyConstructed<NotificationCompat.Builder>().setGroup(NotificationUtils.SERVICE_NOTIFICATION_GROUP_KEY) }
+            verify(exactly = 1) { anyConstructed<Bundle>().putBoolean(NotificationUtils.EXTRA_PREFER_SMALL_ICON, true) }
+            verify(exactly = 1) { anyConstructed<NotificationCompat.Builder>().addExtras(any()) }
+        } finally {
+            unmockkConstructor(Bundle::class, Intent::class, NotificationCompat.Builder::class)
+            unmockkStatic("com.greenart7c3.nostrsigner.commonsui.StringsKt")
+            unmockkStatic(PendingIntent::class)
+        }
     }
 }

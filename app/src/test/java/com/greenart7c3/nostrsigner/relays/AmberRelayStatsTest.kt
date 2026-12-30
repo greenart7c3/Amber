@@ -5,18 +5,26 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationChannelGroupCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.greenart7c3.nostrsigner.AmberLog
+import com.greenart7c3.nostrsigner.AppIconManager
 import com.greenart7c3.nostrsigner.BuildFlavorChecker
+import com.greenart7c3.nostrsigner.R
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
 import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.models.AmberSettings
+import com.greenart7c3.nostrsigner.models.AppIconColor
+import com.greenart7c3.nostrsigner.models.AppIconSelection
+import com.greenart7c3.nostrsigner.models.AppIconStyle
 import com.greenart7c3.nostrsigner.models.ThemeMode
 import com.greenart7c3.nostrsigner.service.KillSwitchActions
+import com.greenart7c3.nostrsigner.service.NotificationUtils
 import com.vitorpamplona.quartz.nip01Core.relay.client.NostrClient
 import com.vitorpamplona.quartz.nip01Core.relay.client.stats.RelayStat
 import com.vitorpamplona.quartz.nip01Core.relay.client.stats.RelayStats
@@ -78,52 +86,60 @@ class AmberRelayStatsTest {
         @JvmStatic
         @BeforeClass
         fun setUpMocks() {
-            mockkObject(AmberLog)
+            mockkObject(AmberLog, AppIconManager)
             mockkStatic("com.greenart7c3.nostrsigner.commonsui.StringsKt")
             mockkStatic(NotificationManagerCompat::class, ContextCompat::class, PendingIntent::class)
-            mockkConstructor(Intent::class, NotificationCompat.BigTextStyle::class, NotificationCompat.Builder::class)
+            mockkConstructor(Bundle::class, Intent::class, NotificationCompat.BigTextStyle::class, NotificationCompat.Builder::class)
         }
 
         @JvmStatic
         @AfterClass
         fun tearDownMocks() {
-            unmockkConstructor(Intent::class, NotificationCompat.BigTextStyle::class, NotificationCompat.Builder::class)
+            unmockkConstructor(Bundle::class, Intent::class, NotificationCompat.BigTextStyle::class, NotificationCompat.Builder::class)
             unmockkStatic(NotificationManagerCompat::class, ContextCompat::class, PendingIntent::class)
             unmockkStatic("com.greenart7c3.nostrsigner.commonsui.StringsKt")
-            unmockkObject(AmberLog)
+            unmockkObject(AmberLog, AppIconManager)
         }
     }
 
     @Before
     fun setUp() {
-        clearMocks(AmberLog, answers = true, recordedCalls = true)
+        clearMocks(AmberLog, AppIconManager, answers = true, recordedCalls = true)
         clearStaticMockk(
             Class.forName("com.greenart7c3.nostrsigner.commonsui.StringsKt").kotlin,
             NotificationManagerCompat::class,
             ContextCompat::class,
             PendingIntent::class,
         )
-        clearConstructorMockk(Intent::class, NotificationCompat.BigTextStyle::class, NotificationCompat.Builder::class)
+        clearConstructorMockk(Bundle::class, Intent::class, NotificationCompat.BigTextStyle::class, NotificationCompat.Builder::class)
 
         every { AmberLog.d(any(), any<String>()) } returns Unit
         every { AmberLog.e(any(), any<String>(), any()) } returns Unit
+        every { AppIconManager.notificationSelection(any()) } returns AppIconSelection.DEFAULT
         every { getStringBlocking(any(), *anyVararg()) } returns "Sent"
         every { NotificationManagerCompat.from(any()) } returns notificationManager
         every { ContextCompat.checkSelfPermission(any(), any()) } returns PackageManager.PERMISSION_DENIED
         every { PendingIntent.getActivity(any(), any(), any(), any()) } returns mockk(relaxed = true)
         every { PendingIntent.getBroadcast(any(), any(), any(), any()) } returns mockk(relaxed = true)
+        every { anyConstructed<Bundle>().putBoolean(any(), any()) } returns Unit
         every { anyConstructed<Intent>().addFlags(any()) } answers { self as Intent }
         every { anyConstructed<NotificationCompat.BigTextStyle>().bigText(any()) } answers { self as NotificationCompat.BigTextStyle }
         every { anyConstructed<NotificationCompat.BigTextStyle>().setBigContentTitle(any()) } answers { self as NotificationCompat.BigTextStyle }
         every { anyConstructed<NotificationCompat.BigTextStyle>().setSummaryText(any()) } answers { self as NotificationCompat.BigTextStyle }
         val builtNotification = mockk<Notification>(relaxed = true)
         every { anyConstructed<NotificationCompat.Builder>().setGroup(any()) } answers { self as NotificationCompat.Builder }
+        every { anyConstructed<NotificationCompat.Builder>().setGroupSummary(any()) } answers { self as NotificationCompat.Builder }
+        every { anyConstructed<NotificationCompat.Builder>().setGroupAlertBehavior(any()) } answers { self as NotificationCompat.Builder }
+        every { anyConstructed<NotificationCompat.Builder>().setSilent(any()) } answers { self as NotificationCompat.Builder }
+        every { anyConstructed<NotificationCompat.Builder>().setOngoing(any()) } answers { self as NotificationCompat.Builder }
         every { anyConstructed<NotificationCompat.Builder>().setContentTitle(any()) } answers { self as NotificationCompat.Builder }
         every { anyConstructed<NotificationCompat.Builder>().setContentText(any()) } answers { self as NotificationCompat.Builder }
         every { anyConstructed<NotificationCompat.Builder>().setStyle(any()) } answers { self as NotificationCompat.Builder }
         every { anyConstructed<NotificationCompat.Builder>().setPriority(any()) } answers { self as NotificationCompat.Builder }
         every { anyConstructed<NotificationCompat.Builder>().setOnlyAlertOnce(any()) } answers { self as NotificationCompat.Builder }
         every { anyConstructed<NotificationCompat.Builder>().setSmallIcon(any<Int>()) } answers { self as NotificationCompat.Builder }
+        every { anyConstructed<NotificationCompat.Builder>().setColor(any()) } answers { self as NotificationCompat.Builder }
+        every { anyConstructed<NotificationCompat.Builder>().addExtras(any()) } answers { self as NotificationCompat.Builder }
         every { anyConstructed<NotificationCompat.Builder>().setContentIntent(any()) } answers { self as NotificationCompat.Builder }
         every { anyConstructed<NotificationCompat.Builder>().addAction(any<Int>(), any(), any()) } answers { self as NotificationCompat.Builder }
         every { anyConstructed<NotificationCompat.Builder>().setCategory(any()) } answers { self as NotificationCompat.Builder }
@@ -143,6 +159,8 @@ class AmberRelayStatsTest {
             scope = scope,
             availableRelays = subscribedRelays,
         ).apply {
+            group = mockk<NotificationChannelGroupCompat> { every { id } returns "ServiceGroup" }
+            channel = mockk<NotificationChannelCompat> { every { id } returns "ServiceChannel" }
             statusGroup = mockk<NotificationChannelGroupCompat> { every { id } returns "StatusGroup" }
             statusChannel = mockk<NotificationChannelCompat> { every { id } returns "StatusChannel" }
         }
@@ -154,11 +172,222 @@ class AmberRelayStatsTest {
     }
 
     @Test
-    fun `notificationSignature changes when counts killSwitch or message changes`() {
+    fun `notificationSignature changes when counts killSwitch message icon or color changes`() {
         val base = notificationSignature(2, 2, false, "Sent: 0")
         assertNotEquals(base, notificationSignature(1, 1, false, "Sent: 0"))
         assertNotEquals(base, notificationSignature(2, 2, true, "Sent: 0"))
         assertNotEquals(base, notificationSignature(2, 2, false, "Sent: 1"))
+        assertNotEquals(
+            base,
+            notificationSignature(2, 2, false, "Sent: 0", notificationIconRes = R.drawable.ic_notification_key),
+        )
+        assertNotEquals(
+            base,
+            notificationSignature(
+                2,
+                2,
+                false,
+                "Sent: 0",
+                notificationColor = AppIconSelection(AppIconStyle.DEFAULT, AppIconColor.PURPLE).notificationColor,
+            ),
+        )
+    }
+
+    @Test
+    fun `createForegroundNotification summary and status notifications share ServiceGroup and apply API 37 adaptive icon`() {
+        assumeFalse(BuildFlavorChecker.isOfflineFlavor())
+        every { ContextCompat.checkSelfPermission(any(), any()) } returns PackageManager.PERMISSION_GRANTED
+        val customIcon = AppIconSelection(AppIconStyle.KEY, AppIconColor.PURPLE)
+        every { AppIconManager.notificationSelection(appContext) } returns customIcon
+        val r1 = NormalizedRelayUrl("wss://relay1.example.com")
+        val api37Stats = AmberRelayStats(
+            client = client,
+            appContext = appContext,
+            settingsStore = settingsStore,
+            relayStats = relayStats,
+            scope = scope,
+            availableRelays = subscribedRelays,
+            isServiceRunning = { true },
+            sdkInt = { Build.VERSION_CODES.CINNAMON_BUN },
+        ).apply {
+            group = mockk<NotificationChannelGroupCompat> { every { id } returns "ServiceGroup" }
+            channel = mockk<NotificationChannelCompat> { every { id } returns "ServiceChannel" }
+            statusGroup = mockk<NotificationChannelGroupCompat> { every { id } returns "StatusGroup" }
+            statusChannel = mockk<NotificationChannelCompat> { every { id } returns "StatusChannel" }
+        }
+
+        api37Stats.createForegroundNotification()
+        api37Stats.updateServiceGroupSummary(true)
+        assertNotNull(api37Stats.createNotification(setOf(r1), setOf(r1)))
+
+        verify(exactly = 1) { notificationManager.notify(AmberRelayStats.SERVICE_SUMMARY_NOTIFICATION_ID, any()) }
+        verify(exactly = 3) { anyConstructed<NotificationCompat.Builder>().setSmallIcon(R.mipmap.ic_launcher_key_purple) }
+        verify(exactly = 3) { anyConstructed<NotificationCompat.Builder>().setColor(customIcon.notificationColor) }
+        verify(exactly = 3) { anyConstructed<NotificationCompat.Builder>().setGroup(NotificationUtils.SERVICE_NOTIFICATION_GROUP_KEY) }
+        verify(exactly = 1) { anyConstructed<NotificationCompat.Builder>().setGroupSummary(true) }
+        verify(exactly = 1) { anyConstructed<NotificationCompat.Builder>().setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY) }
+        verify(exactly = 1) { anyConstructed<NotificationCompat.Builder>().setSilent(true) }
+        verify(exactly = 3) { anyConstructed<Bundle>().putBoolean(NotificationUtils.EXTRA_PREFER_SMALL_ICON, true) }
+        verify(exactly = 3) { anyConstructed<NotificationCompat.Builder>().addExtras(any()) }
+        verify(atLeast = 3) { anyConstructed<NotificationCompat.Builder>().setOnlyAlertOnce(true) }
+        verify(exactly = 3) { anyConstructed<NotificationCompat.Builder>().addAction(R.drawable.ic_notification_key, any(), any()) }
+
+        api37Stats.updateServiceGroupSummary(false)
+        verify(exactly = 1) { notificationManager.cancel(AmberRelayStats.SERVICE_SUMMARY_NOTIFICATION_ID) }
+    }
+
+    @Test
+    fun `createNotification on API 37 invalidates signature between styles sharing same monochrome icon and color`() {
+        val r1 = NormalizedRelayUrl("wss://relay1.example.com")
+        val api37Stats = AmberRelayStats(
+            client = client,
+            appContext = appContext,
+            settingsStore = settingsStore,
+            relayStats = relayStats,
+            scope = scope,
+            availableRelays = subscribedRelays,
+            sdkInt = { Build.VERSION_CODES.CINNAMON_BUN },
+        ).apply {
+            statusGroup = mockk<NotificationChannelGroupCompat> { every { id } returns "StatusGroup" }
+            statusChannel = mockk<NotificationChannelCompat> { every { id } returns "StatusChannel" }
+        }
+
+        every { AppIconManager.notificationSelection(appContext) } returns AppIconSelection(AppIconStyle.DEFAULT, AppIconColor.AMBER)
+        assertNotNull(api37Stats.createNotification(setOf(r1), setOf(r1)))
+        assertNull(api37Stats.createNotification(setOf(r1), setOf(r1)))
+
+        every { AppIconManager.notificationSelection(appContext) } returns AppIconSelection(AppIconStyle.DARK, AppIconColor.AMBER)
+        assertNotNull(api37Stats.createNotification(setOf(r1), setOf(r1)))
+    }
+
+    @Test
+    fun `refreshNotificationsForIconChange reposts foreground summary and status notifications with updated icon`() = runBlocking {
+        assumeFalse(BuildFlavorChecker.isOfflineFlavor())
+        every { ContextCompat.checkSelfPermission(any(), any()) } returns PackageManager.PERMISSION_GRANTED
+        val relay = NormalizedRelayUrl("wss://relay.example.com")
+        subscribedRelays.value = setOf(relay)
+        clientConnected.value = setOf(relay)
+
+        val liveStats = AmberRelayStats(
+            client = client,
+            appContext = appContext,
+            settingsStore = settingsStore,
+            relayStats = relayStats,
+            scope = scope,
+            availableRelays = subscribedRelays,
+            isServiceRunning = { true },
+            sdkInt = { Build.VERSION_CODES.CINNAMON_BUN },
+        ).apply {
+            group = mockk<NotificationChannelGroupCompat> { every { id } returns "ServiceGroup" }
+            channel = mockk<NotificationChannelCompat> { every { id } returns "ServiceChannel" }
+            statusGroup = mockk<NotificationChannelGroupCompat> { every { id } returns "StatusGroup" }
+            statusChannel = mockk<NotificationChannelCompat> { every { id } returns "StatusChannel" }
+        }
+
+        liveStats.relayStatus.first()
+        verify(exactly = 1) { notificationManager.notify(AmberRelayStats.STATUS_NOTIFICATION_ID, any()) }
+        verify(exactly = 1) { notificationManager.notify(AmberRelayStats.SERVICE_SUMMARY_NOTIFICATION_ID, any()) }
+
+        val updatedIcon = AppIconSelection(AppIconStyle.CLASSIC, AppIconColor.GREEN)
+        every { AppIconManager.notificationSelection(appContext) } returns updatedIcon
+
+        liveStats.refreshNotificationsForIconChange()
+
+        verify(exactly = 1) { notificationManager.notify(AmberRelayStats.FOREGROUND_NOTIFICATION_ID, any()) }
+        verify(exactly = 2) { notificationManager.notify(AmberRelayStats.SERVICE_SUMMARY_NOTIFICATION_ID, any()) }
+        verify(exactly = 2) { notificationManager.notify(AmberRelayStats.STATUS_NOTIFICATION_ID, any()) }
+        verify(exactly = 3) { anyConstructed<NotificationCompat.Builder>().setSmallIcon(R.mipmap.ic_launcher_classic_green) }
+        verify(exactly = 3) { anyConstructed<NotificationCompat.Builder>().setColor(updatedIcon.notificationColor) }
+
+        var repeatedPaceCalls = 0
+        liveStats.refreshNotificationsForIconChange(pace = { repeatedPaceCalls++ })
+        assertEquals(0, repeatedPaceCalls)
+        verify(exactly = 1) { notificationManager.notify(AmberRelayStats.FOREGROUND_NOTIFICATION_ID, any()) }
+        verify(exactly = 2) { notificationManager.notify(AmberRelayStats.SERVICE_SUMMARY_NOTIFICATION_ID, any()) }
+        verify(exactly = 2) { notificationManager.notify(AmberRelayStats.STATUS_NOTIFICATION_ID, any()) }
+
+        liveStats.clearNotification()
+        verify(atLeast = 1) { notificationManager.cancel(AmberRelayStats.STATUS_NOTIFICATION_ID) }
+        verify(exactly = 1) { notificationManager.cancel(AmberRelayStats.SERVICE_SUMMARY_NOTIFICATION_ID) }
+    }
+
+    @Test
+    fun `refreshNotificationsForIconChange skips foreground when service stopped or channels uninitialized and respects permission`() = runBlocking {
+        assumeFalse(BuildFlavorChecker.isOfflineFlavor())
+        var running = true
+        val uninitializedStats = AmberRelayStats(
+            client = client,
+            appContext = appContext,
+            settingsStore = settingsStore,
+            relayStats = relayStats,
+            scope = scope,
+            availableRelays = subscribedRelays,
+            isServiceRunning = { running },
+        )
+
+        uninitializedStats.refreshNotificationsForIconChange()
+        verify(exactly = 0) { notificationManager.notify(any(), any()) }
+
+        every { ContextCompat.checkSelfPermission(any(), any()) } returns PackageManager.PERMISSION_GRANTED
+        uninitializedStats.refreshNotificationsForIconChange()
+        verify(exactly = 0) { notificationManager.notify(AmberRelayStats.FOREGROUND_NOTIFICATION_ID, any()) }
+        verify(exactly = 0) { notificationManager.notify(AmberRelayStats.STATUS_NOTIFICATION_ID, any()) }
+
+        running = false
+        val stoppedStats = AmberRelayStats(
+            client = client,
+            appContext = appContext,
+            settingsStore = settingsStore,
+            relayStats = relayStats,
+            scope = scope,
+            availableRelays = subscribedRelays,
+            isServiceRunning = { running },
+        ).apply {
+            group = mockk<NotificationChannelGroupCompat> { every { id } returns "ServiceGroup" }
+            channel = mockk<NotificationChannelCompat> { every { id } returns "ServiceChannel" }
+            statusGroup = mockk<NotificationChannelGroupCompat> { every { id } returns "StatusGroup" }
+            statusChannel = mockk<NotificationChannelCompat> { every { id } returns "StatusChannel" }
+        }
+
+        stoppedStats.refreshNotificationsForIconChange()
+        verify(exactly = 0) { notificationManager.notify(AmberRelayStats.FOREGROUND_NOTIFICATION_ID, any()) }
+        verify(exactly = 0) { notificationManager.notify(AmberRelayStats.STATUS_NOTIFICATION_ID, any()) }
+    }
+
+    @Test
+    fun `refreshNotificationsForIconChange catches NotificationManager failures on foreground and status updates`() = runBlocking {
+        assumeFalse(BuildFlavorChecker.isOfflineFlavor())
+        every { ContextCompat.checkSelfPermission(any(), any()) } returns PackageManager.PERMISSION_GRANTED
+        val relay = NormalizedRelayUrl("wss://relay.example.com")
+        subscribedRelays.value = setOf(relay)
+        clientConnected.value = setOf(relay)
+
+        val liveStats = AmberRelayStats(
+            client = client,
+            appContext = appContext,
+            settingsStore = settingsStore,
+            relayStats = relayStats,
+            scope = scope,
+            availableRelays = subscribedRelays,
+            isServiceRunning = { true },
+        ).apply {
+            group = mockk<NotificationChannelGroupCompat> { every { id } returns "ServiceGroup" }
+            channel = mockk<NotificationChannelCompat> { every { id } returns "ServiceChannel" }
+            statusGroup = mockk<NotificationChannelGroupCompat> { every { id } returns "StatusGroup" }
+            statusChannel = mockk<NotificationChannelCompat> { every { id } returns "StatusChannel" }
+        }
+
+        liveStats.relayStatus.first()
+        every { AppIconManager.notificationSelection(appContext) } returns AppIconSelection(AppIconStyle.KEY, AppIconColor.RED)
+        every { notificationManager.notify(AmberRelayStats.FOREGROUND_NOTIFICATION_ID, any()) } throws SecurityException("oem foreground failure")
+        every { notificationManager.notify(AmberRelayStats.SERVICE_SUMMARY_NOTIFICATION_ID, any()) } throws IllegalStateException("oem summary failure")
+        every { notificationManager.notify(AmberRelayStats.STATUS_NOTIFICATION_ID, any()) } throws RuntimeException("oem status failure")
+
+        liveStats.refreshNotificationsForIconChange()
+
+        verify(exactly = 1) { AmberLog.e(any(), "Failed to update foreground notification icon", any()) }
+        verify(exactly = 1) { AmberLog.e(any(), "Failed to update service summary notification", any()) }
+        verify(exactly = 1) { AmberLog.e(any(), "Failed to update status notification icon", any()) }
     }
 
     @Test

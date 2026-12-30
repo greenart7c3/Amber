@@ -15,7 +15,6 @@ import androidx.core.content.ContextCompat
 import com.greenart7c3.nostrsigner.Amber
 import com.greenart7c3.nostrsigner.AmberLog
 import com.greenart7c3.nostrsigner.AmberMainActivity
-import com.greenart7c3.nostrsigner.R
 import com.greenart7c3.nostrsigner.SavedAccounts
 import com.greenart7c3.nostrsigner.common.SignerType
 import com.greenart7c3.nostrsigner.common.sanitizeAppName
@@ -31,6 +30,7 @@ import com.greenart7c3.nostrsigner.data.AccountRepository
 import com.greenart7c3.nostrsigner.data.SettingsStore
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.service.AutoSignNotificationDispatcher.sendAutoSignNotification
+import com.greenart7c3.nostrsigner.service.NotificationUtils.applyAppIcon
 import com.greenart7c3.nostrsigner.ui.navigation.Route
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -200,7 +200,7 @@ object AutoSignNotificationDispatcher {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(plan.fullBody))
                 .setPublicVersion(publicNotification)
                 .setOnlyAlertOnce(plan.onlyAlertOnce)
-                .setExtras(
+                .addExtras(
                     Bundle().apply {
                         putInt(EXTRA_AUTO_SIGN_COUNT, plan.count)
                         putString("route", content.targetRoute)
@@ -212,7 +212,7 @@ object AutoSignNotificationDispatcher {
 
             val summaryPendingIntent = contentPendingIntent(applicationContext, AUTO_SIGN_SUMMARY_ID, content.targetRoute, content.accountNpub)
             val summaryNotification = NotificationCompat.Builder(applicationContext, channel.id)
-                .setSmallIcon(R.drawable.ic_notification)
+                .applyAppIcon(applicationContext)
                 .setContentTitle(getStringBlocking(Res.string.auto_sign_notifications))
                 .setContentText(getStringBlocking(Res.string.auto_signed_summary, plan.totalCount))
                 .setGroup(AUTO_SIGN_GROUP_KEY)
@@ -251,7 +251,7 @@ object AutoSignNotificationDispatcher {
         body: String,
         contentPendingIntent: PendingIntent,
     ): NotificationCompat.Builder = NotificationCompat.Builder(applicationContext, channelId)
-        .setSmallIcon(R.drawable.ic_notification)
+        .applyAppIcon(applicationContext)
         .setContentTitle(title)
         .setContentText(body)
         .setGroup(AUTO_SIGN_GROUP_KEY)

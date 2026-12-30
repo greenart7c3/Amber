@@ -1,12 +1,14 @@
 package com.greenart7c3.nostrsigner.service
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.TrafficStats
+import android.os.Bundle
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationChannelGroupCompat
@@ -138,6 +140,10 @@ object TorManager {
     private fun showNotification(text: String, progress: Int? = null, ongoing: Boolean = true) {
         val ctx = appContext ?: return
         if (ActivityCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        NotificationManagerCompat.from(ctx).notify(TOR_NOTIFICATION_ID, buildNotification(ctx, text, progress, ongoing))
+    }
+
+    internal fun buildNotification(ctx: Context, text: String, progress: Int? = null, ongoing: Boolean = true): Notification {
         val contentIntent = Intent(ctx, AmberMainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val pendingIntent = PendingIntent.getActivity(ctx, TOR_CONTENT_REQUEST_CODE, contentIntent, PendingIntent.FLAG_IMMUTABLE)
@@ -152,6 +158,12 @@ object TorManager {
             .setContentTitle(getStringBlocking(Res.string.builtin_tor_title))
             .setContentText(text)
             .setSmallIcon(R.drawable.ic_tor)
+            .setGroup(NotificationUtils.SERVICE_NOTIFICATION_GROUP_KEY)
+            .addExtras(
+                Bundle().apply {
+                    putBoolean(NotificationUtils.EXTRA_PREFER_SMALL_ICON, true)
+                },
+            )
             .setOngoing(ongoing)
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
@@ -159,7 +171,7 @@ object TorManager {
         if (progress != null) {
             builder.setProgress(100, progress, progress <= 0)
         }
-        NotificationManagerCompat.from(ctx).notify(TOR_NOTIFICATION_ID, builder.build())
+        return builder.build()
     }
 
     fun cancelNotification() {

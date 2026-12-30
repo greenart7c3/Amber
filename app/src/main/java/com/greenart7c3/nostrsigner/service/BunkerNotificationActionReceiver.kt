@@ -94,7 +94,7 @@ internal class BunkerNotificationActionHandler(
     private val loadAccount: suspend (Context, String) -> Account? = { ctx, npub -> AccountStorage.load(ctx, npub) },
     private val isDeviceLocked: (Context) -> Boolean = ::isKeyguardOrDeviceLocked,
     private val cancelNotification: (Context, Int) -> Unit = { ctx, id ->
-        (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(id)
+        cancelAlertingNotification(ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager, id)
     },
 ) {
     fun handle(context: Context, action: String, queueKey: String) {

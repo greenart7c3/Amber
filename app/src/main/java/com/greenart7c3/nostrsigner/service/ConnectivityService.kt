@@ -20,6 +20,7 @@ import com.greenart7c3.nostrsigner.KeystorePolicy
 import com.greenart7c3.nostrsigner.amber
 import com.greenart7c3.nostrsigner.models.TorMode
 import com.greenart7c3.nostrsigner.okhttp.HttpClientManager
+import com.greenart7c3.nostrsigner.relays.AmberRelayStats
 import java.util.Timer
 import java.util.TimerTask
 import java.util.concurrent.atomic.AtomicBoolean
@@ -255,6 +256,7 @@ class ConnectivityService : Service() {
             }
         }
         stopBuiltInTorWhenStoppingInBackground()
+        amber.relayClient.stats.updateServiceGroupSummary(false)
         super.onDestroy()
     }
 
@@ -274,7 +276,7 @@ class ConnectivityService : Service() {
         try {
             ServiceCompat.startForeground(
                 this,
-                1,
+                AmberRelayStats.FOREGROUND_NOTIFICATION_ID,
                 amber.relayClient.stats.createForegroundNotification(),
                 foregroundServiceType,
             )
@@ -284,6 +286,7 @@ class ConnectivityService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
+        amber.relayClient.stats.updateServiceGroupSummary(true)
         scope.launch {
             if (!amber.connectivityServiceController.shouldContinueRunning()) {
                 stopSelf(startId)

@@ -29,6 +29,8 @@ object AppIconManager {
         fallback = DevicePreferences.getAppIcon(context),
     )
 
+    fun notificationSelection(context: Context): AppIconSelection = DevicePreferences.getAppIcon(context)
+
     fun applySelection(context: Context, selection: AppIconSelection) {
         switchLauncherAlias(
             packageName = context.packageName,

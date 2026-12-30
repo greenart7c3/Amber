@@ -2,6 +2,8 @@ package com.greenart7c3.nostrsigner
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
+import androidx.compose.ui.graphics.toArgb
 import com.greenart7c3.nostrsigner.models.AppIconColor
 import com.greenart7c3.nostrsigner.models.AppIconSelection
 import com.greenart7c3.nostrsigner.models.AppIconStyle
@@ -57,6 +59,69 @@ class AppIconManagerTest {
         all.forEach { selection ->
             assertTrue(selection.aliasClassName.startsWith("${AppIconSelection.ALIAS_PACKAGE}.MainActivity"))
             assertTrue(selection.foregroundDrawableRes != 0)
+        }
+    }
+
+    @Test
+    fun `all icon selections map to expected monochrome notification icons and opaque accent colors`() {
+        AppIconSelection.ALL.forEach { selection ->
+            val expectedDrawable = when (selection.style) {
+                AppIconStyle.DEFAULT, AppIconStyle.SILVER, AppIconStyle.DARK, AppIconStyle.FILLED -> R.drawable.ic_notification
+                AppIconStyle.CLASSIC -> R.drawable.ic_notification_classic
+                AppIconStyle.KEY -> R.drawable.ic_notification_key
+            }
+            assertEquals(expectedDrawable, selection.notificationIconRes)
+            assertEquals(selection.color.filledBackgroundColor.toArgb(), selection.notificationColor)
+            assertEquals(0xFF, (selection.notificationColor ushr 24) and 0xFF)
+        }
+
+        val distinctColors = AppIconColor.entries.map { AppIconSelection(AppIconStyle.DEFAULT, it).notificationColor }.toSet()
+        assertEquals(AppIconColor.entries.size, distinctColors.size)
+    }
+
+    @Test
+    fun `all icon selections map to distinct adaptive launcher mipmaps and gate smallIconRes by API 37`() {
+        val all = AppIconSelection.ALL
+        assertEquals(R.mipmap.ic_launcher, AppIconSelection.DEFAULT.launcherMipmapRes)
+        assertEquals(all.size, all.map { it.launcherMipmapRes }.toSet().size)
+        all.forEach { selection ->
+            assertTrue(selection.launcherMipmapRes != 0)
+            assertEquals(selection.launcherMipmapRes, selection.smallIconRes(Build.VERSION_CODES.CINNAMON_BUN))
+            assertEquals(selection.notificationIconRes, selection.smallIconRes(Build.VERSION_CODES.BAKLAVA))
+            val mipmapRoot = parseManifest("src/main/res/mipmap-anydpi-v26/${selection.mipmapName}.xml")
+            assertTrue("Missing background layer for ${selection.mipmapName}", mipmapRoot.elementsByTag("background").isNotEmpty())
+            assertTrue("Missing foreground layer for ${selection.mipmapName}", mipmapRoot.elementsByTag("foreground").isNotEmpty())
+            assertTrue("Missing monochrome layer for ${selection.mipmapName}", mipmapRoot.elementsByTag("monochrome").isNotEmpty())
+        }
+    }
+
+    @Test
+    fun `notificationSelection delegates to DevicePreferences without touching PackageManager`() {
+        val context = mockk<Context>(relaxed = true)
+        val saved = AppIconSelection(AppIconStyle.KEY, AppIconColor.PURPLE)
+        mockkObject(DevicePreferences)
+        every { DevicePreferences.getAppIcon(context) } returns saved
+
+        assertEquals(saved, AppIconManager.notificationSelection(context))
+        verify(exactly = 1) { DevicePreferences.getAppIcon(context) }
+        verify(exactly = 0) { context.packageManager }
+    }
+
+    @Test
+    fun `notification monochrome vector drawables are 24dp with solid white fills`() {
+        listOf(
+            "src/main/res/drawable/ic_notification_classic.xml",
+            "src/main/res/drawable/ic_notification_key.xml",
+        ).forEach { drawablePath ->
+            val root = parseManifest(drawablePath)
+            assertEquals("24dp", root.androidAttr("width"))
+            assertEquals("24dp", root.androidAttr("height"))
+            val paths = root.elementsByTag("path")
+            assertTrue("Expected at least one path in $drawablePath", paths.isNotEmpty())
+            paths.forEach { path ->
+                assertEquals("#FFFFFF", path.androidAttr("fillColor"))
+                assertEquals("", path.androidAttr("fillAlpha"))
+            }
         }
     }
 

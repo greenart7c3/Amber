@@ -27,11 +27,12 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.BitmapDrawable
+import android.os.Build
 import android.os.Bundle
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import com.greenart7c3.nostrsigner.AmberMainActivity
-import com.greenart7c3.nostrsigner.R
+import com.greenart7c3.nostrsigner.AppIconManager
 import com.greenart7c3.nostrsigner.SignerActivity
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.approve
@@ -45,6 +46,7 @@ import com.greenart7c3.nostrsigner.commonsui.update_available
 import com.greenart7c3.nostrsigner.commonsui.update_available_notification_body
 import com.greenart7c3.nostrsigner.commonsui.update_notifications
 import com.greenart7c3.nostrsigner.models.AmberBunkerRequest
+import com.greenart7c3.nostrsigner.models.AppIconSelection
 import com.greenart7c3.nostrsigner.ui.navigation.Route
 
 object NotificationUtils {
@@ -55,7 +57,29 @@ object NotificationUtils {
     private var errorsGroup: NotificationChannelGroup? = null
 
     const val BUNKER_CHANNEL_ID = "BunkerID"
+    internal const val ERROR_CHANNEL_ID = "ErrorID"
+    internal const val UPDATES_CHANNEL_ID = "UpdatesID"
     const val UPDATE_NOTIFICATION_ID = 99901
+    internal const val ALERTING_SUMMARY_NOTIFICATION_ID = 99903
+    internal const val EXTRA_PREFER_SMALL_ICON = "android.app.preferSmallIcon"
+    internal const val SERVICE_NOTIFICATION_GROUP_KEY = "ServiceGroup"
+    internal const val ALERTING_NOTIFICATION_GROUP_KEY = "AmberAlertsGroup"
+
+    fun NotificationCompat.Builder.applyAppIcon(
+        context: Context,
+        selection: AppIconSelection = AppIconManager.notificationSelection(context),
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): NotificationCompat.Builder = setSmallIcon(selection.smallIconRes(sdkInt))
+        .setColor(selection.notificationColor)
+        .apply {
+            if (sdkInt >= Build.VERSION_CODES.CINNAMON_BUN) {
+                addExtras(
+                    Bundle().apply {
+                        putBoolean(EXTRA_PREFER_SMALL_ICON, true)
+                    },
+                )
+            }
+        }
 
     fun getOrCreateBunkerGroup(): NotificationChannelGroup {
         if (bunkerGroup != null) return bunkerGroup!!
@@ -109,7 +133,7 @@ object NotificationUtils {
 
         errorsChannel =
             NotificationChannel(
-                "ErrorID",
+                ERROR_CHANNEL_ID,
                 getStringBlocking(Res.string.error_notifications),
                 NotificationManager.IMPORTANCE_HIGH,
             )
@@ -155,6 +179,7 @@ object NotificationUtils {
         addBunkerActions(builder, applicationContext, notId, bunkerRequest, allowQuickApprove)
 
         notify(notId, builder.build())
+        postAlertingGroupSummary(applicationContext, channelId)
     }
 
     private fun bunkerContentPendingIntent(applicationContext: Context, notId: Int): PendingIntent {
@@ -172,14 +197,14 @@ object NotificationUtils {
         messageBody: String,
         contentPendingIntent: PendingIntent,
     ): NotificationCompat.Builder = NotificationCompat.Builder(applicationContext, channelId)
-        .setSmallIcon(R.drawable.ic_notification)
+        .applyAppIcon(applicationContext)
         .setContentTitle(messageTitle)
         .setContentText(messageBody)
-        .setGroup(bunkerGroup?.id)
+        .setGroup(ALERTING_NOTIFICATION_GROUP_KEY)
         .setContentIntent(contentPendingIntent)
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setAutoCancel(true)
-        .setExtras(
+        .addExtras(
             Bundle().apply {
                 putString("route", Route.IncomingRequest.route)
             },
@@ -242,7 +267,7 @@ object NotificationUtils {
 
         updatesChannel =
             NotificationChannel(
-                "UpdatesID",
+                UPDATES_CHANNEL_ID,
                 getStringBlocking(Res.string.update_notifications),
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
@@ -276,14 +301,28 @@ object NotificationUtils {
 
         val builder =
             NotificationCompat.Builder(applicationContext, channel.id)
-                .setSmallIcon(R.drawable.ic_notification)
+                .applyAppIcon(applicationContext)
                 .setContentTitle(getStringBlocking(Res.string.update_available, version))
                 .setContentText(getStringBlocking(Res.string.update_available_notification_body))
+                .setGroup(ALERTING_NOTIFICATION_GROUP_KEY)
                 .setContentIntent(pendingIntent)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setAutoCancel(true)
 
         notify(UPDATE_NOTIFICATION_ID, builder.build())
+        postAlertingGroupSummary(applicationContext, channel.id)
+    }
+
+    private fun errorContentPendingIntent(applicationContext: Context, notId: Int): PendingIntent {
+        val contentIntent = Intent(applicationContext, SignerActivity::class.java)
+        contentIntent.putExtra("route", Route.IncomingRequest.route)
+        contentIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        return PendingIntent.getActivity(
+            applicationContext,
+            notId,
+            contentIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     fun NotificationManager.sendErrorNotification(
@@ -302,31 +341,22 @@ object NotificationUtils {
             }
         }
 
-        val contentIntent = Intent(applicationContext, SignerActivity::class.java)
-        contentIntent.putExtra("route", Route.IncomingRequest.route)
-        contentIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        val contentPendingIntent =
-            PendingIntent.getActivity(
-                applicationContext,
-                notId,
-                contentIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+        val contentPendingIntent = errorContentPendingIntent(applicationContext, notId)
 
         val builderPublic =
             NotificationCompat.Builder(
                 applicationContext,
                 channelId,
             )
-                .setSmallIcon(R.drawable.ic_notification)
+                .applyAppIcon(applicationContext)
                 .setContentTitle(messageTitle)
                 .setContentText(getStringBlocking(Res.string.new_event_to_sign))
                 .setLargeIcon(picture?.bitmap)
-                .setGroup(errorsGroup?.id)
+                .setGroup(ALERTING_NOTIFICATION_GROUP_KEY)
                 .setContentIntent(contentPendingIntent)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
-                .setExtras(
+                .addExtras(
                     Bundle().apply {
                         putString("route", Route.IncomingRequest.route)
                     },
@@ -337,27 +367,102 @@ object NotificationUtils {
                 applicationContext,
                 channelId,
             )
-                .setSmallIcon(R.drawable.ic_notification)
+                .applyAppIcon(applicationContext)
                 .setContentTitle(messageTitle)
                 .setContentText(messageBody)
                 .setLargeIcon(picture?.bitmap)
-                .setGroup(errorsGroup?.id)
+                .setGroup(ALERTING_NOTIFICATION_GROUP_KEY)
                 .setContentIntent(contentPendingIntent)
                 .setPublicVersion(builderPublic.build())
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
-                .setExtras(
+                .addExtras(
                     Bundle().apply {
                         putString("route", Route.IncomingRequest.route)
                     },
                 )
 
         notify(notId, builder.build())
+        postAlertingGroupSummary(applicationContext, channelId)
+    }
+
+    private fun NotificationManager.postAlertingGroupSummary(
+        applicationContext: Context,
+        channelId: String,
+    ) {
+        val contentIntent = Intent(applicationContext, AmberMainActivity::class.java).apply {
+            putExtra("route", Route.IncomingRequest.route)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        val summaryPendingIntent = PendingIntent.getActivity(
+            applicationContext,
+            ALERTING_SUMMARY_NOTIFICATION_ID,
+            contentIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val summary = NotificationCompat.Builder(applicationContext, channelId)
+            .applyAppIcon(applicationContext)
+            .setContentTitle(getStringBlocking(Res.string.bunker_notifications))
+            .setGroup(ALERTING_NOTIFICATION_GROUP_KEY)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setContentIntent(summaryPendingIntent)
+            .build()
+        notify(ALERTING_SUMMARY_NOTIFICATION_ID, summary)
     }
 
     fun cancelBunkerNotifications(notificationManager: NotificationManager?) {
-        notificationManager?.activeNotifications
-            ?.filter { it.notification.channelId == BUNKER_CHANNEL_ID }
-            ?.forEach { notificationManager.cancel(it.tag, it.id) }
+        if (notificationManager == null) return
+        val toCancel = notificationManager.activeNotifications.filter { sbn ->
+            sbn.id != ALERTING_SUMMARY_NOTIFICATION_ID &&
+                !isSystemAutoGroupSummary(sbn) &&
+                sbn.notification.channelId == BUNKER_CHANNEL_ID
+        }
+        toCancel.forEach { notificationManager.cancel(it.tag, it.id) }
+        cancelAlertingSummaryIfNoChildrenRemain(
+            notificationManager = notificationManager,
+            cancelledIds = toCancel.map { it.id }.toSet(),
+        )
     }
+}
+
+private val ALERTING_CHANNEL_IDS = setOf(
+    NotificationUtils.BUNKER_CHANNEL_ID,
+    NotificationUtils.ERROR_CHANNEL_ID,
+    NotificationUtils.UPDATES_CHANNEL_ID,
+)
+
+fun cancelAlertingNotification(notificationManager: NotificationManager?, id: Int) {
+    cancelAlertingNotifications(notificationManager, listOf(id))
+}
+
+fun cancelAlertingNotifications(notificationManager: NotificationManager?, ids: Collection<Int>) {
+    if (notificationManager == null || ids.isEmpty()) return
+    ids.forEach(notificationManager::cancel)
+    cancelAlertingSummaryIfNoChildrenRemain(notificationManager, ids.toSet())
+}
+
+private fun cancelAlertingSummaryIfNoChildrenRemain(
+    notificationManager: NotificationManager,
+    cancelledIds: Set<Int>,
+) {
+    val hasRemainingAlertingChild = notificationManager.activeNotifications.any { sbn ->
+        isRemainingAlertingChild(sbn, cancelledIds)
+    }
+    if (!hasRemainingAlertingChild) {
+        notificationManager.cancel(NotificationUtils.ALERTING_SUMMARY_NOTIFICATION_ID)
+    }
+}
+
+private fun isRemainingAlertingChild(
+    sbn: StatusBarNotification,
+    cancelledIds: Set<Int>,
+): Boolean {
+    val isSummaryOrCancelled = sbn.id == NotificationUtils.ALERTING_SUMMARY_NOTIFICATION_ID ||
+        sbn.id in cancelledIds ||
+        isSystemAutoGroupSummary(sbn)
+    return !isSummaryOrCancelled && sbn.notification.channelId in ALERTING_CHANNEL_IDS
 }

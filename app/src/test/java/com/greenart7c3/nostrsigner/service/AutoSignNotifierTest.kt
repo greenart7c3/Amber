@@ -12,8 +12,10 @@ import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import com.greenart7c3.nostrsigner.AccountStorage
 import com.greenart7c3.nostrsigner.AmberLog
+import com.greenart7c3.nostrsigner.AppIconManager
 import com.greenart7c3.nostrsigner.MainViewModel
 import com.greenart7c3.nostrsigner.PendingAccountSwitch
+import com.greenart7c3.nostrsigner.R
 import com.greenart7c3.nostrsigner.SavedAccounts
 import com.greenart7c3.nostrsigner.common.AutoSignFilterMode
 import com.greenart7c3.nostrsigner.common.AutoSignNotificationConfig
@@ -26,6 +28,9 @@ import com.greenart7c3.nostrsigner.database.ApplicationAutoSignInfo
 import com.greenart7c3.nostrsigner.database.ApplicationListDao
 import com.greenart7c3.nostrsigner.models.Account
 import com.greenart7c3.nostrsigner.models.AmberSettings
+import com.greenart7c3.nostrsigner.models.AppIconColor
+import com.greenart7c3.nostrsigner.models.AppIconSelection
+import com.greenart7c3.nostrsigner.models.AppIconStyle
 import com.greenart7c3.nostrsigner.routeBackStack
 import com.greenart7c3.nostrsigner.service.AutoSignNotificationDispatcher.sendAutoSignNotification
 import com.greenart7c3.nostrsigner.ui.navigation.Route
@@ -250,40 +255,55 @@ class AutoSignNotifierTest {
         assertEquals(AutoSignNotificationDispatcher.MAX_ACTIVE_AUTO_SIGN_NOTIFICATIONS, eleventh.totalCount)
     }
 
+    private data class CapturedAutoSignNotification(
+        val smallIcons: MutableList<Int> = mutableListOf(),
+        val colors: MutableList<Int> = mutableListOf(),
+        val contentTexts: MutableList<String> = mutableListOf(),
+        val onlyAlertOnceFlags: MutableList<Boolean> = mutableListOf(),
+        val publicVersions: MutableList<Notification> = mutableListOf(),
+    )
+
+    private fun stubAutoSignNotificationMocks(selectedIcon: AppIconSelection): CapturedAutoSignNotification {
+        val captured = CapturedAutoSignNotification()
+        every { AppIconManager.notificationSelection(any()) } returns selectedIcon
+        every { PendingIntent.getActivity(any(), any(), any(), any()) } returns mockk(relaxed = true)
+        every { getStringBlocking(any(), *anyVararg()) } returns "Auto-sign"
+        every { anyConstructed<NotificationChannel>().id } returns AutoSignNotificationDispatcher.AUTO_SIGN_CHANNEL_ID
+        every { anyConstructed<NotificationChannel>().description = any() } returns Unit
+        every { anyConstructed<Bundle>().putBoolean(any(), any()) } returns Unit
+        every { anyConstructed<Bundle>().putInt(any(), any()) } returns Unit
+        every { anyConstructed<Bundle>().putString(any(), any()) } returns Unit
+        every { anyConstructed<Intent>().putExtra(any<String>(), any<String>()) } returns mockk(relaxed = true)
+        every { anyConstructed<Intent>().addFlags(any()) } returns mockk(relaxed = true)
+        every { anyConstructed<NotificationCompat.BigTextStyle>().bigText(any()) } returns mockk(relaxed = true)
+        every { anyConstructed<NotificationCompat.Builder>().setSmallIcon(capture(captured.smallIcons)) } answers { self as NotificationCompat.Builder }
+        every { anyConstructed<NotificationCompat.Builder>().setColor(capture(captured.colors)) } answers { self as NotificationCompat.Builder }
+        every { anyConstructed<NotificationCompat.Builder>().setContentTitle(any()) } answers { self as NotificationCompat.Builder }
+        every { anyConstructed<NotificationCompat.Builder>().setContentText(capture(captured.contentTexts)) } answers { self as NotificationCompat.Builder }
+        every { anyConstructed<NotificationCompat.Builder>().setGroup(any()) } answers { self as NotificationCompat.Builder }
+        every { anyConstructed<NotificationCompat.Builder>().setGroupSummary(any()) } answers { self as NotificationCompat.Builder }
+        every { anyConstructed<NotificationCompat.Builder>().setContentIntent(any()) } answers { self as NotificationCompat.Builder }
+        every { anyConstructed<NotificationCompat.Builder>().setPriority(any()) } answers { self as NotificationCompat.Builder }
+        every { anyConstructed<NotificationCompat.Builder>().setAutoCancel(any()) } answers { self as NotificationCompat.Builder }
+        every { anyConstructed<NotificationCompat.Builder>().setSilent(any()) } answers { self as NotificationCompat.Builder }
+        every { anyConstructed<NotificationCompat.Builder>().setStyle(any()) } answers { self as NotificationCompat.Builder }
+        every { anyConstructed<NotificationCompat.Builder>().setPublicVersion(capture(captured.publicVersions)) } answers { self as NotificationCompat.Builder }
+        every { anyConstructed<NotificationCompat.Builder>().setOnlyAlertOnce(capture(captured.onlyAlertOnceFlags)) } answers { self as NotificationCompat.Builder }
+        every { anyConstructed<NotificationCompat.Builder>().addExtras(any()) } answers { self as NotificationCompat.Builder }
+        every { anyConstructed<NotificationCompat.Builder>().build() } returns mockk(relaxed = true)
+        every { notificationManager.activeNotifications } returns emptyArray()
+        return captured
+    }
+
     @Test
     fun `sendAutoSignNotification sets publicVersion without preview sets onlyAlertOnce on repeat and cancels evicted`() {
+        mockkObject(AppIconManager)
         mockkStatic(PendingIntent::class)
         mockkStatic("com.greenart7c3.nostrsigner.commonsui.StringsKt")
         mockkConstructor(NotificationChannel::class, NotificationCompat.Builder::class, NotificationCompat.BigTextStyle::class, Bundle::class, Intent::class)
         try {
-            every { PendingIntent.getActivity(any(), any(), any(), any()) } returns mockk(relaxed = true)
-            every { getStringBlocking(any(), *anyVararg()) } returns "Auto-sign"
-            every { anyConstructed<NotificationChannel>().id } returns AutoSignNotificationDispatcher.AUTO_SIGN_CHANNEL_ID
-            every { anyConstructed<NotificationChannel>().description = any() } returns Unit
-            every { anyConstructed<Bundle>().putInt(any(), any()) } returns Unit
-            every { anyConstructed<Bundle>().putString(any(), any()) } returns Unit
-            every { anyConstructed<Intent>().putExtra(any<String>(), any<String>()) } returns mockk(relaxed = true)
-            every { anyConstructed<Intent>().addFlags(any()) } returns mockk(relaxed = true)
-            every { anyConstructed<NotificationCompat.BigTextStyle>().bigText(any()) } returns mockk(relaxed = true)
-
-            val contentTexts = mutableListOf<String>()
-            val onlyAlertOnceFlags = mutableListOf<Boolean>()
-            val publicVersions = mutableListOf<Notification>()
-            every { anyConstructed<NotificationCompat.Builder>().setSmallIcon(any<Int>()) } answers { self as NotificationCompat.Builder }
-            every { anyConstructed<NotificationCompat.Builder>().setContentTitle(any()) } answers { self as NotificationCompat.Builder }
-            every { anyConstructed<NotificationCompat.Builder>().setContentText(capture(contentTexts)) } answers { self as NotificationCompat.Builder }
-            every { anyConstructed<NotificationCompat.Builder>().setGroup(any()) } answers { self as NotificationCompat.Builder }
-            every { anyConstructed<NotificationCompat.Builder>().setGroupSummary(any()) } answers { self as NotificationCompat.Builder }
-            every { anyConstructed<NotificationCompat.Builder>().setContentIntent(any()) } answers { self as NotificationCompat.Builder }
-            every { anyConstructed<NotificationCompat.Builder>().setPriority(any()) } answers { self as NotificationCompat.Builder }
-            every { anyConstructed<NotificationCompat.Builder>().setAutoCancel(any()) } answers { self as NotificationCompat.Builder }
-            every { anyConstructed<NotificationCompat.Builder>().setSilent(any()) } answers { self as NotificationCompat.Builder }
-            every { anyConstructed<NotificationCompat.Builder>().setStyle(any()) } answers { self as NotificationCompat.Builder }
-            every { anyConstructed<NotificationCompat.Builder>().setPublicVersion(capture(publicVersions)) } answers { self as NotificationCompat.Builder }
-            every { anyConstructed<NotificationCompat.Builder>().setOnlyAlertOnce(capture(onlyAlertOnceFlags)) } answers { self as NotificationCompat.Builder }
-            every { anyConstructed<NotificationCompat.Builder>().setExtras(any()) } answers { self as NotificationCompat.Builder }
-            every { anyConstructed<NotificationCompat.Builder>().build() } returns mockk(relaxed = true)
-            every { notificationManager.activeNotifications } returns emptyArray()
+            val selectedIcon = AppIconSelection(AppIconStyle.KEY, AppIconColor.BLUE)
+            val captured = stubAutoSignNotificationMocks(selectedIcon)
 
             var now = 5_000L
             AutoSignNotificationDispatcher.nowMillis = { now }
@@ -293,15 +313,24 @@ class AutoSignNotifierTest {
             now += 50L
             notificationManager.sendAutoSignNotification(content, context)
 
-            assertEquals(listOf(false, true), onlyAlertOnceFlags)
-            assertEquals(2, publicVersions.size)
-            assertTrue(contentTexts.any { it.contains("secret note preview") })
-            assertTrue(contentTexts.any { !it.contains("secret note preview") && it.contains("Account: Alice") })
+            assertEquals(listOf(false, true), captured.onlyAlertOnceFlags)
+            assertEquals(2, captured.publicVersions.size)
+            assertEquals(6, captured.smallIcons.size)
+            assertTrue(captured.smallIcons.all { it == R.drawable.ic_notification_key })
+            assertEquals(6, captured.colors.size)
+            assertTrue(captured.colors.all { it == selectedIcon.notificationColor })
+            verify(exactly = 0) { anyConstructed<Bundle>().putBoolean(NotificationUtils.EXTRA_PREFER_SMALL_ICON, any()) }
+            verify(exactly = 2) { anyConstructed<Bundle>().putInt(AutoSignNotificationDispatcher.EXTRA_AUTO_SIGN_COUNT, any()) }
+            verify(exactly = 2) { anyConstructed<Bundle>().putString("route", Route.Activities.route) }
+            verify(exactly = 2) { anyConstructed<NotificationCompat.Builder>().addExtras(any()) }
+            assertTrue(captured.contentTexts.any { it.contains("secret note preview") })
+            assertTrue(captured.contentTexts.any { !it.contains("secret note preview") && it.contains("Account: Alice") })
             verify(atLeast = 2) { notificationManager.notify(AutoSignNotificationDispatcher.AUTO_SIGN_NOTIFICATION_TAG, any(), any()) }
         } finally {
             unmockkConstructor(NotificationChannel::class, NotificationCompat.Builder::class, NotificationCompat.BigTextStyle::class, Bundle::class, Intent::class)
             unmockkStatic("com.greenart7c3.nostrsigner.commonsui.StringsKt")
             unmockkStatic(PendingIntent::class)
+            unmockkObject(AppIconManager)
         }
     }
 

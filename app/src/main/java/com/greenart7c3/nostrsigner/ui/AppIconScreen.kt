@@ -58,6 +58,7 @@ import com.greenart7c3.nostrsigner.commonsui.app_icon_style
 import com.greenart7c3.nostrsigner.models.AppIconColor
 import com.greenart7c3.nostrsigner.models.AppIconSelection
 import com.greenart7c3.nostrsigner.models.AppIconStyle
+import com.greenart7c3.nostrsigner.service.AppNotificationIconRefresher
 import com.greenart7c3.nostrsigner.ui.components.AmberButton
 import com.greenart7c3.nostrsigner.ui.theme.AmberPreview
 import com.greenart7c3.nostrsigner.ui.theme.PreviewsLightDark
@@ -79,6 +80,7 @@ fun AppIconScreen(
     val context = LocalContext.current
     val appContext = context.applicationContext
     val appScope = LocalAppScope.current
+    val relayClient = LocalRelayClient.current
     var activeSelection by remember { mutableStateOf<AppIconSelection?>(null) }
     var draftStyleName by rememberSaveable { mutableStateOf<String?>(null) }
     var draftColorName by rememberSaveable { mutableStateOf<String?>(null) }
@@ -108,6 +110,7 @@ fun AppIconScreen(
                 appScope.launch(Dispatchers.IO) {
                     try {
                         AppIconManager.applySelection(appContext, draftSelection)
+                        AppNotificationIconRefresher.scheduleRefresh(appScope, appContext, relayClient.stats, draftSelection)
                         withContext(Dispatchers.Main) {
                             activeSelection = draftSelection
                             Toast.makeText(appContext, appliedMessage, Toast.LENGTH_SHORT).show()

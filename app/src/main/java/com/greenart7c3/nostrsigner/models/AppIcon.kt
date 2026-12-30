@@ -1,10 +1,13 @@
 package com.greenart7c3.nostrsigner.models
 
+import android.os.Build
+import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
 import com.greenart7c3.nostrsigner.R
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.app_icon_color_amber
@@ -87,6 +90,90 @@ data class AppIconSelection(
             AppIconStyle.FILLED -> R.drawable.ic_launcher_foreground_white
             AppIconStyle.KEY -> keyForegroundFor(color)
         }
+
+    @get:DrawableRes
+    val notificationIconRes: Int
+        get() = when (style) {
+            AppIconStyle.DEFAULT, AppIconStyle.SILVER, AppIconStyle.DARK, AppIconStyle.FILLED -> R.drawable.ic_notification
+            AppIconStyle.CLASSIC -> R.drawable.ic_notification_classic
+            AppIconStyle.KEY -> R.drawable.ic_notification_key
+        }
+
+    @get:ColorInt
+    val notificationColor: Int
+        get() = color.filledBackgroundColor.toArgb()
+
+    @get:DrawableRes
+    val launcherMipmapRes: Int
+        get() = when (style) {
+            AppIconStyle.DEFAULT -> defaultMipmapFor(color)
+            AppIconStyle.CLASSIC -> classicMipmapFor(color)
+            AppIconStyle.SILVER -> silverMipmapFor(color)
+            AppIconStyle.DARK -> darkMipmapFor(color)
+            AppIconStyle.FILLED -> filledMipmapFor(color)
+            AppIconStyle.KEY -> keyMipmapFor(color)
+        }
+
+    @DrawableRes
+    internal fun smallIconRes(sdkInt: Int = Build.VERSION.SDK_INT): Int = if (sdkInt >= Build.VERSION_CODES.CINNAMON_BUN) {
+        launcherMipmapRes
+    } else {
+        notificationIconRes
+    }
+
+    private fun defaultMipmapFor(color: AppIconColor): Int = when (color) {
+        AppIconColor.AMBER -> R.mipmap.ic_launcher
+        AppIconColor.PURPLE -> R.mipmap.ic_launcher_default_purple
+        AppIconColor.BLUE -> R.mipmap.ic_launcher_default_blue
+        AppIconColor.GREEN -> R.mipmap.ic_launcher_default_green
+        AppIconColor.RED -> R.mipmap.ic_launcher_default_red
+        AppIconColor.MONOCHROME -> R.mipmap.ic_launcher_default_monochrome
+    }
+
+    private fun classicMipmapFor(color: AppIconColor): Int = when (color) {
+        AppIconColor.AMBER -> R.mipmap.ic_launcher_classic_amber
+        AppIconColor.PURPLE -> R.mipmap.ic_launcher_classic_purple
+        AppIconColor.BLUE -> R.mipmap.ic_launcher_classic_blue
+        AppIconColor.GREEN -> R.mipmap.ic_launcher_classic_green
+        AppIconColor.RED -> R.mipmap.ic_launcher_classic_red
+        AppIconColor.MONOCHROME -> R.mipmap.ic_launcher_classic_monochrome
+    }
+
+    private fun silverMipmapFor(color: AppIconColor): Int = when (color) {
+        AppIconColor.AMBER -> R.mipmap.ic_launcher_silver_amber
+        AppIconColor.PURPLE -> R.mipmap.ic_launcher_silver_purple
+        AppIconColor.BLUE -> R.mipmap.ic_launcher_silver_blue
+        AppIconColor.GREEN -> R.mipmap.ic_launcher_silver_green
+        AppIconColor.RED -> R.mipmap.ic_launcher_silver_red
+        AppIconColor.MONOCHROME -> R.mipmap.ic_launcher_silver_monochrome
+    }
+
+    private fun darkMipmapFor(color: AppIconColor): Int = when (color) {
+        AppIconColor.AMBER -> R.mipmap.ic_launcher_dark_amber
+        AppIconColor.PURPLE -> R.mipmap.ic_launcher_dark_purple
+        AppIconColor.BLUE -> R.mipmap.ic_launcher_dark_blue
+        AppIconColor.GREEN -> R.mipmap.ic_launcher_dark_green
+        AppIconColor.RED -> R.mipmap.ic_launcher_dark_red
+        AppIconColor.MONOCHROME -> R.mipmap.ic_launcher_dark_monochrome
+    }
+
+    private fun filledMipmapFor(color: AppIconColor): Int = when (color) {
+        AppIconColor.AMBER -> R.mipmap.ic_launcher_filled_amber
+        AppIconColor.PURPLE -> R.mipmap.ic_launcher_filled_purple
+        AppIconColor.BLUE -> R.mipmap.ic_launcher_filled_blue
+        AppIconColor.GREEN -> R.mipmap.ic_launcher_filled_green
+        AppIconColor.RED -> R.mipmap.ic_launcher_filled_red
+        AppIconColor.MONOCHROME -> R.mipmap.ic_launcher_filled_monochrome
+    }
+
+    private fun keyMipmapFor(color: AppIconColor): Int = when (color) {
+        AppIconColor.AMBER -> R.mipmap.ic_launcher_key_amber
+        AppIconColor.PURPLE -> R.mipmap.ic_launcher_key_purple
+        AppIconColor.BLUE -> R.mipmap.ic_launcher_key_blue
+        AppIconColor.GREEN -> R.mipmap.ic_launcher_key_green
+        AppIconColor.RED -> R.mipmap.ic_launcher_key_red
+        AppIconColor.MONOCHROME -> R.mipmap.ic_launcher_key_monochrome
+    }
 
     private fun gemForegroundFor(color: AppIconColor): Int = when (color) {
         AppIconColor.AMBER -> R.drawable.ic_launcher_foreground

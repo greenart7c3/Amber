@@ -24,6 +24,7 @@ data class AmberBunkerRequest(
     val signerPrivKey: String = "",
     val clientMetadata: BunkerClientMetadata? = null,
     val expiresAt: Long? = null,
+    val incomingRelay: NormalizedRelayUrl? = null,
 ) {
     val queueKey: String get() = "$currentAccount|$localKey|${request.id}"
 

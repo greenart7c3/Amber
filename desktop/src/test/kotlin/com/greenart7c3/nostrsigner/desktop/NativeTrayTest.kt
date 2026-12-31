@@ -274,4 +274,61 @@ class NativeTrayTest {
         assertNull(NativeTray.resolveTrayTempBaseDir(preferRuntimeDir = false, runtimeDir = flatpakRuntime))
         assertNull(NativeTray.resolveTrayTempBaseDir(preferRuntimeDir = true, runtimeDir = null))
     }
+
+    @Test
+    fun `hasUsableGtkDisplay returns false when no display env is set or X11 open fails`() {
+        assertFalse(hasUsableGtkDisplay(env = emptyMap(), canOpenX11 = { true }, waylandSocketExists = { true }))
+        assertFalse(hasUsableGtkDisplay(env = mapOf("DISPLAY" to ":0"), canOpenX11 = { false }, waylandSocketExists = { false }))
+        assertTrue(hasUsableGtkDisplay(env = mapOf("DISPLAY" to ":0"), canOpenX11 = { true }, waylandSocketExists = { false }))
+    }
+
+    @Test
+    fun `hasUsableGtkDisplay falls back to X11 when Wayland socket is absent as in Flatpak`() {
+        val flatpakEnv = mapOf(
+            "WAYLAND_DISPLAY" to "wayland-0",
+            "XDG_RUNTIME_DIR" to "/run/user/1000",
+            "DISPLAY" to ":99",
+        )
+        assertFalse(hasUsableGtkDisplay(env = flatpakEnv, canOpenX11 = { false }, waylandSocketExists = { false }))
+        assertTrue(hasUsableGtkDisplay(env = flatpakEnv, canOpenX11 = { true }, waylandSocketExists = { false }))
+    }
+
+    @Test
+    fun `hasUsableGtkDisplay accepts existing Wayland sockets and respects GDK_BACKEND`() {
+        val relativeSocket = File("/run/user/1000", "wayland-0")
+        val relativeEnv = mapOf("WAYLAND_DISPLAY" to "wayland-0", "XDG_RUNTIME_DIR" to "/run/user/1000")
+        assertTrue(hasUsableGtkDisplay(env = relativeEnv, canOpenX11 = { false }, waylandSocketExists = { it == relativeSocket }))
+
+        val absoluteSocket = File("/tmp/custom-wayland-0").absoluteFile
+        assertTrue(
+            hasUsableGtkDisplay(
+                env = mapOf("WAYLAND_DISPLAY" to absoluteSocket.path),
+                canOpenX11 = { false },
+                waylandSocketExists = { it == absoluteSocket },
+            ),
+        )
+        assertTrue(
+            hasUsableGtkDisplay(
+                env = mapOf("WAYLAND_DISPLAY" to "/tmp/custom-wayland-0"),
+                canOpenX11 = { false },
+                waylandSocketExists = { it == File("/tmp/custom-wayland-0") },
+            ),
+        )
+
+        val bothEnv = mapOf(
+            "WAYLAND_DISPLAY" to "wayland-0",
+            "XDG_RUNTIME_DIR" to "/run/user/1000",
+            "DISPLAY" to ":0",
+            "GDK_BACKEND" to "x11",
+        )
+        assertFalse(hasUsableGtkDisplay(env = bothEnv, canOpenX11 = { false }, waylandSocketExists = { true }))
+        assertTrue(hasUsableGtkDisplay(env = bothEnv, canOpenX11 = { true }, waylandSocketExists = { false }))
+
+        val waylandOnlyEnv = bothEnv + ("GDK_BACKEND" to "wayland")
+        assertFalse(hasUsableGtkDisplay(env = waylandOnlyEnv, canOpenX11 = { true }, waylandSocketExists = { false }))
+        assertTrue(hasUsableGtkDisplay(env = waylandOnlyEnv, canOpenX11 = { false }, waylandSocketExists = { true }))
+
+        val wildcardEnv = bothEnv + ("GDK_BACKEND" to "*")
+        assertTrue(hasUsableGtkDisplay(env = wildcardEnv, canOpenX11 = { true }, waylandSocketExists = { false }))
+    }
 }

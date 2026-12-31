@@ -40,6 +40,7 @@ internal suspend fun Nip46RequestServices.replyDeviceLockedWithConnectionKeyOnly
             encryptionType = if (EncryptedInfo.isNIP04(event.content)) EncryptionType.NIP04 else EncryptionType.NIP44,
             isNostrConnectUri = false,
             signerPrivKey = connectionPrivKey,
+            incomingRelay = relay,
         )
         sendResponse(
             acc = acc,

@@ -63,7 +63,7 @@ internal suspend fun BunkerEngine.replyLockedWithConnectionKeyOnly(
         val encryptionType = if (EncryptedInfo.isNIP04(event.content)) EncryptionType.NIP04 else EncryptionType.NIP44
         val response = BunkerResponse(bunkerRequest.id, "", LOCKED_REPLY_ERROR)
         publishNip46Reply(response, event.pubKey, encryptionType, replyKey, BUNKER_REPLY_ATTEMPTS, replyRetryInitialDelay) { replyEvent ->
-            publishReplyEvent(replyEvent, setOf(relay))
+            publishToReplyTargets(replyEvent, setOf(relay), incomingRelay = relay)
         }
     } catch (e: CancellationException) {
         throw e
@@ -100,7 +100,7 @@ internal suspend fun BunkerEngine.replyLockedToPendingNip46(dropped: List<Pendin
             val response = BunkerResponse(req.request.id, "", LOCKED_REPLY_ERROR)
             val targetRelays = req.relays.toSet()
             publishNip46Reply(response, req.localKey, req.encryptionType, replyKey, BUNKER_REPLY_ATTEMPTS, replyRetryInitialDelay) { replyEvent ->
-                publishReplyEvent(replyEvent, targetRelays)
+                publishToReplyTargets(replyEvent, targetRelays, incomingRelay = req.requestRelay)
             }
         } catch (e: CancellationException) {
             throw e

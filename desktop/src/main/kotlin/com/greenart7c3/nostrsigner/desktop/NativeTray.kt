@@ -5,6 +5,9 @@ import com.greenart7c3.nostrsigner.desktop.core.AppDirs
 import com.greenart7c3.nostrsigner.desktop.core.BuildVariant
 import com.greenart7c3.nostrsigner.desktop.core.FlatpakEnv
 import com.greenart7c3.nostrsigner.desktop.core.TrayIcon
+import com.sun.jna.Library
+import com.sun.jna.Native
+import com.sun.jna.Pointer
 import dorkbox.systemTray.MenuItem
 import dorkbox.systemTray.Separator
 import dorkbox.systemTray.SystemTray
@@ -294,6 +297,10 @@ class NativeTray private constructor(
         }
 
         private fun obtainSystemTray(): Pair<SystemTray, SystemTray.TrayType>? {
+            if (!hasUsableGtkDisplay()) {
+                AmberLogger.i("NativeTray", "No usable graphical display for GTK tray; skipping native tray")
+                return null
+            }
             loadDorkboxWithSessionTempDir()
             val type = chosenTrayType()
             runCatching {
@@ -361,4 +368,62 @@ class NativeTray private constructor(
             }
         }
     }
+}
+
+@Suppress("FunctionName")
+private interface LibX11 : Library {
+    fun XOpenDisplay(displayName: String?): Pointer?
+
+    fun XCloseDisplay(display: Pointer): Int
+}
+
+private fun loadLibX11(): LibX11? = runCatching {
+    Native.load("X11", LibX11::class.java)
+}.recoverCatching {
+    Native.load("libX11.so.6", LibX11::class.java)
+}.onFailure { e ->
+    AmberLogger.d("NativeTray", "Could not load libX11: ${e.message}")
+}.getOrNull()
+
+private fun canOpenX11Display(): Boolean {
+    val x11 = loadLibX11() ?: return false
+    return runCatching {
+        val display = x11.XOpenDisplay(null) ?: return@runCatching false
+        x11.XCloseDisplay(display)
+        true
+    }.onFailure { e ->
+        AmberLogger.d("NativeTray", "XOpenDisplay check failed: ${e.message}")
+    }.getOrDefault(false)
+}
+
+internal fun hasUsableGtkDisplay(
+    env: Map<String, String> = System.getenv(),
+    canOpenX11: () -> Boolean = ::canOpenX11Display,
+    waylandSocketExists: (File) -> Boolean = File::exists,
+): Boolean = gtkBackends(env["GDK_BACKEND"]).any { backend ->
+    when (backend) {
+        "wayland" -> hasUsableWaylandDisplay(env, waylandSocketExists)
+        "x11" -> !env["DISPLAY"].isNullOrBlank() && canOpenX11()
+        else -> false
+    }
+}
+
+private fun gtkBackends(rawBackend: String?): List<String> {
+    val configured = rawBackend?.split(',')?.map { it.trim().lowercase() }?.filter { it.isNotEmpty() }.orEmpty()
+    if (configured.isEmpty()) return listOf("wayland", "x11")
+    return configured.flatMap { if (it == "*") listOf("wayland", "x11") else listOf(it) }.distinct()
+}
+
+private fun hasUsableWaylandDisplay(
+    env: Map<String, String>,
+    waylandSocketExists: (File) -> Boolean,
+): Boolean {
+    val display = env["WAYLAND_DISPLAY"]?.takeIf { it.isNotBlank() } ?: return false
+    val socket = if (display.startsWith('/') || File(display).isAbsolute) {
+        File(display)
+    } else {
+        val runtimeDir = env["XDG_RUNTIME_DIR"]?.takeIf { it.isNotBlank() } ?: return false
+        File(runtimeDir, display)
+    }
+    return waylandSocketExists(socket)
 }

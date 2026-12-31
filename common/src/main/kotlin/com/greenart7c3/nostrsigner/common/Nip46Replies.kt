@@ -4,12 +4,35 @@ import com.vitorpamplona.quartz.nip01Core.core.Event
 import com.vitorpamplona.quartz.nip01Core.core.OptimizedJsonMapper
 import com.vitorpamplona.quartz.nip01Core.core.hexToByteArray
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
+import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerResponse
 import com.vitorpamplona.quartz.nip46RemoteSigner.NostrConnectEvent
 import com.vitorpamplona.quartz.utils.TimeUtils
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+
+data class Nip46ReplyTargets(
+    val confirmRelays: Set<NormalizedRelayUrl>,
+    val bestEffortRelays: Set<NormalizedRelayUrl>,
+)
+
+fun selectNip46ReplyTargets(
+    relays: Set<NormalizedRelayUrl>,
+    isDead: (NormalizedRelayUrl) -> Boolean,
+    isLocal: (NormalizedRelayUrl) -> Boolean,
+    incomingRelay: NormalizedRelayUrl? = null,
+): Nip46ReplyTargets {
+    val (allLocal, allRemote) = relays.partition(isLocal)
+    val liveLocal = allLocal.filterNot(isDead).ifEmpty { allLocal }.toSet()
+    val liveRemote = allRemote.filterNot(isDead).ifEmpty { allRemote }.toSet()
+    return when {
+        liveLocal.isEmpty() -> Nip46ReplyTargets(confirmRelays = liveRemote, bestEffortRelays = emptySet())
+        liveRemote.isEmpty() -> Nip46ReplyTargets(confirmRelays = liveLocal, bestEffortRelays = emptySet())
+        incomingRelay != null && isLocal(incomingRelay) -> Nip46ReplyTargets(confirmRelays = liveLocal, bestEffortRelays = liveRemote)
+        else -> Nip46ReplyTargets(confirmRelays = liveRemote, bestEffortRelays = liveLocal)
+    }
+}
 
 interface Nip46ReplyKey {
     suspend fun nip04Encrypt(plainText: String, toPubKey: String): String

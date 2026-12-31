@@ -26,7 +26,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
-import com.greenart7c3.nostrsigner.common.relays.RelayHealthTracker
 import com.greenart7c3.nostrsigner.commonsui.Res
 import com.greenart7c3.nostrsigner.commonsui.d_reconnecting
 import com.greenart7c3.nostrsigner.commonsui.getStringBlocking
@@ -78,9 +77,7 @@ fun RelayStatusWidget(modifier: Modifier = Modifier) {
 }
 
 private suspend fun reconnectRetryingDeadRelays() {
-    RelayHealthTracker.reset()
-    AmberDesktop.engine.updateFilter()
-    RelayConnections.reconnect()
+    RelayConnections.resetRelayConnections()
     Toaster.toast(getStringBlocking(Res.string.d_reconnecting))
 }
 

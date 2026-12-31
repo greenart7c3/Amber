@@ -483,6 +483,7 @@ private fun ApplicationScope.DesktopLifecycleEffects(
     DisposableEffect(Unit) {
         onDispose {
             DesktopTray.instance.value?.shutdown()
+            NetworkConnectivity.stop()
             LinuxSystemTheme.stop()
         }
     }

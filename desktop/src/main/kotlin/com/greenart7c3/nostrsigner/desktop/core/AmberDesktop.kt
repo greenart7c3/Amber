@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.jetbrains.compose.resources.StringResource
 
 object AmberDesktop {
@@ -236,6 +238,8 @@ object RelayConnections {
     private val engine: BunkerEngine get() = AmberDesktop.engine
     private val applicationIOScope: CoroutineScope get() = AmberDesktop.applicationIOScope
 
+    private val resetMutex = Mutex()
+
     @Volatile
     var intentionalDisconnectTime = 0L
         private set
@@ -243,6 +247,10 @@ object RelayConnections {
     fun disconnectIntentionally() {
         intentionalDisconnectTime = System.currentTimeMillis()
         client.disconnect()
+    }
+
+    internal fun resetIntentionalDisconnectTime() {
+        intentionalDisconnectTime = 0L
     }
 
     fun applyTorSettings() {
@@ -254,13 +262,20 @@ object RelayConnections {
         redialRelays()
     }
 
-    fun redialRelays() {
-        if (PassphraseLock.isLocked()) return
+    suspend fun resetRelayConnections() = resetMutex.withLock {
+        if (PassphraseLock.isLocked() && !LockedConnectionIndex.hasEntries()) return@withLock
+        NetworkConnectivity.clearOffline()
         RelayHealthTracker.reset()
         disconnectIntentionally()
+        client.resetBackoff()
+        client.connect()
+        engine.updateFilter()
+    }
+
+    fun redialRelays() {
+        if (PassphraseLock.isLocked() && !LockedConnectionIndex.hasEntries()) return
         applicationIOScope.launch {
-            engine.updateFilter()
-            client.connect()
+            resetRelayConnections()
         }
     }
 
@@ -284,13 +299,5 @@ object RelayConnections {
             TorManager.start(applicationIOScope)
         }
         Runtime.getRuntime().addShutdownHook(Thread { runCatching { TorManager.shutdown() } })
-    }
-
-    fun reconnect() {
-        if (PassphraseLock.isLocked() && !LockedConnectionIndex.hasEntries()) return
-        client.resetBackoff()
-        val wasActive = client.isActive()
-        client.connect()
-        client.reconnect(wasActive)
     }
 }

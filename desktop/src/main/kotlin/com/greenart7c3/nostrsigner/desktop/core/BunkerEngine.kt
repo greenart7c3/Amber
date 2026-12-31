@@ -101,6 +101,7 @@ data class PendingBunkerRequest(
     val socketSecretHash: String = "",
     val allowAccountSwitch: Boolean = false,
     val existingDeleteAfter: Long = 0L,
+    val requestRelay: NormalizedRelayUrl? = null,
 ) {
     val isLocalSocket: Boolean get() = responder != null
 
@@ -157,9 +158,12 @@ class BunkerEngine(
     internal val subscribedRelaysState = MutableStateFlow<Set<NormalizedRelayUrl>>(emptySet())
     val subscribedRelays: StateFlow<Set<NormalizedRelayUrl>> = subscribedRelaysState.asStateFlow()
 
+    internal var publishBestEffortEvent: (Event, Set<NormalizedRelayUrl>) -> Unit = { event, relaySet ->
+        if (relaySet.isNotEmpty()) client.publish(event, relaySet)
+    }
+
     internal var publishReplyEvent: suspend (Event, Set<NormalizedRelayUrl>) -> Boolean = { event, relaySet ->
-        val targetRelays = relaySet.filterNot { RelayHealthTracker.isDead(it) }.ifEmpty { relaySet }.toSet()
-        client.publishAndConfirm(event = event, relayList = targetRelays, timeoutInSeconds = 5, untilFirstAccept = true)
+        client.publishAndConfirm(event = event, relayList = relaySet, timeoutInSeconds = 5, untilFirstAccept = true)
     }
 
     internal var replyRetryInitialDelay: Duration = 200.milliseconds
@@ -197,11 +201,11 @@ class BunkerEngine(
         AmberLogger.d("BunkerEngine", "onCannotConnect: ${relay.url.url} error: $errorMessage")
         logAll(relay, "onCannotConnect", errorMessage)
 
-        if (System.currentTimeMillis() - RelayConnections.intentionalDisconnectTime < 2_000) {
-            return super.onCannotConnect(relay, errorMessage)
+        val recentlyDisconnected = System.currentTimeMillis() - RelayConnections.intentionalDisconnectTime < 2_000
+        val remoteWhileOffline = !LocalRelays.isLocal(relay.url) && NetworkConnectivity.isOffline
+        if (!recentlyDisconnected && !remoteWhileOffline) {
+            recordFailureAndDropDeadRelay(relay.url)
         }
-
-        recordFailureAndDropDeadRelay(relay.url)
         return super.onCannotConnect(relay, errorMessage)
     }
 
@@ -414,11 +418,11 @@ class BunkerEngine(
             is Nip46AdmissionReply.Ack -> {
                 store.addHistory(HistoryRecord(decided.connection.key, type.toString().lowercase(), null, TimeUtils.now(), true))
                 val signerKey = connectionPrivKey.ifEmpty { decided.connection.localKey }
-                sendResponse(acc, signerKey, event.pubKey, encryptionType, BunkerResponse(bunkerRequest.id, decided.result, null), decided.relays, decided.attempts)
+                sendResponse(acc, signerKey, event.pubKey, encryptionType, BunkerResponse(bunkerRequest.id, decided.result, null), decided.relays, decided.attempts, incomingRelay = relay)
             }
             is Nip46AdmissionReply.Refuse -> {
                 store.addLog(relay.url, "bunker", decided.log)
-                refuse(reply, decided.error, decided.relays)
+                refuse(reply, decided.error, decided.relays, incomingRelay = relay)
             }
             is Nip46AdmissionReply.Drop -> store.addLog(relay.url, "bunker", decided.log)
             null -> Unit
@@ -433,7 +437,12 @@ class BunkerEngine(
         val requestId: String,
     )
 
-    private suspend fun refuse(reply: UnadmittedReply, message: String, relays: List<NormalizedRelayUrl>) {
+    private suspend fun refuse(
+        reply: UnadmittedReply,
+        message: String,
+        relays: List<NormalizedRelayUrl>,
+        incomingRelay: NormalizedRelayUrl? = null,
+    ) {
         sendResponse(
             reply.acc,
             reply.connectionPrivKey,
@@ -442,6 +451,7 @@ class BunkerEngine(
             BunkerResponse(reply.requestId, "", message),
             relays,
             attempts = UNVERIFIED_REPLY_ATTEMPTS,
+            incomingRelay = incomingRelay,
         )
     }
 
@@ -458,7 +468,7 @@ class BunkerEngine(
             else -> return false
         }
         store.addLog(relay.url, "bunker", "Refusing request ${bunkerRequest.id} method ${bunkerRequest.method}: $error")
-        refuse(reply, error, listOf(relay))
+        refuse(reply, error, listOf(relay), incomingRelay = relay)
         return true
     }
 
@@ -504,7 +514,7 @@ class BunkerEngine(
         val relayHost = if (bunkerRequest is BunkerRequestSign && kind == RELAY_AUTH_KIND) relayAuthHost(bunkerRequest.event.tags) else ""
     }
 
-    private suspend fun reply(a: AdmittedRequest, result: String?, error: String? = null): Boolean = sendResponse(a.acc, a.signerPrivKey, a.event.pubKey, a.encryptionType, BunkerResponse(a.bunkerRequest.id, result, error), a.relays)
+    private suspend fun reply(a: AdmittedRequest, result: String?, error: String? = null): Boolean = sendResponse(a.acc, a.signerPrivKey, a.event.pubKey, a.encryptionType, BunkerResponse(a.bunkerRequest.id, result, error), a.relays, incomingRelay = a.relay)
 
     private suspend fun switchRelays(a: AdmittedRequest, result: String?) {
         val current = a.senderConnection ?: return
@@ -595,6 +605,7 @@ class BunkerEngine(
             relayHost = a.relayHost,
             expiresAt = minOf(TimeUtils.now() + PENDING_TTL_SECONDS, a.event.expiration() ?: Long.MAX_VALUE),
             existingDeleteAfter = a.app?.app?.deleteAfter ?: 0L,
+            requestRelay = a.relay,
         )
     }
 

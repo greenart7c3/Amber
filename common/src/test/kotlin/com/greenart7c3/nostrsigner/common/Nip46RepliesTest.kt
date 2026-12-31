@@ -5,6 +5,8 @@ import com.vitorpamplona.quartz.nip01Core.core.OptimizedJsonMapper
 import com.vitorpamplona.quartz.nip01Core.core.toHexKey
 import com.vitorpamplona.quartz.nip01Core.crypto.KeyPair
 import com.vitorpamplona.quartz.nip01Core.crypto.verify
+import com.vitorpamplona.quartz.nip01Core.relay.normalizer.NormalizedRelayUrl
+import com.vitorpamplona.quartz.nip01Core.relay.normalizer.RelayUrlNormalizer
 import com.vitorpamplona.quartz.nip01Core.signers.NostrSignerInternal
 import com.vitorpamplona.quartz.nip46RemoteSigner.BunkerResponse
 import com.vitorpamplona.quartz.nip46RemoteSigner.NostrConnectEvent
@@ -92,5 +94,78 @@ class Nip46RepliesTest {
 
         replyKey.wipe()
         assertTrue(runCatching { nip46ReplyEvent(response, client.pubKey, EncryptionType.NIP44, replyKey) }.isFailure)
+    }
+
+    @Test
+    fun `selectNip46ReplyTargets confirms on remote relays when request arrived over remote or without incoming relay`() {
+        val local = RelayUrlNormalizer.normalizeOrNull("ws://127.0.0.1:7777/")!!
+        val remoteA = RelayUrlNormalizer.normalizeOrNull("wss://relay-a.example.com/")!!
+        val remoteB = RelayUrlNormalizer.normalizeOrNull("wss://relay-b.example.com/")!!
+        val all = setOf(local, remoteA, remoteB)
+        val isLocal: (NormalizedRelayUrl) -> Boolean = { it == local }
+
+        val fromRemote = selectNip46ReplyTargets(all, isDead = { false }, isLocal = isLocal, incomingRelay = remoteA)
+        assertEquals(setOf(remoteA, remoteB), fromRemote.confirmRelays)
+        assertEquals(setOf(local), fromRemote.bestEffortRelays)
+
+        val fromNostrConnect = selectNip46ReplyTargets(all, isDead = { false }, isLocal = isLocal, incomingRelay = null)
+        assertEquals(setOf(remoteA, remoteB), fromNostrConnect.confirmRelays)
+        assertEquals(setOf(local), fromNostrConnect.bestEffortRelays)
+    }
+
+    @Test
+    fun `selectNip46ReplyTargets confirms on local relay when request arrived over local relay`() {
+        val local = RelayUrlNormalizer.normalizeOrNull("ws://127.0.0.1:7777/")!!
+        val remote = RelayUrlNormalizer.normalizeOrNull("wss://relay-a.example.com/")!!
+        val all = setOf(local, remote)
+
+        val targets = selectNip46ReplyTargets(all, isDead = { false }, isLocal = { it == local }, incomingRelay = local)
+        assertEquals(setOf(local), targets.confirmRelays)
+        assertEquals(setOf(remote), targets.bestEffortRelays)
+    }
+
+    @Test
+    fun `selectNip46ReplyTargets keeps remote confirmation even when all remote relays are marked dead`() {
+        val local = RelayUrlNormalizer.normalizeOrNull("ws://127.0.0.1:7777/")!!
+        val remoteA = RelayUrlNormalizer.normalizeOrNull("wss://relay-a.example.com/")!!
+        val remoteB = RelayUrlNormalizer.normalizeOrNull("wss://relay-b.example.com/")!!
+        val all = setOf(local, remoteA, remoteB)
+
+        val allRemotesDead = selectNip46ReplyTargets(
+            relays = all,
+            isDead = { it != local },
+            isLocal = { it == local },
+            incomingRelay = remoteA,
+        )
+        assertEquals(setOf(remoteA, remoteB), allRemotesDead.confirmRelays)
+        assertEquals(setOf(local), allRemotesDead.bestEffortRelays)
+
+        val oneRemoteDead = selectNip46ReplyTargets(
+            relays = all,
+            isDead = { it == remoteA },
+            isLocal = { it == local },
+            incomingRelay = remoteB,
+        )
+        assertEquals(setOf(remoteB), oneRemoteDead.confirmRelays)
+        assertEquals(setOf(local), oneRemoteDead.bestEffortRelays)
+    }
+
+    @Test
+    fun `selectNip46ReplyTargets handles local-only, remote-only, and empty relay sets`() {
+        val local = RelayUrlNormalizer.normalizeOrNull("ws://127.0.0.1:7777/")!!
+        val remote = RelayUrlNormalizer.normalizeOrNull("wss://relay-a.example.com/")!!
+        val isLocal: (NormalizedRelayUrl) -> Boolean = { it == local }
+
+        val localOnly = selectNip46ReplyTargets(setOf(local), isDead = { false }, isLocal = isLocal)
+        assertEquals(setOf(local), localOnly.confirmRelays)
+        assertTrue(localOnly.bestEffortRelays.isEmpty())
+
+        val remoteOnly = selectNip46ReplyTargets(setOf(remote), isDead = { true }, isLocal = isLocal)
+        assertEquals(setOf(remote), remoteOnly.confirmRelays)
+        assertTrue(remoteOnly.bestEffortRelays.isEmpty())
+
+        val empty = selectNip46ReplyTargets(emptySet(), isDead = { false }, isLocal = isLocal)
+        assertTrue(empty.confirmRelays.isEmpty())
+        assertTrue(empty.bestEffortRelays.isEmpty())
     }
 }

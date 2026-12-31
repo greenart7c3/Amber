@@ -309,6 +309,7 @@ class EventNotificationConsumer(
             signerPrivKey = connectionPrivKey,
             clientMetadata = clientMetadata,
             expiresAt = nip46PendingExpiresAt(TimeUtils.now(), event.expiration()),
+            incomingRelay = relay,
         )
 
         val type = nip46SignerType(bunkerRequest.method)

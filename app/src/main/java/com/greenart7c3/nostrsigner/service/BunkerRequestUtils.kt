@@ -27,6 +27,7 @@ import com.greenart7c3.nostrsigner.common.publishNip46Reply
 import com.greenart7c3.nostrsigner.common.relays.RelayHealthTracker
 import com.greenart7c3.nostrsigner.common.revertedConnectKey
 import com.greenart7c3.nostrsigner.common.revertedGrants
+import com.greenart7c3.nostrsigner.common.selectNip46ReplyTargets
 import com.greenart7c3.nostrsigner.common.zapRequestParam
 import com.greenart7c3.nostrsigner.commonsui.Permission
 import com.greenart7c3.nostrsigner.commonsui.Res
@@ -281,13 +282,7 @@ class BunkerResponder(
             }
         }
 
-        val targetRelays = relays.filterNot { RelayHealthTracker.isDead(it) }.ifEmpty { relays }
-        AmberLog.d(Amber.TAG, "Sending response to relays ${targetRelays.map { relay -> relay.url }} type ${bunkerRequest.request.method}")
-        val key = connectionKeyOrAccountKey(bunkerRequest, account)
-        relayClient.ensureConnected()
-        val success = publishNip46Reply(bunkerResponse, bunkerRequest.localKey, bunkerRequest.encryptionType, key, attempts) { event ->
-            relayClient.client.publishAndConfirm(event = event, relayList = targetRelays.toSet(), timeoutInSeconds = 5, untilFirstAccept = true)
-        }
+        val success = publishResponseToTargets(account, bunkerRequest, bunkerResponse, relays, attempts)
 
         if (success) {
             AmberLog.d(Amber.TAG, "Success response to relays ${relays.map { relay -> relay.url }} type ${bunkerRequest.request.method}")
@@ -298,6 +293,36 @@ class BunkerResponder(
             AmberLog.d(Amber.TAG, "Failed response to relays ${relays.map { relay -> relay.url }} type ${bunkerRequest.request.method}")
         }
         onLoading(false)
+    }
+
+    private suspend fun publishResponseToTargets(
+        account: Account,
+        bunkerRequest: AmberBunkerRequest,
+        bunkerResponse: BunkerResponse,
+        relays: List<NormalizedRelayUrl>,
+        attempts: Int,
+    ): Boolean {
+        val targets = selectNip46ReplyTargets(
+            relays = relays.toSet(),
+            isDead = RelayHealthTracker::isDead,
+            isLocal = { PrivateAddress.isPrivate(it.url) },
+            incomingRelay = bunkerRequest.incomingRelay,
+        )
+        AmberLog.d(Amber.TAG, "Sending response to relays ${targets.confirmRelays.map { relay -> relay.url }} type ${bunkerRequest.request.method}")
+        val key = connectionKeyOrAccountKey(bunkerRequest, account)
+        relayClient.ensureConnected()
+        return publishNip46Reply(bunkerResponse, bunkerRequest.localKey, bunkerRequest.encryptionType, key, attempts) { event ->
+            if (targets.bestEffortRelays.isNotEmpty()) {
+                relayClient.client.publish(event, targets.bestEffortRelays)
+            }
+            if (targets.confirmRelays.isEmpty()) return@publishNip46Reply false
+            relayClient.client.publishAndConfirm(
+                event = event,
+                relayList = targets.confirmRelays,
+                timeoutInSeconds = 5,
+                untilFirstAccept = true,
+            )
+        }
     }
 
     private suspend fun ensureProxyReady(relays: List<NormalizedRelayUrl>): Boolean {

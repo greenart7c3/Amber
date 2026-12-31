@@ -1,12 +1,16 @@
 package com.greenart7c3.nostrsigner.desktop
 
+import com.greenart7c3.nostrsigner.common.relays.RelayHealthTracker
 import com.greenart7c3.nostrsigner.desktop.core.AccountsStore
 import com.greenart7c3.nostrsigner.desktop.core.AmberDesktop
 import com.greenart7c3.nostrsigner.desktop.core.DesktopSettings
+import com.greenart7c3.nostrsigner.desktop.core.LinuxSleepMonitor
 import com.greenart7c3.nostrsigner.desktop.core.LocalBunkerRelay
 import com.greenart7c3.nostrsigner.desktop.core.LockedConnectionIndex
+import com.greenart7c3.nostrsigner.desktop.core.NetworkConnectivity
 import com.greenart7c3.nostrsigner.desktop.core.PassphraseLock
 import com.greenart7c3.nostrsigner.desktop.core.PasswordStore
+import com.greenart7c3.nostrsigner.desktop.core.RelayConnections
 import com.greenart7c3.nostrsigner.desktop.core.SettingsStore
 import com.greenart7c3.nostrsigner.desktop.core.StoreGenerations
 import java.util.concurrent.ConcurrentHashMap
@@ -49,6 +53,10 @@ class DesktopSingletonCleanupRule : ExternalResource() {
         storeForBefore = StoreGenerations.storeFor
         val generations = ConcurrentHashMap<String, PasswordStore>()
         StoreGenerations.storeFor = { context -> generations.computeIfAbsent(context) { InMemoryPasswordStore() } }
+        NetworkConnectivity.clearOffline()
+        RelayHealthTracker.reset()
+        LinuxSleepMonitor.stop()
+        RelayConnections.resetIntentionalDisconnectTime()
         AmberDesktop.client.disconnect()
     }
 
@@ -62,6 +70,10 @@ class DesktopSingletonCleanupRule : ExternalResource() {
             AmberDesktop.engine.pending.value = emptyList()
             LockedConnectionIndex.clear()
             LocalBunkerRelay.invalidateApprovedSenders()
+            NetworkConnectivity.clearOffline()
+            RelayHealthTracker.reset()
+            LinuxSleepMonitor.stop()
+            RelayConnections.resetIntentionalDisconnectTime()
             runBlocking { AmberDesktop.engine.updateFilter() }
             AmberDesktop.client.disconnect()
             SettingsStore.update { settingsBefore }

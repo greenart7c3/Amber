@@ -225,7 +225,7 @@ private suspend fun BunkerEngine.answer(
     response: BunkerResponse,
     relays: List<NormalizedRelayUrl>,
 ): Boolean {
-    val respond = req.responder ?: return sendResponse(acc, signerPrivKey, req.localKey, req.encryptionType, response, relays) || relays.isEmpty()
+    val respond = req.responder ?: return sendResponse(acc, signerPrivKey, req.localKey, req.encryptionType, response, relays, incomingRelay = req.requestRelay) || relays.isEmpty()
     respond(response)
     return true
 }
@@ -275,6 +275,7 @@ private suspend fun BunkerEngine.doReject(
         req.encryptionType,
         BunkerResponse(req.request.id, "", "user rejected"),
         relays,
+        incomingRelay = req.requestRelay,
     )
 }
 
